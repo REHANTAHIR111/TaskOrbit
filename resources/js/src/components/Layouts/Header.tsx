@@ -1,3 +1,4 @@
+import { Dialog } from '@headlessui/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -26,6 +27,7 @@ const Header = () => {
     const [email, setEmail] = useState(() => localStorage.getItem('email') || '');
     const [commandOpen, setCommandOpen] = useState(false);
     const [commandQuery, setCommandQuery] = useState('');
+    const [activeCommand, setActiveCommand] = useState(0);
     const commandInputRef = useRef<HTMLInputElement>(null);
     const commands = [
         { label: 'Open dashboard', detail: 'Workspace overview', path: '/', icon: '⌂', group: 'Navigate' },
@@ -35,6 +37,7 @@ const Header = () => {
         { label: 'Working hours', detail: 'Manage availability and breaks', path: '/slotsetting', icon: '◷', group: 'Settings' },
     ];
     const filteredCommands = commands.filter((command) => (command.label + ' ' + command.detail).toLowerCase().includes(commandQuery.trim().toLowerCase()));
+    useEffect(() => { setActiveCommand(0); }, [commandQuery, commandOpen]);
     const runCommand = (path: string) => { navigate(path); setCommandOpen(false); setCommandQuery(''); };
 
     const context = useMemo(() => {
@@ -134,26 +137,27 @@ const Header = () => {
                 </div>
             </div>
             {commandOpen && (
-                <div className="to-command-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}>
-                    <section className="to-command-dialog" role="dialog" aria-modal="true" aria-label="TaskOrbit command menu">
+                <Dialog open={commandOpen} onClose={() => setCommandOpen(false)} initialFocus={commandInputRef} className="to-command-overlay">
+                    <Dialog.Panel className="to-command-dialog">
+                        <Dialog.Title className="sr-only">TaskOrbit command menu</Dialog.Title>
                         <div className="to-command-search-row">
                             <span aria-hidden="true">⌕</span>
-                            <input ref={commandInputRef} value={commandQuery} onChange={(event) => setCommandQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && filteredCommands[0]) runCommand(filteredCommands[0].path); }} placeholder="Search pages and actions…" aria-label="Search commands" />
+                            <input ref={commandInputRef} value={commandQuery} onChange={(event) => setCommandQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const direction = event.key === 'ArrowDown' ? 1 : -1; setActiveCommand((current) => filteredCommands.length ? (current + direction + filteredCommands.length) % filteredCommands.length : 0); } if (event.key === 'Enter' && filteredCommands[activeCommand]) { event.preventDefault(); runCommand(filteredCommands[activeCommand].path); } }} placeholder="Search pages and actions…" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="workspace-command-results" aria-activedescendant={filteredCommands[activeCommand] ? `workspace-command-${activeCommand}` : undefined} />
                             <kbd>ESC</kbd>
                         </div>
-                        <div className="to-command-results">
+                        <div className="to-command-results" id="workspace-command-results" role="listbox" aria-label="Workspace actions">
                             <div className="to-command-group-label">Workspace</div>
-                            {filteredCommands.length ? filteredCommands.map((command) => (
-                                <button type="button" className="to-command-item" key={command.path} onClick={() => runCommand(command.path)}>
+                            {filteredCommands.length ? filteredCommands.map((command, index) => (
+                                <button type="button" className="to-command-item" id={`workspace-command-${index}`} role="option" aria-selected={index === activeCommand} style={index === activeCommand ? { background: 'var(--tw-brand-soft)', outline: '1px solid var(--tw-brand)', outlineOffset: -1 } : undefined} onMouseEnter={() => setActiveCommand(index)} key={command.path} onClick={() => runCommand(command.path)}>
                                     <span className="to-command-item-icon" aria-hidden="true">{command.icon}</span>
                                     <span><strong>{command.label}</strong><span style={{ display: 'block', marginTop: 2, color: 'var(--to-muted)', fontSize: 10 }}>{command.detail}</span></span>
                                     <kbd>↵</kbd>
                                 </button>
                             )) : <div className="to-command-empty-state">No matching actions. Try another search.</div>}
                         </div>
-                        <div className="to-command-footer"><span>Navigate with search</span><span>Enter to open · Esc to close</span></div>
-                    </section>
-                </div>
+                        <div className="to-command-footer"><span>↑ ↓ to navigate</span><span>Enter to open · Esc to close</span></div>
+                    </Dialog.Panel>
+                </Dialog>
             )}
         </header>
     );

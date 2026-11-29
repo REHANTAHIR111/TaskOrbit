@@ -9,17 +9,24 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-    public function up()
+    public function up(): void
     {
-        Schema::table('task', function (Blueprint $table) {
-            $table->softDeletes(); // Adds deleted_at column
-        });
+        if (! Schema::hasColumn('task', 'deleted_at')) {
+            Schema::table('task', function (Blueprint $table) {
+                $table->softDeletes();
+            });
+        }
     }
 
-    public function down()
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
     {
-        Schema::table('task', function (Blueprint $table) {
-            $table->dropSoftDeletes();
-        });
+        if (Schema::hasColumn('task', 'deleted_at')) {
+            Schema::table('task', function (Blueprint $table) {
+                $table->dropSoftDeletes();
+            });
+        }
     }
 };

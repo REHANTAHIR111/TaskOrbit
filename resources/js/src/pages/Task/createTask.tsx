@@ -1,7 +1,7 @@
+import { FormSection, PageHeading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
-import IconX from '../../components/Icon/IconX';
 import IconSave from '../../components/Icon/IconSave';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -163,11 +163,12 @@ const CreateTask = (props: any) => {
 
     return (
         <>
-            <div className="to-form-page">            <div className="to-page-heading"><div><span>PLAN YOUR WORK</span><h1>Create a task</h1><p>Add a task and choose when it should fit into your schedule.</p></div></div>
-
-                <div className="px-0 flex-1 py-0 ltr:xl:mr-1 rtl:xl:ml-1 to-form-main">
-                    <div className="panel mb-3">
-                        <div className="w-full flex items-center gap-3 mb-3">
+            <div className="orbit-editor">
+                <PageHeading title="New task" description="Give the task a duration and a window for scheduling." />
+                <div className="orbit-editor-grid">
+                    <div className="orbit-editor-main">
+                    <FormSection title="Task details">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="name" className={`mb-1 ${error ? '!text-danger' : ''}`}>Task <span className="text-danger">*</span></label>
                                 <input
@@ -181,7 +182,7 @@ const CreateTask = (props: any) => {
                                 />
                             </div>
                             <div className="w-full">
-                                <label htmlFor="name" className={`mb-1 ${hourError ? '!text-danger' : ''}`}>
+                                <label htmlFor="hours" className={`mb-1 ${hourError ? '!text-danger' : ''}`}>
                                     Duration <span className="text-xs text-gray-500">(in hours)</span> <span className="text-danger">*</span>
                                 </label>
                                 <input
@@ -197,7 +198,20 @@ const CreateTask = (props: any) => {
                                 />
                             </div>
                         </div>
-                        <div className="w-full flex items-center gap-3 mb-3">
+                        <div className="w-full">
+                            <label htmlFor="description" className="mb-1">Description</label>
+                            <textarea
+                                id="description"
+                                name="description"
+                                value={description}
+                                onChange={(e: any) => { setDescription(e.target.value); }}
+                                className="form-input min-h-[100px]"
+                                placeholder='Enter task description'
+                            />
+                        </div>
+                    </FormSection>
+                    <FormSection title="Scheduling window">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startDate" className={`mb-1 ${startDateError ? '!text-danger' : ''}`}>Start Date <span className="text-danger">*</span></label>
                                 <input
@@ -223,7 +237,7 @@ const CreateTask = (props: any) => {
                                 />
                             </div>
                         </div>
-                        <div className="w-full flex items-center gap-3 mb-3">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startTime" className="mb-1">
                                     Start Time
@@ -272,66 +286,26 @@ const CreateTask = (props: any) => {
                             </div>
                         </div>
 
-                        <div className="w-full mb-3">
-                            <label htmlFor="description" className="mb-1">Description</label>
-                            <textarea
-                                id="description"
-                                name="description"
-                                value={description}
-                                onChange={(e: any) => { setDescription(e.target.value); }}
-                                className="form-input min-h-[100px]"
-                                placeholder='Enter task description'
-                            />
-                        </div>
+                    </FormSection>
                     </div>
-                </div>
-                <div className="xl:w-96 w-full xl:mt-0 to-form-actions">
-                    <div className="panel mb-4">
-                        <div className="flex xl:grid-cols-1 lg:grid-cols-4 sm:grid-cols-2 grid-cols-1 gap-2">
-                            <button
-                                type="button"
-                                className="btn btn-glow w-full gap-2 shadow-none"
-                                onClick={() => submitData(false)}
-                                disabled={saving}
-                            >
-                                {saving ? (
-                                    <>
-                                        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
-                                        Saving...
-                                    </>
-                                ) : (
-                                    <>
-                                        <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
-                                        Save & CLose
-                                    </>
-                                )}
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-glow w-1/1 gap-2 shadow-none"
-                                onClick={() => navigate('/tasklist')}
-                            >
-                                <IconX className="shrink-0" />
-                            </button>
-                        </div>
-                        <div className="flex gap-3 mt-6 items-center">
-                            <label className="w-12 h-6 relative">
+                    <aside className="orbit-editor-aside">
+                        <FormSection title="Task settings">
+                        <div className="orbit-setting-toggle">
+
                                 <input
                                     type="checkbox"
-                                    className="custom_switch absolute w-full h-full opacity-0 z-10 cursor-pointer peer"
+
                                     id="custom_switch_checkbox1"
                                     checked={status}
                                     onChange={(e) => setStatus(e.target.checked)}
                                 />
-                                <span className="bg-[#ebedf2] dark:bg-black-light block h-full rounded-full before:absolute before:left-1 before:bg-[#060606] dark:before:bg-white-dark dark:peer-checked:before:bg-white before:bottom-1 before:w-4 before:h-4 before:rounded-full peer-checked:before:left-7 peer-checked:bg-[#377fbe] before:transition-all before:duration-300"></span>
-                            </label>
-                            <label htmlFor="status" className='form-label'>Enable this Task</label>
+                            <label htmlFor="custom_switch_checkbox1" className='form-label'>Enable this Task</label>
                         </div>
-                        <div className="w-full flex items-center gap-3 mt-3">
+                        <div className="w-full">
                             <div className="w-full">
                                 <label htmlFor="priority" className="mb-1">Select Priority</label>
                                 <CreatableSelect
-                                    id="priority"
+                                    inputId="priority"
                                     options={priorityOptions}
                                     value={priority}
                                     onChange={(newValue: any) => setPriority(newValue)}
@@ -348,7 +322,36 @@ const CreateTask = (props: any) => {
                                 </small>
                             </div>
                         </div>
-                    </div>
+                        </FormSection>
+                        <FormSection title="Finish">                        <div className="orbit-editor-actions">
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={() => submitData(false)}
+                                disabled={saving}
+                            >
+                                {saving ? (
+                                    <>
+                                        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                                        Saving...
+                                    </>
+                                ) : (
+                                    <>
+                                        <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
+                                        Create task
+                                    </>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-outline-secondary"
+                                onClick={() => navigate('/tasklist')}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                        </FormSection>
+                    </aside>
                 </div>
             </div>
         </>

@@ -1,4 +1,7 @@
-import { DataTable, DataTableSortStatus } from 'mantine-datatable';
+import type { DataTableSortStatus } from 'mantine-datatable';
+import WorkspaceTable from '../../components/WorkspaceTable';
+import { LoadError, PageHeading } from '../../components/Workspace';
+import IconSearch from '../../components/Icon/IconSearch';
 import { useEffect, useState, Fragment, useContext } from 'react';
 import sortBy from 'lodash/sortBy';
 import { useDispatch } from 'react-redux';
@@ -32,20 +35,17 @@ const RecycleBin = (props: any) => {
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
     const [sortStatus, setSortStatus] = useState<DataTableSortStatus>({ columnAccessor: 'id', direction: 'asc' });
     const [loader, setLoader] = useState(false);
+    const [loadError, setLoadError] = useState(false);
     const [taskData, setTaskData] = useState<any>([]);
     const [recordsData, setRecordsData] = useState(initialRecords);
 
     const getTask = () => {
-        setLoader(true)
+        setLoader(true);
+        setLoadError(false);
         get(`deleted-tasks/${userId}`).then((responseJson: any) => {
+            if (!Array.isArray(responseJson.data)) throw new Error('Invalid task response');
             setTaskData(responseJson.data);
-            setTimeout(
-                function () {
-                    setLoader(false);
-                }.bind(this),
-                1000
-            );
-        });
+        }).catch(() => setLoadError(true)).finally(() => setLoader(false));
     };
 
     useEffect(() => {
@@ -73,10 +73,6 @@ const RecycleBin = (props: any) => {
     );
 
     useEffect(() => {
-        setInitialRecords(taskData);
-    }, [taskData]);
-
-    useEffect(() => {
         setPage(1);
     }, [pageSize]);
 
@@ -87,10 +83,13 @@ const RecycleBin = (props: any) => {
     }, [page, pageSize, initialRecords]);
 
     useEffect(() => {
-        const data = sortBy(initialRecords, sortStatus.columnAccessor);
+        const query = search.trim().toLowerCase();
+        const data = sortBy(taskData.filter((task: any) =>
+            String(task.task_name ?? '').toLowerCase().includes(query) || String(task.id).includes(query)
+        ), sortStatus.columnAccessor);
         setInitialRecords(sortStatus.direction === 'desc' ? data.reverse() : data);
         setPage(1);
-    }, [sortStatus]);
+    }, [taskData, search, sortStatus]);
 
     const restoreTask = async (id: any = null) => {
         const preview: any = await post(`task/${id}/restore-preview`, {});
@@ -208,7 +207,7 @@ const RecycleBin = (props: any) => {
                 !preview.can_restore_original_by_moving_tasks && !preview.can_restore_original ? shortReason(preview.original_reflow_message, 'Other tasks cannot be moved safely.') : '',
                 !preview.rescheduled_segments && !preview.extended_rescheduled_segments ? shortReason(preview.reschedule_message, 'No available time fits this task.', preview.task?.end_date, preview.duration_minutes) : '',
             ].filter(Boolean);
-            return `<section class="mb-4 rounded border p-3 text-left"><div class="font-semibold">${label} <span class="font-normal">· ${duration}</span></div>${options
+            return `<section class="orbit-reflow-option"><div class="font-semibold">${label} <span class="font-normal">· ${duration}</span></div>${options
                 ? `<label class="mt-3 block text-sm">Restore option<select id="restore-mode-${taskId}" class="form-select mt-1">${options}</select></label><details class="mt-2"><summary class="cursor-pointer text-sm">Preview schedule</summary>${preview.can_restore_original ? `<div><strong>Saved</strong>${describe(preview.original_segments)}</div>` : ''}${preview.can_restore_original_by_moving_tasks ? `<div><strong>Other tasks will move</strong>${(preview.original_reflow_tasks || []).map((affected: any) => `<p>Task #${escapeHtml(affected.id)} · ${escapeHtml(formatDuration(Number(affected.total_allocated_minutes)))}</p>${describe(affected.segments)}`).join('')}</div>` : ''}${preview.rescheduled_segments ? `<div><strong>Next available</strong>${describe(preview.rescheduled_segments)}</div>` : ''}${preview.extended_rescheduled_segments ? `<div><strong>With end date extended to ${escapeHtml(preview.extended_end_date)}</strong>${describe(preview.extended_rescheduled_segments)}</div>` : ''}</details>${problems.length ? `<p class="mt-2 text-sm text-warning">${problems.map(escapeHtml).join(' ')}</p>` : ''}`
                 : `<ul class="mt-2 list-disc pl-5 text-sm text-danger">${problems.map((problem) => `<li>${escapeHtml(problem)}</li>`).join('')}</ul><p class="mt-2 text-sm">No changes made. This task stays in the recycle bin. Free time or adjust its allowed date range, then try again.</p>`}</section>`;
         }).join('');
@@ -222,7 +221,7 @@ const RecycleBin = (props: any) => {
             },
             buttonsStyling: false,
         });
-        
+
         const review = await swalWithBootstrapButtons.fire({
             title: 'Review restore plan',
             html: `<p class="mb-3 text-sm">Choose a restore option for each task. Tasks are restored separately; blocked tasks stay in the recycle bin.</p>${cards}`,
@@ -323,6 +322,7 @@ const RecycleBin = (props: any) => {
         swalWithBootstrapButtons
             .fire({
                 title: `Permanently delete task #${id}?`,
+                customClass: { popup: 'orbit-destructive' },
                 text: 'This permanently removes the task and all of its scheduled segments. This action cannot be undone.',
                 icon: 'warning',
                 showCancelButton: true,
@@ -375,6 +375,7 @@ const RecycleBin = (props: any) => {
             swalWithBootstrapButtons
                 .fire({
                 title: `Permanently delete ${selectedRecords.length} selected task${selectedRecords.length === 1 ? '' : 's'}?`,
+                customClass: { popup: 'orbit-destructive' },
                 text: 'This permanently removes each selected task and its scheduled segments. This action cannot be undone.',
                     icon: 'warning',
                     showCancelButton: true,
@@ -422,41 +423,55 @@ const RecycleBin = (props: any) => {
 
 
     return (
-        <div className="to-recycle-page">
-            <div className="panel to-recycle-card">            <div className="to-page-heading"><div><span>MANAGE DELETED WORK</span><h1>Recycle bin</h1><p>Restore tasks or permanently remove items you no longer need.</p></div></div>
-
-                <div className="to-recycle-actions mb-4.5 flex md:items-center md:flex-row flex-col gap-5">
-                    <div className="flex items-center gap-2">
-                        <button type="button" className="btn btn-outline-primary gap-2" onClick={() => setSelectedRecords(initialRecords)}>
-                            Select all
+        <div className="orbit-page-stack">
+            <PageHeading title="Recycle bin" description="Recover deleted tasks or remove them permanently." />
+            {loadError && <LoadError message="Unable to load deleted tasks." retry={getTask} />}
+            <div className="orbit-data-surface">
+                <div className="orbit-table-tools to-task-list-toolbar">
+                    <div className="to-task-search">
+                        <IconSearch className="h-4 w-4" />
+                        <input type="search" aria-label="Search deleted tasks" placeholder="Search deleted tasks" value={search} onChange={event => setSearch(event.target.value)} />
+                    </div>
+                    <select aria-label="Sort deleted tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={event => {
+                        const [columnAccessor, direction] = event.target.value.split(':');
+                        setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' });
+                    }}>
+                        <option value="id:asc">Task ID: lowest</option><option value="id:desc">Task ID: highest</option>
+                        <option value="deleted_at:desc">Deleted: newest</option><option value="deleted_at:asc">Deleted: oldest</option>
+                    </select>
+                </div>
+                <div className="orbit-table-tools orbit-table-actions">
+                    <span className="orbit-table-count" aria-live="polite">{initialRecords.length} deleted · {selectedRecords.length} selected</span>
+                    <div className="orbit-page-actions">
+                        <button type="button" className="btn btn-outline-primary gap-2" disabled={!initialRecords.length} onClick={() => setSelectedRecords(initialRecords)}>
+                            Select results
                         </button>
                         <button type="button" className="btn btn-outline-secondary gap-2" onClick={() => setSelectedRecords([])} disabled={!selectedRecords.length}>
                             Clear selection
                         </button>
                         <Tippy content="Delete permanently">
                             <button type="button" className="listingTrashButton" aria-label="Permanently delete selected tasks" disabled={selectedRecords?.length >= 1 ? false : true} onClick={() => showAlert(11)}>
-                                <IconTrashLines className='w-4.5 h-4.5'/>
+                                <IconTrashLines className='w-4.5 h-4.5'/> Delete permanently
                             </button>
                         </Tippy>
                         <Tippy content="Restore selected">
-                            <button 
-                                type="button" 
-                                className="btn btn-success !bg-green-600 !border-green-600 gap-2 w-fit" 
+                            <button
+                                type="button"
+                                className="btn btn-success"
                                 aria-label="Restore selected tasks"
-                                disabled={selectedRecords?.length >= 1 ? false : true} 
+                                disabled={selectedRecords?.length >= 1 ? false : true}
                                 onClick={restoreMultiple}
                             >
-                                <IconRestore className='w-4.5 h-4.5'/>
+                                <IconRestore className='w-4.5 h-4.5'/> Restore
                             </button>
                         </Tippy>
                     </div>
                 </div>
-                <div className="datatables">
-                    <DataTable
-                        noRecordsText="No results match your search query"
+                <WorkspaceTable
+                        noRecordsText={search ? "No deleted tasks match your search." : "The recycle bin is empty."}
                         highlightOnHover
                         className="whitespace-nowrap table-hover"
-                        records={initialRecords}
+                        records={recordsData}
                         fetching={loader}
                         customLoader={<span className="animate-spin border-4 border-transparent border-l-primary rounded-full w-10 h-10 inline-block align-middle mb-10"></span>}
                         loaderBackgroundBlur={0}
@@ -468,13 +483,13 @@ const RecycleBin = (props: any) => {
                                 sortable: false,
                                 width: 80,
                                 render: ({ id }: any) => (
-                                    <strong className="text-[#a6d8ff]">
+                                    <strong className="to-task-duration-pill">
                                         {id || <span className="text-gray-400">- - -</span>}
                                     </strong>
                                 ),
                             },
                             {
-                                accessor: 'Task name',
+                                accessor: 'task_name',
                                 title: t('Task name'),
                                 titleClassName: 'uppercase',
                                 sortable: false,
@@ -492,7 +507,7 @@ const RecycleBin = (props: any) => {
                                 render: ({ hour, total_allocated_minutes }: any) => {
                                     if (total_allocated_minutes != null || hour) {
                                         return (
-                                            <div className="font-semibold bg-green-200 border border-green-300 text-green-900 rounded-full px-3 py-1.5 w-[fit-content]">
+                                            <div className="to-task-duration-pill">
                                                 {formatDuration(total_allocated_minutes != null ? Number(total_allocated_minutes) : Math.round(Number(hour) * 60))}
                                             </div>
                                         );
@@ -555,16 +570,16 @@ const RecycleBin = (props: any) => {
                                     if (!priority) {
                                         return <span className="text-gray-400">- - -</span>;
                                     }
-                                    
+
                                     const accentColors: any = {
                                         high: 'border-l-4 border-l-red-500 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300',
                                         medium: 'border-l-4 border-l-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300',
                                         low: 'border-l-4 border-l-blue-400 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300',
                                         urgent: 'border-l-4 border-l-purple-500 bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300'
                                     };
-                                    
+
                                     const color = accentColors[priority?.toLowerCase()] || accentColors.low;
-                                    
+
                                     return (
                                         <div className={`${color} px-3 py-1.5 rounded-r-full text-xs font-bold w-[fit-content]`}>
                                             {priority.toUpperCase()}
@@ -580,9 +595,9 @@ const RecycleBin = (props: any) => {
                                     if (status === undefined || status === null) {
                                         return <span className="text-gray-400">- - -</span>;
                                     }
-                                    
+
                                     return (
-                                        <div className={`font-semibold rounded-full px-3 py-1.5 w-[fit-content] ${status === 1 ? 'text-success bg-green-200 border border-green-300' : 'text-red-600 bg-red-100 border border-red-300'}`}>
+                                        <div className={'to-status-pill ' + (status === 1 ? 'is-enabled' : 'is-disabled')}>
                                             {status === 1 ? t('enabled') : t('disabled')}
                                         </div>
                                     );
@@ -596,16 +611,16 @@ const RecycleBin = (props: any) => {
                                     if (!id) {
                                         return <span className="text-gray-400">- - -</span>;
                                     }
-                                    
+
                                     return (
-                                        <div className="flex items-center w-max mx-auto gap-2">
+                                        <div className="to-task-row-actions">
                                             <Tippy content="Restore">
-                                                <button type="button" onClick={() => restoreTask(id)}>
+                                                <button type="button" className="actionButton" aria-label="Restore task" onClick={() => restoreTask(id)}>
                                                     <IconRestore />
                                                 </button>
                                             </Tippy>
                                             <Tippy content="Delete">
-                                                <button type="button" onClick={() => deleteRow(id)}>
+                                                <button type="button" className="actionButton is-delete" aria-label="Permanently delete task" onClick={() => deleteRow(id)}>
                                                     <IconTrashLines />
                                                 </button>
                                             </Tippy>
@@ -626,8 +641,7 @@ const RecycleBin = (props: any) => {
                         onSelectedRecordsChange={setSelectedRecords}
                         minHeight={200}
                         paginationText={({ from, to, totalRecords }) => `${t('showing')}  ${from} ${t('to')} ${to} ${t('of')} ${totalRecords} ${t('entries')}`}
-                    />
-                </div>
+                />
             </div>
         </div>
     );

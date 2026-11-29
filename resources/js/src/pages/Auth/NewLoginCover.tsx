@@ -5,7 +5,7 @@ import { setPageTitle } from '../../store/themeConfigSlice';
 import { post } from "../api/ApiCalls";
 import { useTranslation } from 'react-i18next';
 import Alerts from '../../components/Alerts';
-import TaskOrbitMark from '../../components/TaskOrbitMark';
+import AuthFrame from '../../components/Layouts/AuthFrame';
 
 const NewLoginConver = () => {
     const dispatch = useDispatch();
@@ -137,57 +137,29 @@ const NewLoginConver = () => {
     };
 
     return (
-        <main className="to-auth-page">
-            <section className="to-auth-shell">
-                <aside className="to-auth-story">
-                    <a href="/auth/login" className="to-brand" aria-label="TaskOrbit home">
-                        <TaskOrbitMark /><span>TaskOrbit</span>
-                    </a>
-                    <div className="to-story-copy">
-                        <span className="to-eyebrow">PLAN WITH PURPOSE</span>
-                        <h1>Make room for<br/><span>meaningful work.</span></h1>
-                        <p>Bring your tasks, time and priorities together. Build a schedule that works as hard as you do.</p>
-                        <div className="to-story-points">
-                            <div><span>01</span><p>Plan every day with clarity</p></div>
-                            <div><span>02</span><p>Protect time for what matters</p></div>
-                            <div><span>03</span><p>Stay on track as plans change</p></div>
-                        </div>
+        <AuthFrame title="Sign in" description="Sign in to view your tasks and schedule." footer={<>New to TaskOrbit? <button type="button" onClick={() => navigate('/auth/register')}>Create an account</button></>}>
+            <form className="to-auth-form" onSubmit={(event) => { event.preventDefault(); submitData(); }}>
+                <div className="to-field">
+                    <label htmlFor="login-email">Email address</label>
+                    <input id="login-email" type="email" value={email} onChange={(e) => handleInputChange(e.target.value)} onKeyDown={handleKeyPress} autoComplete="username" placeholder="you@example.com" aria-invalid={inputError}/>
+                    {inputError && errorMessage && <small className="to-field-error">{errorMessage}</small>}
+                </div>
+                <div className="to-field">
+                    <label htmlFor="login-password">Password</label>
+                    <div className="to-password-field">
+                        <input id="login-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => { setPassword(e.target.value); setPasswordError(false); }} onKeyDown={handleKeyPress} autoComplete="current-password" placeholder="Enter your password" aria-invalid={passwordError}/>
+                        <button type="button" className="to-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
                     </div>
-                    <div className="to-story-foot">A calmer way to get things done.</div>
-                </aside>
-                <section className="to-auth-form-panel">
-                    <div className="to-auth-mobile-brand"><TaskOrbitMark /><strong>TaskOrbit</strong></div>
-                    <div className="to-auth-form-wrap">
-                        <span className="to-eyebrow to-eyebrow-light">WELCOME BACK</span>
-                        <h2>Sign in to your workspace</h2>
-                        <p className="to-auth-subtitle">Enter your account details to continue.</p>
-                        <form className="to-auth-form" onSubmit={(event) => { event.preventDefault(); submitData(); }}>
-                            <div className="to-field">
-                                <label htmlFor="login-email">Email address</label>
-                                <input id="login-email" type="email" value={email} onChange={(e) => handleInputChange(e.target.value)} onKeyDown={handleKeyPress} autoComplete="username" placeholder="you@example.com" aria-invalid={inputError}/>
-                                {inputError && errorMessage && <small className="to-field-error">{errorMessage}</small>}
-                            </div>
-                            <div className="to-field">
-                                <label htmlFor="login-password">Password</label>
-                                <div className="to-password-field">
-                                    <input id="login-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => { setPassword(e.target.value); setPasswordError(false); }} onKeyDown={handleKeyPress} autoComplete="current-password" placeholder="Enter your password" aria-invalid={passwordError}/>
-                                    <button type="button" className="to-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
-                                </div>
-                                {passwordError && <small className="to-field-error">Please enter your password.</small>}
-                            </div>
-                            <div className="to-auth-meta to-auth-meta-end">
-                                <button type="button" className="to-forgot-link" onClick={() => navigate('/auth/forgot-password')}>Forgot password?</button>
-                            </div>
-                            <button type="submit" disabled={isLoading} className="to-primary-button">
-                                {isLoading ? <><span className="to-spinner"/> Signing in…</> : "Sign in"}
-                            </button>
-                        </form>
-                        <p className="to-auth-switch">New to TaskOrbit? <button type="button" onClick={() => navigate('/auth/register')}>Create an account</button></p>
-                    </div>
-                    <footer className="to-auth-legal">© {new Date().getFullYear()} TaskOrbit. Built for focused work.</footer>
-                </section>
-            </section>
-        </main>
+                    {passwordError && <small className="to-field-error">Please enter your password.</small>}
+                </div>
+                <div className="to-auth-meta to-auth-meta-end">
+                    <button type="button" className="to-forgot-link" onClick={() => navigate('/auth/forgot-password')}>Forgot password?</button>
+                </div>
+                <button type="submit" disabled={isLoading} className="to-primary-button">
+                    {isLoading ? <><span className="to-spinner"/> Signing in…</> : "Sign in"}
+                </button>
+            </form>
+        </AuthFrame>
     );
 };
 

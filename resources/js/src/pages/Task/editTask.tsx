@@ -1,7 +1,7 @@
+import { FormSection, PageHeading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
-import IconX from '../../components/Icon/IconX';
 import IconSave from '../../components/Icon/IconSave';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -55,9 +55,9 @@ const EditTask = (props: any) => {
 
     // Handle creating new priority
     const handleCreatePriority = (inputValue: string) => {
-        const newPriority = { 
-            value: inputValue.toLowerCase().replace(/\s+/g, '_'), 
-            label: inputValue 
+        const newPriority = {
+            value: inputValue.toLowerCase().replace(/\s+/g, '_'),
+            label: inputValue
         };
         setPriorityOptions([...priorityOptions, newPriority]);
         setPriority(newPriority); // Auto-select the newly created priority
@@ -92,9 +92,9 @@ const EditTask = (props: any) => {
             if (existingPriority) {
                 setPriority(existingPriority);
             } else {
-                const newPriority = { 
-                    value: edit.priority, 
-                    label: edit.priority.charAt(0).toUpperCase() + edit.priority.slice(1) 
+                const newPriority = {
+                    value: edit.priority,
+                    label: edit.priority.charAt(0).toUpperCase() + edit.priority.slice(1)
                 };
                 setPriorityOptions([...priorityOptions, newPriority]);
                 setPriority(newPriority);
@@ -224,17 +224,17 @@ const EditTask = (props: any) => {
                     const scheduleLines = mixedEditor
                         ? `<br/><span>Current schedule: ${oldSchedule || 'Not available'}</span>`
                         : `<br/><span>Was: ${oldSchedule || 'Not available'}</span><br/><span>Will be: ${newSchedule || 'Not available'}</span>`;
-                    return `<li class="mb-3"><strong>Task #${task.id} ${escapeHtml(task.task_name)}</strong>${scheduleLines}${dateLimits}<br/>${actionLabel}${mixedChoice}${checkboxChoice}${deadlineEditor}</li>`;
+                    return `<li class="orbit-reflow-option"><strong>Task #${task.id} ${escapeHtml(task.task_name)}</strong>${scheduleLines}${dateLimits}<br/>${actionLabel}${mixedChoice}${checkboxChoice}${deadlineEditor}</li>`;
                 }).join('');
                 const moveDescription = plan.needs_task_strategy ? 'Choose a direction for each task. Kept tasks stay unchanged and still reserve their times.' : plan.automatic_fallback ? 'Review the recommended direction and new times for each task.' : plan.mode === 'mixed' ? 'The selected directions are shown for each task.' : plan.mode === 'forward' ? 'Later tasks will move forward.' : plan.mode === 'manual' ? 'Choose which tasks to move and set a preferred start for each.' : 'Later tasks may move earlier to use the released time.';
                 const fallbackMessage = plan.fallback_message
-                    ? `<p class="mb-2 rounded bg-amber-50 p-3 text-amber-900">${escapeHtml(plan.fallback_message)}${plan.fallback_reason ? `<br/><span>${escapeHtml(plan.fallback_reason)}</span>` : ''}</p>`
+                    ? `<p class="to-dashboard-notice mb-2">${escapeHtml(plan.fallback_message)}${plan.fallback_reason ? `<br/><span>${escapeHtml(plan.fallback_reason)}</span>` : ''}</p>`
                     : '';
                 const adjustment = plan.duration_adjustment;
                 const adjustmentMessage = adjustment
                     ? `<p class="mb-2">${Number(adjustment.preserved_minutes || 0)} existing minutes kept${adjustment.added_minutes ? `; ${Number(adjustment.added_minutes)} minutes added` : ''}${adjustment.released_minutes ? `; ${Number(adjustment.released_minutes)} minutes released` : ''}.</p>`
                     : '';
-                return `<div class="max-h-[55vh] overflow-auto text-left">${fallbackMessage}<p class="mb-2">Original schedule: ${(segments || []).map((segment: any) => `${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))}`).join(', ') || 'Not available'}.</p><p class="mb-2">${durationChanged ? `Duration: ${originalHours}h → <strong>${hours}h</strong>.` : `Duration: <strong>${hours}h</strong>.`} Updated schedule:</p>${adjustmentMessage}<ol class="list-decimal pl-5">${segmentList}</ol><p class="mt-2">Total allocated: <strong>${minutes} minutes</strong></p>${affectedTaskList ? `<hr class="my-3"/><p>${moveDescription}${plan.mode === 'manual' ? ' Uncheck any task you want to keep as-is.' : ''}</p><ul class="list-none pl-0">${affectedTaskList}</ul>` : '<p class="mt-2">No other tasks will move.</p>'}</div>`;
+                return `<div class="text-left">${fallbackMessage}<p class="mb-2">Original schedule: ${(segments || []).map((segment: any) => `${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))}`).join(', ') || 'Not available'}.</p><p class="mb-2">${durationChanged ? `Duration: ${originalHours}h → <strong>${hours}h</strong>.` : `Duration: <strong>${hours}h</strong>.`} Updated schedule:</p>${adjustmentMessage}<ol class="list-decimal pl-5">${segmentList}</ol><p class="mt-2">Total allocated: <strong>${minutes} minutes</strong></p>${affectedTaskList ? `<hr class="my-3"/><p>${moveDescription}${plan.mode === 'manual' ? ' Uncheck any task you want to keep as-is.' : ''}</p><ul class="list-none pl-0">${affectedTaskList}</ul>` : '<p class="mt-2">No other tasks will move.</p>'}</div>`;
             };
             const automaticFallback = Boolean(preview?.automatic_fallback);
             const fallbackNeedsChoices = Boolean(preview?.fallback_manual_required);
@@ -380,11 +380,12 @@ const EditTask = (props: any) => {
 
     return (
         <>
-            <div className="to-form-page">            <div className="to-page-heading"><div><span>UPDATE YOUR PLAN</span><h1>Edit task</h1><p>Adjust task details and review how the schedule will be updated.</p></div></div>
-
-                <div className="px-0 flex-1 py-0 ltr:xl:mr-1 rtl:xl:ml-1 to-form-main">
-                    <div className="panel mb-3">
-                        <div className="w-full flex items-center gap-3 mb-3">
+            <div className="orbit-editor">
+                <PageHeading title="Edit task" description="Update the task and review any changes to its schedule." />
+                <div className="orbit-editor-grid">
+                    <div className="orbit-editor-main">
+                    <FormSection title="Task details">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="name" className={`mb-1 ${error ? 'text-danger' : ''}`}>Task name</label>
                                 <input
@@ -410,7 +411,20 @@ const EditTask = (props: any) => {
                                 />
                             </div>
                         </div>
-                        <div className="w-full flex items-center gap-3 mb-3">
+                        <div className="w-full">
+                            <label htmlFor="description" className="mb-1">Description</label>
+                            <textarea
+                                id="description"
+                                name="description"
+                                value={description}
+                                onChange={(e: any) => { setDescription(e.target.value); }}
+                                className="form-input min-h-[100px]"
+                                placeholder='Enter task description'
+                            />
+                        </div>
+                    </FormSection>
+                    <FormSection title="Scheduling window">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startDate" className="mb-1">Start Date</label>
                                 <input
@@ -436,7 +450,7 @@ const EditTask = (props: any) => {
                                 />
                             </div>
                         </div>
-                        <div className="w-full flex items-center gap-3 mb-3">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                             <label htmlFor="startTime" className="mb-1">{willAutoSchedule ? 'Preferred Start Time' : 'Start Time'}</label>
                                 <input
@@ -463,74 +477,37 @@ const EditTask = (props: any) => {
                                 />
                             </div>
                         </div>
-                        
-                        <div className="w-full mb-3">
-                            <label htmlFor="description" className="mb-1">Description</label>
-                            <textarea
-                                id="description"
-                                name="description"
-                                value={description}
-                                onChange={(e: any) => { setDescription(e.target.value); }}
-                                className="form-input min-h-[100px]"
-                                placeholder='Enter task description'
-                            />
-                        </div>
-                        <div className="panel mt-4">
-                            <h3 className="mb-2 font-semibold">Current schedule · {segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes</h3>
+
+                    </FormSection>
+                        <FormSection title="Current schedule" description={`{segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes minutes allocated`}>
                             {segments.length ? (
-                                <ol className="space-y-2">
+                                <ol className="orbit-segment-list">
                                     {segments.map((segment, index) => (
-                                        <li key={segment.id || `${segment.segment_date}-${index}`} className="rounded border border-slate-300 p-3 text-slate-700 dark:border-slate-600 dark:text-slate-200">
-                                            <strong>{segment.segment_date}</strong>: {segment.start_time?.slice(0, 5)}–{segment.end_time?.slice(0, 5)} ({segment.allocated_minutes} min)
+                                        <li key={segment.id || `${segment.segment_date}-${index}`}>
+                                            <strong>{segment.segment_date}</strong> <time>{segment.start_time?.slice(0, 5)}–{segment.end_time?.slice(0, 5)}</time><span>{segment.allocated_minutes} min</span>
                                         </li>
                                     ))}
                                 </ol>
                             ) : <p className="text-sm text-slate-500">Save to calculate the updated segments.</p>}
-                        </div>
+                        </FormSection>
                     </div>
-                </div>
-                <div className="xl:w-96 w-full xl:mt-0 to-form-actions">
-                    <div className="panel mb-4">
-                        <div className="flex xl:grid-cols-1 lg:grid-cols-4 sm:grid-cols-2 grid-cols-1 gap-2">
-                            <button
-                                type="button"
-                                className="btn btn-glow w-full gap-2 shadow-none"
-                                onClick={() => {
-                                    updateData();
-                                }}
-                            >
-                                <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
-                                Update & Close
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-glow w-1/1 gap-2 shadow-none"
-                                onClick={() => {
-                                    navigate('/tasklist');
-                                }}
-                            >
-                                <IconX className="shrink-0" />
-                            </button>
-                        </div>
-                        <div className="flex gap-3 mt-6 items-center">
-                            <label className="w-12 h-6 relative">
-                                <input 
-                                    type="checkbox" 
-                                    className="custom_switch absolute w-full h-full opacity-0 z-10 cursor-pointer peer" 
+                    <aside className="orbit-editor-aside">
+                        <FormSection title="Task settings">
+                        <div className="orbit-setting-toggle">
+
+                                <input
+                                    type="checkbox"
+
                                     id="custom_switch_checkbox1"
                                     checked={status == 1 ? true : false}
                                     onChange={(e) => setStatus(e.target.checked)}
                                 />
-                                <span className="bg-[#ebedf2] dark:bg-black-light block h-full rounded-full before:absolute before:left-1 before:bg-[#060606] dark:before:bg-white-dark dark:peer-checked:before:bg-white before:bottom-1 before:w-4 before:h-4 before:rounded-full peer-checked:before:left-7 peer-checked:bg-[#377fbe] before:transition-all before:duration-300"></span>
-                            </label>
-                            <label htmlFor="status" className=''>Enable this Task</label>
+                            <label htmlFor="custom_switch_checkbox1" className=''>Enable this Task</label>
                         </div>
-                        <div className="flex gap-3 mt-4 items-center">
-                            <label className="w-12 h-6 relative">
-                                <input type="checkbox" className="custom_switch absolute w-full h-full opacity-0 z-10 cursor-pointer peer" checked={autoSchedule} onChange={(e) => setAutoSchedule(e.target.checked)} />
-                                <span className="bg-[#ebedf2] dark:bg-black-light block h-full rounded-full before:absolute before:left-1 before:bg-[#060606] dark:before:bg-white-dark dark:peer-checked:before:bg-white before:bottom-1 before:w-4 before:h-4 before:rounded-full peer-checked:before:left-7 peer-checked:bg-[#377fbe] before:transition-all before:duration-300"></span>
-                            </label>
-                            <label>Automatically fit into available working time</label>
+                        <div className="orbit-setting-toggle">
+
+                                <input type="checkbox"  id="auto-schedule" checked={autoSchedule} onChange={(e) => setAutoSchedule(e.target.checked)} />
+                            <label htmlFor="auto-schedule">Automatically fit into available working time</label>
                         </div>
                         {needsSchedulePreview && (
                             <div className="mt-4">
@@ -547,11 +524,11 @@ const EditTask = (props: any) => {
                         )}
                         <p className="mt-2 text-sm text-slate-500">{durationChanged || autoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Manual mode uses the exact start and end times you select. You will preview the schedule before saving.'} Other task schedules change only if you choose a reflow option.</p>
                         {/* Priority Field - Creatable */}
-                        <div className="w-full flex items-center gap-3 mt-3">
+                        <div className="w-full">
                             <div className="w-full">
                                 <label htmlFor="priority" className="mb-1">Select Priority</label>
                                 <CreatableSelect
-                                    id="priority"
+                                    inputId="priority"
                                     options={priorityOptions}
                                     value={priority}
                                     onChange={(newValue: any) => setPriority(newValue)}
@@ -568,7 +545,30 @@ const EditTask = (props: any) => {
                                 </small>
                             </div>
                         </div>
-                    </div>
+                        </FormSection>
+                        <FormSection title="Finish">                        <div className="orbit-editor-actions">
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={() => {
+                                    updateData();
+                                }}
+                            >
+                                <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
+                                Save changes
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-outline-secondary"
+                                onClick={() => {
+                                    navigate('/tasklist');
+                                }}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                        </FormSection>
+                    </aside>
                 </div>
             </div>
         </>

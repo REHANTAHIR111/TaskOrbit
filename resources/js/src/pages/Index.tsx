@@ -1,6 +1,7 @@
 import { CSSProperties, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import type { IRootState } from '../store';
 import ReactApexChart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
 import { setPageTitle } from '../store/themeConfigSlice';
@@ -180,54 +181,61 @@ const Dashboard = () => {
     const weeklyTotalMinutes = model.weekly.reduce((sum, item) => sum + item.hours * 60, 0);
     const priorityEntries = PRIORITY_ORDER.filter(key => model.priorityCounts[key] > 0);
 
-    const axisText = { fontSize: '11px', colors: '#5f6e84' };
+    const dark = useSelector((state: IRootState) => state.themeConfig.isDarkMode);
+    const chartPalette = dark
+        ? { brand: '#cfb7f7', companion: '#80709c', ink: '#f4effa', muted: '#bdb3ca', line: '#413a4e', panel: '#23202b' }
+        : { brand: '#705a9a', companion: '#a39ab5', ink: '#252134', muted: '#655f72', line: '#dad5df', panel: '#fffefb' };
+    const axisText = { fontSize: '11px', colors: chartPalette.muted };
 
     const workloadOptions = useMemo<ApexOptions>(
         () => ({
-            chart: { fontFamily: 'inherit', toolbar: { show: false }, animations: { speed: 350 } },
+            theme: { mode: dark ? 'dark' : 'light' },
+            chart: { background: 'transparent', fontFamily: 'inherit', toolbar: { show: false }, animations: { speed: 350 } },
             plotOptions: { bar: { borderRadius: 4, columnWidth: '52%' } },
             dataLabels: { enabled: false },
-            colors: ['#526de5'],
-            grid: { borderColor: '#e5eaf2', strokeDashArray: 3, padding: { left: 8, right: 8 } },
+            colors: [chartPalette.brand],
+            grid: { borderColor: chartPalette.line, strokeDashArray: 3, padding: { left: 8, right: 8 } },
             xaxis: { categories: model.workload.map(item => item.label), axisBorder: { show: false }, axisTicks: { show: false }, labels: { rotate: -35, style: axisText } },
             yaxis: { min: 0, labels: { formatter: (value: number) => `${Math.round(value * 10) / 10}h`, style: axisText } },
             tooltip: { y: { formatter: (value: number) => formatMinutes(value * 60) } },
         }),
-        [model.workload]
+        [model.workload, dark]
     );
 
     const weeklyOptions = useMemo<ApexOptions>(
         () => ({
-            chart: { fontFamily: 'inherit', toolbar: { show: false }, animations: { speed: 350 } },
+            theme: { mode: dark ? 'dark' : 'light' },
+            chart: { background: 'transparent', fontFamily: 'inherit', toolbar: { show: false }, animations: { speed: 350 } },
             plotOptions: { bar: { borderRadius: 4, columnWidth: '48%', distributed: true } },
             dataLabels: { enabled: false },
             legend: { show: false },
-            colors: model.weekly.map(item => (item.isCurrent ? '#3346a8' : '#a9b6f2')),
-            grid: { borderColor: '#e5eaf2', strokeDashArray: 3, padding: { left: 8, right: 8 } },
+            colors: model.weekly.map(item => (item.isCurrent ? chartPalette.brand : chartPalette.companion)),
+            grid: { borderColor: chartPalette.line, strokeDashArray: 3, padding: { left: 8, right: 8 } },
             xaxis: { categories: model.weekly.map(item => item.label), axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: axisText } },
             yaxis: { min: 0, labels: { formatter: (value: number) => `${Math.round(value * 10) / 10}h`, style: axisText } },
             tooltip: { y: { formatter: (value: number) => formatMinutes(value * 60) } },
         }),
-        [model.weekly]
+        [model.weekly, dark]
     );
 
     const priorityOptions = useMemo<ApexOptions>(
         () => ({
-            chart: { fontFamily: 'inherit' },
+            theme: { mode: dark ? 'dark' : 'light' },
+            chart: { background: 'transparent', fontFamily: 'inherit' },
             labels: priorityEntries.map(key => PRIORITY_META[key].label),
             colors: priorityEntries.map(key => PRIORITY_META[key].color),
             legend: { show: false },
             dataLabels: { enabled: false },
-            stroke: { width: 2, colors: ['#ffffff'] },
+            stroke: { width: 2, colors: [chartPalette.panel] },
             plotOptions: {
                 pie: {
                     donut: {
                         size: '72%',
                         labels: {
                             show: true,
-                            name: { show: true, fontSize: '12px', color: '#5f6e84', offsetY: 18 },
-                            value: { show: true, fontSize: '26px', fontWeight: 700, color: '#17243a', offsetY: -14 },
-                            total: { show: true, showAlways: true, label: 'Tasks', fontSize: '12px', color: '#5f6e84', formatter: () => String(model.total) },
+                            name: { show: true, fontSize: '12px', color: chartPalette.muted, offsetY: 18 },
+                            value: { show: true, fontSize: '26px', fontWeight: 700, color: chartPalette.ink, offsetY: -14 },
+                            total: { show: true, showAlways: true, label: 'Tasks', fontSize: '12px', color: chartPalette.muted, formatter: () => String(model.total) },
                         },
                     },
                 },
@@ -235,13 +243,13 @@ const Dashboard = () => {
             tooltip: { y: { formatter: (value: number) => plural(value, 'task', 'tasks') } },
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [model.priorityCounts, model.total]
+        [model.priorityCounts, model.total, dark]
     );
 
     const bestWeek = model.weekly.reduce((best, item) => (item.hours > best.hours ? item : best), model.weekly[0]);
 
     return (
-        <main className="tdb">
+        <div className="tdb">
             {/* Welcome header */}
             <header className="tdb-hero">
                 <div className="tdb-hero__copy">
@@ -317,10 +325,11 @@ const Dashboard = () => {
             ) : (
                 <>
                     {/* Schedule command center */}
-                    <div className="tdb-grid tdb-grid--main">
+                    <div className="tdb-workspace">
+                      <div className="tdb-planner">
                         <Panel
                             id="tdb-schedule-title"
-                            title="Schedule"
+                            title="Schedule planner"
                             subtitle={`${longDate(activeDay.date)}: ${activeDay.blocks.length ? `${plural(activeDay.blocks.length, 'segment', 'segments')}, ${formatMinutes(activeDay.minutes)} planned` : 'nothing scheduled'}`}
                             action={
                                 <Link className="tdb-link" to="/tasklist">
@@ -379,27 +388,6 @@ const Dashboard = () => {
                             )}
                         </Panel>
 
-                        <Panel id="tdb-deadlines-title" title="Upcoming end dates" subtitle="Tasks ordered by their end date">
-                            {model.deadlines.length > 0 ? (
-                                <ul className="tdb-list">
-                                    {model.deadlines.slice(0, 6).map(({ task, daysLeft }) => (
-                                        <li key={task.id}>
-                                            <div className="tdb-list__main">
-                                                <strong>{taskLabel(task)}</strong>
-                                                <span>Ends {shortDate(task.end_date as string)}</span>
-                                            </div>
-                                            <span className={`tdb-due${daysLeft <= 2 ? ' is-soon' : ''}`}>{daysLeft === 0 ? 'Today' : daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days`}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : (
-                                <Empty icon="calendarAlert" title="No upcoming end dates" text="Tasks with an end date today or later will be listed here." />
-                            )}
-                        </Panel>
-                    </div>
-
-                    {/* Task management */}
-                    <div className="tdb-grid tdb-grid--main">
                         <Panel
                             id="tdb-recent-title"
                             title="Latest tasks"
@@ -476,6 +464,25 @@ const Dashboard = () => {
                             )}
                         </Panel>
 
+                      </div>
+                      <aside className="tdb-support" aria-label="Planning queue">
+                        <Panel id="tdb-deadlines-title" title="Upcoming end dates" subtitle="Tasks ordered by their end date">
+                            {model.deadlines.length > 0 ? (
+                                <ul className="tdb-list">
+                                    {model.deadlines.slice(0, 6).map(({ task, daysLeft }) => (
+                                        <li key={task.id}>
+                                            <div className="tdb-list__main">
+                                                <strong>{taskLabel(task)}</strong>
+                                                <span>Ends {shortDate(task.end_date as string)}</span>
+                                            </div>
+                                            <span className={`tdb-due${daysLeft <= 2 ? ' is-soon' : ''}`}>{daysLeft === 0 ? 'Today' : daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days`}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <Empty icon="calendarAlert" title="No upcoming end dates" text="Tasks with an end date today or later will be listed here." />
+                            )}
+                        </Panel>
                         <Panel
                             id="tdb-unscheduled-title"
                             title="Needs scheduling"
@@ -502,10 +509,12 @@ const Dashboard = () => {
                                 <Empty icon="calendarCheck" title="Everything is scheduled" text="Every task has time set aside in your calendar." />
                             )}
                         </Panel>
+                      </aside>
                     </div>
 
                     {/* Analytics */}
-                    <div className="tdb-grid tdb-grid--main">
+                    <h2 className="tdb-section-title">Workload insights</h2>
+                    <div className="tdb-grid tdb-grid--insights">
                         <Panel id="tdb-workload-title" title="Workload, next 14 days" subtitle={workloadTotalMinutes > 0 ? `${formatMinutes(workloadTotalMinutes)} of scheduled work` : 'Scheduled hours per day'}>
                             {workloadTotalMinutes > 0 ? (
                                 <div role="img" aria-label={`Scheduled hours per day for the next 14 days, ${formatMinutes(workloadTotalMinutes)} in total`}>
@@ -538,7 +547,7 @@ const Dashboard = () => {
                         </Panel>
                     </div>
 
-                    <div className="tdb-grid tdb-grid--main">
+                    <div className="tdb-grid tdb-grid--insights">
                         <Panel
                             id="tdb-weekly-title"
                             title="Planned hours by week"
@@ -556,12 +565,12 @@ const Dashboard = () => {
                         <Panel id="tdb-coverage-title" title="Task coverage" subtitle="How your tasks are set up">
                             {model.total > 0 ? (
                                 <div className="tdb-meters">
-                                    <Meter label="Scheduled" value={model.scheduled} total={model.total} color="#2f9a73" />
-                                    <Meter label="Unscheduled" value={model.unscheduled} total={model.total} color="#d9a21f" />
+                                    <Meter label="Scheduled" value={model.scheduled} total={model.total} color="var(--to-green)" />
+                                    <Meter label="Unscheduled" value={model.unscheduled} total={model.total} color="var(--to-amber)" />
                                     {model.enabled + model.disabled > 0 && (
                                         <>
-                                            <Meter label="Enabled" value={model.enabled} total={model.enabled + model.disabled} color="#526de5" />
-                                            <Meter label="Disabled" value={model.disabled} total={model.enabled + model.disabled} color="#9aa6b8" />
+                                            <Meter label="Enabled" value={model.enabled} total={model.enabled + model.disabled} color="var(--to-brand)" />
+                                            <Meter label="Disabled" value={model.disabled} total={model.enabled + model.disabled} color="var(--to-faint)" />
                                         </>
                                     )}
                                 </div>
@@ -616,7 +625,7 @@ const Dashboard = () => {
                     <Icon name="chevronRight" size={16} />
                 </Link>
             </nav>
-        </main>
+        </div>
     );
 };
 

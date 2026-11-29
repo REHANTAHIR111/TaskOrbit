@@ -1,4 +1,6 @@
-import { DataTable, DataTableSortStatus } from 'mantine-datatable';
+import type { DataTableSortStatus } from 'mantine-datatable';
+import WorkspaceTable from '../../components/WorkspaceTable';
+import { LoadError, PageHeading } from '../../components/Workspace';
 import { useEffect, useState, useContext } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
@@ -25,6 +27,8 @@ const TaskListing = (props: any) => {
     const rowData: any[] | null | undefined = [];
 
     const [search, setSearch] = useState('');
+    const [scheduleFilter, setScheduleFilter] = useState('all');
+    const [priorityFilter, setPriorityFilter] = useState('all');
     const [page, setPage] = useState(1);
     const PAGE_SIZES = [10, 20, 30, 50, 100];
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
@@ -32,21 +36,18 @@ const TaskListing = (props: any) => {
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
     const [sortStatus, setSortStatus] = useState<DataTableSortStatus>({ columnAccessor: 'first_scheduled', direction: 'asc' });
     const [loader, setLoader] = useState(false);
+    const [loadError, setLoadError] = useState(false);
     const [permissionsData, setpermissionsData] = useState<any>([]);
     const [taskData, setTaskData] = useState<any>([]);
     const [recordsData, setRecordsData] = useState(initialRecords);
 
     const getTask = () => {
-        setLoader(true)
+        setLoader(true);
+        setLoadError(false);
         get(`getTask/${userId}`).then((responseJson: any) => {
+            if (!Array.isArray(responseJson.data)) throw new Error('Invalid task response');
             setTaskData(responseJson.data);
-            setTimeout(
-                function () {
-                    setLoader(false);
-                }.bind(this),
-                1000
-            );
-        });
+        }).catch(() => setLoadError(true)).finally(() => setLoader(false));
     };
 
     useEffect(() => {
@@ -77,9 +78,9 @@ const TaskListing = (props: any) => {
             ? sorted.filter((item: any) => [item.task_name, item.name, item.name_ar]
                 .some((value) => String(value || '').toLowerCase().includes(normalizedSearch)))
             : sorted;
-        setInitialRecords(filtered);
+        setInitialRecords(filtered.filter((task: any) => (scheduleFilter === 'all' || (scheduleFilter === 'scheduled' ? task.segments?.length > 0 : !task.segments?.length)) && (priorityFilter === 'all' || String(task.priority || '').toLowerCase() === priorityFilter)));
         setPage(1);
-    }, [taskData, sortStatus, search]);
+    }, [taskData, sortStatus, search, scheduleFilter, priorityFilter]);
 
     useEffect(() => {
         setPage(1);
@@ -224,44 +225,24 @@ const TaskListing = (props: any) => {
 
 
     return (
-        <div className="to-task-list">
-            <div className="to-listing-intro">
-                <div className="to-listing-title">
-                    <span className="to-listing-kicker">WORKSPACE / TASK MANAGEMENT</span>
-                    <h1>Tasks</h1>
-                    <p>Everything you're working on, organized in one place.</p>
-                </div>
-                <div className="to-listing-intro-actions">
-                    <span className="to-listing-total"><strong>{taskData.length}</strong><small>Total tasks</small></span>
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            className="listingTrashButton"
-                            aria-label="Delete selected tasks"
-                            disabled={selectedRecords?.length < 1}
-                            onClick={() => showAlert(11)}
-                        >
-                            <IconTrashLines className="w-4.5 h-4.5" />
-                        </button>
-                        <Link
-                            to="/tasks/create"
-                            className="listingCreateButton"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
-                                <path fill="currentColor" d="M22 5.18L10.59 16.6l-4.24-4.24l1.41-1.41l2.83 2.83l10-10zM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8c1.57 0 3.04.46 4.28 1.25l1.45-1.45A10 10 0 0 0 12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c1.73 0 3.36-.44 4.78-1.22l-1.5-1.5c-1 .46-2.11.72-3.28.72m7-5h-3v2h3v3h2v-3h3v-2h-3v-3h-2z"/>
-                            </svg>
-                            <span>{t('Add Task')}</span>
-                        </Link>
-                    </div>
-                </div>
+        <div className="orbit-page-stack">
+            <PageHeading title="All tasks" description="Find work, review scheduled time and organize your backlog." actions={
+                <Link to="/tasks/create" className="btn btn-primary"><IconPlus className="h-4 w-4" /> New task</Link>
+            } />
+            {loadError && <LoadError message="Unable to load tasks." retry={getTask} />}
+            <div className="orbit-scope-tabs" role="group" aria-label="Filter by schedule">
+                {[
+                    { value: 'all', label: 'All tasks', count: taskData.length },
+                    { value: 'scheduled', label: 'Scheduled', count: taskData.filter((task: any) => task.segments?.length > 0).length },
+                    { value: 'unscheduled', label: 'Needs planning', count: taskData.filter((task: any) => !task.segments?.length).length },
+                ].map(scope => (
+                    <button key={scope.value} type="button" aria-pressed={scheduleFilter === scope.value} onClick={() => setScheduleFilter(scope.value)}>
+                        <strong>{scope.count}</strong>{scope.label}
+                    </button>
+                ))}
             </div>
-            <div className="panel to-listing-surface">
-                <div className="to-listing-stats">
-                    <div><span className="to-listing-stat-icon">▤</span><span><small>All tasks</small><strong>{taskData.length}</strong></span></div>
-                    <div><span className="to-listing-stat-icon is-scheduled">◷</span><span><small>Scheduled</small><strong>{taskData.filter((task: any) => (task.segments || []).length > 0).length}</strong></span></div>
-                    <div><span className="to-listing-stat-icon is-pending">＋</span><span><small>Needs planning</small><strong>{taskData.filter((task: any) => !(task.segments || []).length).length}</strong></span></div>
-                </div>
-                <div className="to-task-list-toolbar">
+            <div className="orbit-data-surface">
+                <div className="orbit-table-tools to-task-list-toolbar">
                     <div className="to-task-search">
                         <IconSearch aria-hidden="true" className="h-4 w-4" />
                         <input
@@ -275,13 +256,22 @@ const TaskListing = (props: any) => {
                         />
                         {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
                     </div>
-                    <span className="to-task-result-count" aria-live="polite">
-                        {initialRecords.length} {initialRecords.length === 1 ? 'task' : 'tasks'}
-                    </span>
+                        <select aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
+                            <option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+                        </select>
+                        <select aria-label="Sort tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={(event) => { const [columnAccessor, direction] = event.target.value.split(':'); setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' }); }}>
+                            <option value="first_scheduled:asc">Schedule: earliest</option><option value="first_scheduled:desc">Schedule: latest</option><option value="task_name:asc">Name: A–Z</option><option value="task_name:desc">Name: Z–A</option><option value="hour:desc">Duration: longest</option>
+                        </select>
                 </div>
-                <div className="datatables">
-                    <DataTable
-                            noRecordsText="No tasks found"
+                <div className="orbit-table-tools orbit-table-actions">
+                    <span className="orbit-table-count" aria-live="polite">{initialRecords.length} results · {selectedRecords.length} selected</span>
+                    <div className="orbit-page-actions">
+                        <button type="button" className="btn btn-outline-secondary" disabled={!selectedRecords.length} onClick={() => setSelectedRecords([])}>Clear selection</button>
+                        <button type="button" className="listingTrashButton" disabled={!selectedRecords.length} onClick={() => showAlert(11)}><IconTrashLines className="h-4 w-4" /> Move to recycle bin</button>
+                    </div>
+                </div>
+                <WorkspaceTable
+                            noRecordsText={taskData.length ? "No tasks match your filters." : "No tasks yet. Create a task to start planning."}
                             highlightOnHover
                             striped={false}
                             withColumnBorders={false}
@@ -305,7 +295,7 @@ const TaskListing = (props: any) => {
                                 } },
                                 { accessor: 'Priority', title: 'Priority', sortable: false, width: 125, render: ({ priority }: any) => { const value = String(priority || '').toLowerCase(); return ['urgent', 'high', 'medium', 'low'].includes(value) ? <span className={'to-priority-pill is-' + value}><i />{value}</span> : <span className="to-table-muted">Not set</span>; } },
                                 { accessor: 'status', title: 'Status', sortable: false, width: 120, render: ({ status }: any) => status == null ? <span className="to-table-muted">—</span> : <span className={'to-status-pill ' + (status === 1 ? 'is-enabled' : 'is-disabled')}><i />{status === 1 ? t('enabled') : t('disabled')}</span> },
-                                { accessor: 'action', title: 'Actions', sortable: false, width: 112, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
+                                { accessor: 'action', title: 'Actions', sortable: false, width: 112, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
                             ]}
 
                             totalRecords={initialRecords.length}
@@ -322,8 +312,7 @@ const TaskListing = (props: any) => {
                             paginationText={({ from, to, totalRecords }) =>
                                 `${t('showing')} ${from} ${t('to')} ${to} ${t('of')} ${totalRecords} ${t('entries')}`
                             }
-                    />
-                </div>
+                />
             </div>
         </div>
     );

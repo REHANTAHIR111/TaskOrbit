@@ -1,12 +1,8 @@
-import { PropsWithChildren } from 'react';
+import { Suspense } from 'react';
+import { Outlet } from 'react-router-dom';
 import App from '../../App';
+import { ScreenLoading } from '../Workspace';
 
-const BlankLayout = ({ children }: PropsWithChildren) => {
-    return (
-        <App>
-            <div className="text-black dark:text-white-dark min-h-screen">{children}</div>
-        </App>
-    );
-};
-
-export default BlankLayout;
+export default function BlankLayout() {
+    return <App><Suspense fallback={<ScreenLoading />}><Outlet /></Suspense></App>;
+}

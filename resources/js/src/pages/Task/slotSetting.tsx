@@ -1,3 +1,4 @@
+import { FormSection, PageHeading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
@@ -54,7 +55,7 @@ const SlotSetting = (props:any) => {
         { value: 6, label: 'Saturday' },
         { value: 7, label: 'Sunday' },
     ]
-    
+
 
     const addHoliday = () => {
         setHolidays([
@@ -125,7 +126,7 @@ const SlotSetting = (props:any) => {
             setStatus(edit?.status == 1);
         });
     };
-    
+
     const clearErrors = () => {
         setTimeout(() => {
             setErrors({
@@ -166,25 +167,25 @@ const SlotSetting = (props:any) => {
                 }));
                 clearErrors();
             }
-    
+
             if (!startWorkTime) {
                 setErrors((prev) => ({
                     ...prev,
                     startWorkTime: true,
                 }));
                 coloredToast('danger', 'Start Working Time is required.');
-                
+
                 clearErrors();
             }
-    
+
             if (!endWorkTime) {
                 setErrors((prev) => ({
                     ...prev,
                     endWorkTime: true,
                 }));
-    
+
                 clearErrors();
-    
+
                 coloredToast('danger', 'End Working Time is required.');
             }
 
@@ -292,19 +293,16 @@ const SlotSetting = (props:any) => {
 
     return (
         <>
-            <div className="to-form-page">            <div className="to-page-heading"><div><span>PERSONAL AVAILABILITY</span><h1>Working hours</h1><p>Set your working days, daily hours, breaks, and holidays.</p></div></div>
-
-                <div className="px-0 flex-1 py-0 ltr:xl:mr-1 rtl:xl:ml-1 to-form-main">
-                    <div className="panel mb-3">
-                        <div className=''>
-                            <h3 className='font-bold text-lg text-gray-400'>Working Days</h3>
-                            <hr className='opacity-50 mt-0.5' />
-                        </div>
-                        <div className="w-full grid grid-cols-2 gap-3 mt-3">
-                            <div className="w-full col-span-2">
+            <div className="orbit-editor">
+                <PageHeading title="Working hours" description="Set the hours TaskOrbit can use to schedule your tasks." />
+                <div className="orbit-editor-grid">
+                    <div className="orbit-editor-main">
+                    <FormSection title="Working days" description="Choose the days that are available for work.">
+                        <div className="w-full">
+                            <div className="w-full">
                                 <label htmlFor="work_days" className={`mb-1 ${errors.workingDays ? '!text-red-500' : ''}`}>Select Working Days</label>
                                 <Select
-                                    classNamePrefix="react-select"
+                                    inputId="work_days" classNamePrefix="react-select"
                                     className={errors.workingDays ? "!border !border-red-500 !rounded-md" : ""}
                                     isSearchable={true}
                                     placeholder={t('select')}
@@ -322,11 +320,9 @@ const SlotSetting = (props:any) => {
                                 />
                             </div>
                         </div>
-                        <div className='mt-5'>
-                            <h3 className='font-bold text-lg text-gray-400'>Working Hours</h3>
-                            <hr className='opacity-50 mt-0.5' />
-                        </div>
-                        <div className='grid grid-cols-2 gap-3 mt-3'>
+                    </FormSection>
+                    <FormSection title="Daily hours">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="start_work_time" className={`mb-1 ${errors.startWorkTime ? "!text-red-500" : ""}`}>Start Working Time</label>
                                 <input
@@ -352,8 +348,8 @@ const SlotSetting = (props:any) => {
                                     type="time"
                                     name="end_work_time"
                                     value={endWorkTime}
-                                    onChange={(e: any) => { 
-                                        setEndWorkTime(e.target.value); 
+                                    onChange={(e: any) => {
+                                        setEndWorkTime(e.target.value);
                                         setErrors(prev => ({
                                             ...prev,
                                             endWorkTime: false,
@@ -362,6 +358,10 @@ const SlotSetting = (props:any) => {
                                     className={`form-input ${errors.endWorkTime ? "!border !border-red-500 !rounded-md" : ""}`}
                                 />
                             </div>
+                        </div>
+                    </FormSection>
+                    <FormSection title="Break" description="Leave both times blank if you don’t want to reserve a break.">
+                        <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="start_break_time" className={`mb-1`}>Break start time</label>
                                 <input
@@ -385,28 +385,20 @@ const SlotSetting = (props:any) => {
                                 />
                             </div>
                         </div>
-                        <div className='mt-5'>
-                            <div className='flex justify-between items-center'>
-                                <h3 className='font-bold text-lg text-gray-400'>Holidays</h3>
-                                <button 
-                                    className="btn btn-sm btn-glow"
-                                    onClick={addHoliday}
-                                >
-                                    <IconPlus className='!text-white'/>
-                                </button>
-                            </div>
-                            <hr className='opacity-50 mt-1.5' />
-                        </div>
+                    </FormSection>
+                    <FormSection title="Holidays" description="Exclude specific dates from automatic scheduling." action={
+                        <button type="button" className="btn btn-outline-secondary" onClick={addHoliday}><IconPlus className="h-4 w-4" /> Add holiday</button>
+                    }>
                         {holidays.map((item, index) => (
                             <div
-                                className="grid grid-cols-2 gap-3 mt-3"
+                                className="orbit-holiday-row"
                                 key={index}
                             >
                                 <div>
-                                    <label className={`mb-1 ${errors.holidays[index]?.holiday_name ? "!text-red-500" : ""}`}>Holiday</label>
+                                    <label htmlFor={`holiday-name-${index}`} className={`mb-1 ${errors.holidays[index]?.holiday_name ? "!text-red-500" : ""}`}>Holiday</label>
                                     <input
-                                        type="text"
-                                        placeholder="Enter Holiday Name..."
+                                        id={`holiday-name-${index}`} type="text"
+                                        placeholder="Enter holiday name"
                                         value={item.holiday_name}
                                         className={`form-input ${
                                             errors.holidays[index]?.holiday_name
@@ -433,10 +425,10 @@ const SlotSetting = (props:any) => {
                                 </div>
 
                                 <div>
-                                    <label className={`mb-1 ${errors.holidays[index]?.holiday_date ? "!text-red-500" : ""}`}>Holiday Date</label>
+                                    <label htmlFor={`holiday-date-${index}`} className={`mb-1 ${errors.holidays[index]?.holiday_date ? "!text-red-500" : ""}`}>Holiday Date</label>
                                     <div className="flex gap-2">
                                         <input
-                                            type="date"
+                                            id={`holiday-date-${index}`} type="date"
                                             min={new Date().toISOString().split("T")[0]}
                                             value={item.holiday_date}
                                             className={`form-input w-full ${
@@ -465,7 +457,7 @@ const SlotSetting = (props:any) => {
                                         {holidays.length > 1 && (
                                             <button
                                                 type="button"
-                                                className="btn btn-glow w-[46px] !py-1 !px-2"
+                                                aria-label={`Remove holiday ${index + 1}`} className="btn btn-danger"
                                                 onClick={() => removeHoliday(index)}
                                             >
                                                 <IconMinus />
@@ -475,14 +467,26 @@ const SlotSetting = (props:any) => {
                                 </div>
                             </div>
                         ))}
+                    </FormSection>
                     </div>
-                </div>
-                <div className="xl:w-96 w-full xl:mt-0 to-form-actions">
-                    <div className="panel mb-4">
-                        <div className="flex xl:grid-cols-1 lg:grid-cols-4 sm:grid-cols-2 grid-cols-1 gap-2">
+                    <aside className="orbit-editor-aside">
+                        <FormSection title="Automatic scheduling" description="Use these rules when placing new tasks into your schedule.">
+                        <div className="orbit-setting-toggle">
+
+                                <input
+                                    type="checkbox"
+
+                                    id="custom_switch_checkbox1"
+                                    checked={status == 1 ? true : false}
+                                    onChange={(e) => setStatus(e.target.checked)}
+                                />
+                            <label htmlFor="custom_switch_checkbox1" >Use my availability</label>
+                        </div>
+                        </FormSection>
+                        <FormSection title="Save changes">                        <div className="orbit-editor-actions">
                             <button
                                 type="button"
-                                className="btn btn-glow w-full gap-2 shadow-none"
+                                className="btn btn-primary"
                                 onClick={() => updateData(false)}
                                 disabled={saving}
                             >
@@ -499,20 +503,8 @@ const SlotSetting = (props:any) => {
                                 )}
                             </button>
                         </div>
-                        <div className="flex gap-3 mt-6 items-center">
-                            <label className="w-12 h-6 relative">
-                                <input 
-                                    type="checkbox" 
-                                    className="custom_switch absolute w-full h-full opacity-0 z-10 cursor-pointer peer" 
-                                    id="custom_switch_checkbox1"
-                                    checked={status == 1 ? true : false}
-                                    onChange={(e) => setStatus(e.target.checked)}
-                                />
-                                <span className="bg-[#ebedf2] dark:bg-black-light block h-full rounded-full before:absolute before:left-1 before:bg-[#060606] dark:before:bg-white-dark dark:peer-checked:before:bg-white before:bottom-1 before:w-4 before:h-4 before:rounded-full peer-checked:before:left-7 peer-checked:bg-[#377fbe] before:transition-all before:duration-300"></span>
-                            </label>
-                            <label htmlFor="status" className=''>Enable Auto Setting</label>
-                        </div>
-                    </div>
+                        </FormSection>
+                    </aside>
                 </div>
             </div>
         </>

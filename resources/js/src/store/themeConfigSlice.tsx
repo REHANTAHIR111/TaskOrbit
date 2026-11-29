@@ -85,6 +85,7 @@ const themeConfigSlice = createSlice({
                 }
             }
 
+            document.documentElement.classList.toggle('dark', state.isDarkMode);
             if (state.isDarkMode) {
                 document.querySelector('body')?.classList.add('dark');
             } else {

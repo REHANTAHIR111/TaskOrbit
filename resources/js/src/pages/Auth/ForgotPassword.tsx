@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { post } from '../api/ApiCalls';
 import Alerts from '../../components/Alerts';
-import TaskOrbitMark from '../../components/TaskOrbitMark';
+import AuthFrame from '../../components/Layouts/AuthFrame';
 
 const ForgotPassword = () => {
     const { coloredToast } = Alerts();
@@ -33,30 +33,13 @@ const ForgotPassword = () => {
     };
 
     return (
-        <main className="to-auth-page">
-            <section className="to-auth-shell">
-                <aside className="to-auth-story">
-                    <a href="/auth/login" className="to-brand"><TaskOrbitMark /><span>TaskOrbit</span></a>
-                    <div className="to-story-copy"><span className="to-eyebrow">ACCOUNT RECOVERY</span><h1>Get back to<br/><span>your best work.</span></h1><p>We’ll help you securely regain access to your workspace and get your plans moving again.</p></div>
-                    <div className="to-story-foot">Your work is worth protecting.</div>
-                </aside>
-                <section className="to-auth-form-panel">
-                    <div className="to-auth-mobile-brand"><TaskOrbitMark /><strong>TaskOrbit</strong></div>
-                    <div className="to-auth-form-wrap">
-                        <span className="to-eyebrow to-eyebrow-light">FORGOT PASSWORD</span>
-                        <h2>Reset your password</h2>
-                        <p className="to-auth-subtitle">Enter the email address associated with your account. If it exists, we’ll send you a secure reset link.</p>
-                        <form className="to-auth-form" onSubmit={submit}>
-                            <div className="to-field"><label htmlFor="forgot-email">Email address</label><input id="forgot-email" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" required /></div>
-                            <button className="to-primary-button" type="submit" disabled={loading}>{loading ? 'Sending link…' : 'Send reset link'}</button>
-                        </form>
-                        {submitted && <p className="to-auth-success" role="status">If an account matches that email, you’ll receive a password reset link shortly.</p>}
-                        <p className="to-auth-switch"><Link to="/auth/login">Back to sign in</Link></p>
-                    </div>
-                    <footer className="to-auth-legal">© {new Date().getFullYear()} TaskOrbit. Built for focused work.</footer>
-                </section>
-            </section>
-        </main>
+        <AuthFrame title="Reset your password" description="Enter your account email to request a reset link." footer={<><Link to="/auth/login">Back to sign in</Link></>}>
+            <form className="to-auth-form" onSubmit={submit}>
+                <div className="to-field"><label htmlFor="forgot-email">Email address</label><input id="forgot-email" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" required /></div>
+                <button className="to-primary-button" type="submit" disabled={loading}>{loading ? 'Sending link…' : 'Send reset link'}</button>
+            </form>
+            {submitted && <p className="to-auth-success" role="status">If an account matches that email, you’ll receive a password reset link shortly.</p>}
+        </AuthFrame>
     );
 };
 

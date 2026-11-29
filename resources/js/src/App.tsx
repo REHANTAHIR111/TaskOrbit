@@ -1,63 +1,26 @@
-import React, { PropsWithChildren, useEffect } from 'react';
+import { PropsWithChildren, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IRootState } from './store';
-import {
-    toggleRTL,
-    toggleTheme,
-    toggleLocale,
-    toggleMenu,
-    toggleLayout,
-    toggleAnimation,
-    toggleNavbar,
-    toggleSemidark,
-} from './store/themeConfigSlice';
+import { toggleLocale, toggleRTL, toggleTheme } from './store/themeConfigSlice';
 import LockScreenRoute from './components/LockScreenRoute';
 
-function App({ children }: PropsWithChildren) {
+export default function App({ children }: PropsWithChildren) {
     const dispatch = useDispatch();
-
-    const {
-        sidebar,
-        theme,
-        menu,
-        layout,
-        rtlClass,
-        animation,
-        navbar,
-        locale,
-        semidark,
-    } = useSelector((state: IRootState) => state.themeConfig);
+    const { theme, rtlClass, locale } = useSelector((state: IRootState) => state.themeConfig);
 
     useEffect(() => {
-        dispatch(toggleTheme(localStorage.getItem('theme') || theme));
-        dispatch(toggleMenu(localStorage.getItem('menu') || menu));
-        dispatch(toggleLayout(localStorage.getItem('layout') || layout));
-        dispatch(toggleRTL(localStorage.getItem('rtlClass') || rtlClass));
-        dispatch(toggleAnimation(localStorage.getItem('animation') || animation));
-        dispatch(toggleNavbar(localStorage.getItem('navbar') || navbar));
-        dispatch(toggleLocale(localStorage.getItem('i18nextLng') || locale));
-        dispatch(toggleSemidark(localStorage.getItem('semidark') || semidark));
-    }, [
-        dispatch,
-        theme,
-        menu,
-        layout,
-        rtlClass,
-        animation,
-        navbar,
-        locale,
-        semidark,
-    ]);
+        dispatch(toggleTheme(theme));
+        if (theme !== 'system') return;
+        const query = matchMedia('(prefers-color-scheme: dark)');
+        const sync = () => dispatch(toggleTheme('system'));
+        query.addEventListener('change', sync);
+        return () => query.removeEventListener('change', sync);
+    }, [dispatch, theme]);
 
-    return (
-        <LockScreenRoute>
-            <div
-                className={`${sidebar ? 'toggle-sidebar' : ''} ${menu} ${layout} ${rtlClass} main-section antialiased relative font-nunito text-sm font-normal`}
-            >
-                {children}
-            </div>
-        </LockScreenRoute>
-    );
+    useEffect(() => {
+        dispatch(toggleRTL(rtlClass));
+        dispatch(toggleLocale(locale));
+    }, [dispatch, rtlClass, locale]);
+
+    return <LockScreenRoute>{children}</LockScreenRoute>;
 }
-
-export default App;

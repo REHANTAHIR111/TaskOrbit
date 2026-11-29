@@ -1,3 +1,4 @@
+import SelectField from '../../components/SelectField';
 import TaskTable, { type TaskSort } from '../../components/TaskTable';
 import { LoadError, PageHeading } from '../../components/Workspace';
 import IconSearch from '../../components/Icon/IconSearch';
@@ -431,13 +432,13 @@ const RecycleBin = (props: any) => {
                         <IconSearch className="h-4 w-4" />
                         <input type="search" aria-label="Search deleted tasks" placeholder="Search deleted tasks" value={search} onChange={event => setSearch(event.target.value)} />
                     </div>
-                    <select aria-label="Sort deleted tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={event => {
+                    <SelectField aria-label="Sort deleted tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={event => {
                         const [columnAccessor, direction] = event.target.value.split(':');
                         setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' });
                     }}>
                         <option value="id:asc">Task ID: lowest</option><option value="id:desc">Task ID: highest</option>
                         <option value="deleted_at:desc">Deleted: newest</option><option value="deleted_at:asc">Deleted: oldest</option>
-                    </select>
+                    </SelectField>
                 </div>
                 <div className="orbit-table-tools orbit-table-actions">
                     <span className="orbit-table-count" aria-live="polite">{initialRecords.length} deleted · {selectedRecords.length} selected</span>

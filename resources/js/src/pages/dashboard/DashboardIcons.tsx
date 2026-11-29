@@ -14,7 +14,8 @@ export type IconName =
     | 'pencil'
     | 'refresh'
     | 'chevronRight'
-    | 'sparkle';
+    | 'sparkle'
+    | 'user';
 
 const PATHS: Record<IconName, ReactNode> = {
     plus: <path d="M12 5v14M5 12h14" />,
@@ -62,6 +63,7 @@ const PATHS: Record<IconName, ReactNode> = {
     pencil: <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />,
     refresh: <path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" />,
     chevronRight: <path d="m9 6 6 6-6 6" />,
+    user: <><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" /></>,
     sparkle: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.4 2.4M15.3 15.3l2.4 2.4M17.7 6.3l-2.4 2.4M8.7 15.3l-2.4 2.4" />,
 };
 

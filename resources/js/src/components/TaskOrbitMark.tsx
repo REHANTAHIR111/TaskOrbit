@@ -1,3 +1,3 @@
 export default function TaskOrbitMark() {
-    return <span className="orbit-mark" aria-hidden="true"><i /><i /><i /></span>;
+    return <img className="orbit-mark" src="/icons/taskorbit.svg" alt="" width="36" height="36" />;
 }

@@ -5,6 +5,11 @@ import AuthFrame from '../../components/Layouts/AuthFrame';
 import { setPageTitle } from '../../store/themeConfigSlice';
 import { post } from '../api/ApiCalls';
 
+type LoginResponse = {
+    success: true;
+    user_data: { id: number | string; name: string; email: string; phone_number?: string | null };
+} | { success?: false };
+
 export default function NewLoginCover() {
     const dispatch = useDispatch();
     const navigate = useNavigate();
@@ -22,11 +27,12 @@ export default function NewLoginCover() {
         setPending(true);
         setFailure('');
         try {
-            const response = await post('account/login', { email: String(data.get('email')).trim(), password: data.get('password') });
+            const response = await post<LoginResponse>('account/login', { email: String(data.get('email')).trim(), password: data.get('password') });
             if (response?.success === true) {
-                localStorage.setItem('user_id', response.user_data.id);
+                localStorage.setItem('user_id', String(response.user_data.id));
                 localStorage.setItem('username', response.user_data.name);
                 localStorage.setItem('email', response.user_data.email);
+                localStorage.setItem('phone_number', response.user_data.phone_number ?? '');
                 navigate('/');
             } else {
                 setFailure(response ? 'Check your email and password and try again.' : 'Sign-in is unavailable right now. Please try again.');

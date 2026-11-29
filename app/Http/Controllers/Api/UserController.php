@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
+use App\Support\PhoneNumber;
 use App\Services\UserHistoryService;
 use Illuminate\Http\Request;
 use Hash;
@@ -24,11 +25,16 @@ class UserController extends Controller
 
     public function register(Request $request)
     {
+        $phone = PhoneNumber::normalize($request->input('phone_number'));
             $validator = Validator::make($request->all(),
             [
                 'first_name'=>'required|string|max:255',
                 'last_name'=>'required|string|max:255',
-                'phone_number'=>'required|string|max:20',
+                'phone_number' => ['required', 'string', 'max:40', function ($attribute, $value, $fail) use ($phone) {
+                    if ($phone === null) {
+                        $fail('Enter a valid mobile number with a supported country calling code.');
+                    }
+                }],
                 'email'=>'required|email|unique:users',
                 'password'=>'required|string|min:6'
             ]
@@ -41,7 +47,7 @@ class UserController extends Controller
         $user = User::create([
             'first_name' => $request->first_name,
             'last_name' => $request->last_name,
-            'phone_number' => $request->phone_number,
+            'phone_number' => $phone,
             'email' => $request->email,
             'password' => Hash::make($request->password),
         ]);
@@ -50,6 +56,33 @@ class UserController extends Controller
             'status' => 'success',
         ]);
 
+    }
+
+    public function updatePhone(Request $request)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string'],
+            'phone_number' => ['required', 'string', 'max:40'],
+        ]);
+
+        $user = User::where('email', $data['email'])->first();
+        if (!$user || !Hash::check(trim($data['password']), $user->password)) {
+            return response()->json(['success' => false, 'message' => 'Could not confirm your account password.'], 422);
+        }
+
+        $phone = PhoneNumber::normalize($data['phone_number']);
+        if ($phone === null) {
+            return response()->json([
+                'success' => false,
+                'errors' => ['phone_number' => ['Enter a valid mobile number with a supported country calling code.']],
+            ], 422);
+        }
+
+        $user->phone_number = $phone;
+        $user->save();
+
+        return response()->json(['success' => true, 'phone_number' => $phone]);
     }
 
     public function login(Request $request)
@@ -125,10 +158,11 @@ class UserController extends Controller
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
-                $user->forceFill([
-                    'password' => Hash::make($password),
-                    'remember_token' => Str::random(60),
-                ])->save();
+                $user->forceFill(['password' => Hash::make($password)]);
+                if (array_key_exists($user->getRememberTokenName(), $user->getAttributes())) {
+                    $user->setRememberToken(Str::random(60));
+                }
+                $user->save();
 
                 event(new PasswordReset($user));
             }

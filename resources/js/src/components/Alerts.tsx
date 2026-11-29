@@ -1,28 +1,21 @@
-import React from 'react'
-import Swal from 'sweetalert2';
+import Swal, { type SweetAlertIcon } from 'sweetalert2';
 
-const Alerts = () => {
+const toast = Swal.mixin({
+    toast: true,
+    position: 'top-end',
+    showConfirmButton: false,
+    showCloseButton: true,
+    customClass: { popup: 'workspace-toast' },
+});
 
-    const coloredToast = (color: any, message: any, duration?: any) => {
-        const toast = Swal.mixin({
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: duration ? duration : 3000,
-            showCloseButton: true,
-            customClass: {
-                popup: `color-${color}`,
-            },
-        });
-        toast.fire({
-            title: message,
-            icon: color == 'danger' ? 'error' : color,
-        });
-    };
+const coloredToast = (color: SweetAlertIcon | 'danger', message: unknown, duration?: number) => {
+    void toast.fire({
+        titleText: String(message ?? ''),
+        icon: color === 'danger' ? 'error' : color,
+        timer: duration || 3200,
+    });
+};
 
-    return {
-        coloredToast: coloredToast,
-    }
+export default function Alerts() {
+    return { coloredToast };
 }
-
-export default Alerts;

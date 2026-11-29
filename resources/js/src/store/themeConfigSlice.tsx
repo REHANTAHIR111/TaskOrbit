@@ -136,7 +136,7 @@ const themeConfigSlice = createSlice({
         },
 
         setPageTitle(state, { payload }) {
-            document.title = `${payload} | TaskOrbit | Smart Time. Better Work.`;
+            document.title = `${payload} | TaskOrbit`;
         },
     },
 });

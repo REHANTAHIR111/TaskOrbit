@@ -4,14 +4,20 @@ import { Icon, type IconName } from '../pages/dashboard/DashboardIcons';
 
 type Page = { path: string; title: string; description: string; icon: IconName };
 
+export const settingsLinks: Page[] = [
+    { path: '/settings/profile', title: 'Profile', description: 'View your account and update your phone number', icon: 'user' },
+    { path: '/slotsetting', title: 'Working hours', description: 'Set your availability and exceptions', icon: 'clock' },
+];
+
 export const workspaceLinks: Page[] = [
     { path: '/', title: 'Overview', description: 'Plan your day and see what’s ahead', icon: 'layers' },
     { path: '/tasklist', title: 'All tasks', description: 'Find, organize and schedule your work', icon: 'list' },
-    { path: '/slotsetting', title: 'Working hours', description: 'Set your availability and exceptions', icon: 'clock' },
     { path: '/recyclebin', title: 'Recycle bin', description: 'Review and recover deleted tasks', icon: 'trash' },
 ];
 
 export const createTaskPage: Page = { path: '/tasks/create', title: 'New task', description: 'Add work to your schedule', icon: 'plus' };
+export const taskCreatedEvent = 'taskorbit:task-created';
+export const taskOrderPreferencePrefix = 'taskorbit.task-order.';
 
 export function useWorkspaceAccount() {
     const navigate = useNavigate();
@@ -20,8 +26,11 @@ export function useWorkspaceAccount() {
     const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
     const signOut = () => {
         const theme = localStorage.getItem('theme');
+        const taskOrders = Object.keys(localStorage).filter(key => key.startsWith(taskOrderPreferencePrefix))
+            .map(key => [key, localStorage.getItem(key) ?? '[]'] as const);
         localStorage.clear();
         if (theme) localStorage.setItem('theme', theme);
+        for (const [key, order] of taskOrders) localStorage.setItem(key, order);
         navigate('/auth/login');
     };
     return { name, email, initials, signOut };

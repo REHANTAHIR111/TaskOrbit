@@ -1,0 +1,6 @@
+Phone numbering metadata derived from Google libphonenumber.
+Source https://github.com/google/libphonenumber/blob/master/resources/PhoneNumberMetadata.xml
+Copyright The Libphonenumber Authors, licensed under Apache License 2.0.
+Country display names use the JavaScript Intl English region names.
+Flag assets from https://github.com/lipis/flag-icons with LICENSE in public/flags.
+AC and TA assets from https://github.com/jdecked/twemoji with LICENSE-TWEMOJI in public/flags.

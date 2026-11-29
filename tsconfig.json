@@ -17,6 +17,6 @@
         "jsx": "react-jsx",
         "typeRoots": ["./node_modules/@types", "./src/@types"],
     },
-    "include": ["src"],
+    "include": ["resources/js/src/main.tsx", "resources/js/src/vite-env.d.ts"],
     "references": [{ "path": "./tsconfig.node.json" }]
 }

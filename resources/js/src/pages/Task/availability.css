@@ -1,14 +1,13 @@
-.availability-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(67px, 1fr)); gap: 8px; }
-.availability-days label { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px; border: 1px solid var(--to-line); border-radius: 8px; cursor: pointer; }
+.availability-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(59px, 1fr)); gap: 8px; }
+.availability-days label { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px; border: 1px solid var(--to-line); border-radius: 8px; cursor: pointer; }
 .availability-days label:has(:checked) { border-color: var(--to-brand); color: var(--to-brand); background: var(--to-brand-soft); }
 .availability-days[aria-invalid=true] label { border-color: var(--to-red); }
-.availability-days input, .availability-toggle input { accent-color: var(--to-brand); }
-.availability-drawer { display: flex; justify-content: flex-end; }
-.availability-panel { width: min(100%, 440px); overflow: auto; padding: 25px; background: var(--to-panel); color: var(--to-text); box-shadow: var(--to-shadow-pop); }
-.availability-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
-.availability-panel h2 { margin: 0; font-size: 22px; letter-spacing: -.035em; }
-.availability-panel header button { width: 40px; height: 40px; border-radius: 8px; background: var(--to-panel-2); font-size: 24px; }
-.availability-toggle { display: flex; align-items: flex-start; gap: 10px; padding: 15px; border: 1px solid var(--to-line); border-radius: 10px; }
-.availability-toggle input { margin-top: 4px; }
-.availability-panel small { display: block; margin-top: 4px; color: var(--to-muted); }
-.availability-done { margin: 16px 0 6px; padding: 9px 18px; border-radius: 8px; background: var(--to-signal); color: var(--to-signal-ink); font-weight: 650; }
+.availability-days input { accent-color: var(--to-brand); }
+.availability-feedback { flex: 1 1 160px; margin: 0; color: var(--to-green); font-size: 13px; }
+.availability-feedback[role=alert] { color: var(--to-red); }
+.availability-editor .orbit-holiday-row { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
+@media (max-width: 440px) {
+    .availability-editor .orbit-holiday-row { grid-template-columns: minmax(0, 1fr); }
+}
+.availability-editor { display: flex; flex: 1; flex-direction: column; }
+.availability-editor .drawer-form { flex: 1; }

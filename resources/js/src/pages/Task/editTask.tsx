@@ -1,10 +1,12 @@
+import SelectField from '../../components/SelectField';
 import './task-editor.css';
 import { FormSection, LoadError, PageHeading, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
 import IconSave from '../../components/Icon/IconSave';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Icon } from '../dashboard/DashboardIcons';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '../api/ApiCalls';
 import CreatableSelect from 'react-select/creatable';
@@ -113,7 +115,7 @@ const EditTask = (props: any) => {
         }).catch(() => setLoadFailed(true));
     }
 
-    async function updateData(selectedReflowMode: 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed' = reflowMode) {
+    async function updateData(selectedReflowMode: 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed' = reflowMode): Promise<void> {
         const shouldReschedule = willAutoSchedule;
         if (!name || !Number(hours) || Number(hours) <= 0) {
             coloredToast('danger', 'Enter a task name and a duration greater than zero.');
@@ -310,13 +312,14 @@ const EditTask = (props: any) => {
             } else if (confirmation.value && preview.affected_tasks?.length) {
                 confirmedTaskDeadlines = confirmation.value.deadlines || [];
                 const allIds = preview.affected_tasks.map((task: any) => Number(task.id)).sort((a: number, b: number) => a - b);
-                confirmedTaskIds = confirmation.value.taskIds.sort((a: number, b: number) => a - b);
+                const selectedIds: number[] = confirmation.value.taskIds.sort((a: number, b: number) => a - b);
+                confirmedTaskIds = selectedIds;
                 const schedulesChanged = confirmedMode === 'manual' || confirmedMode === 'mixed';
-                const selectionChanged = confirmedTaskIds.length !== allIds.length || confirmedTaskIds.some((taskId, index) => taskId !== allIds[index]);
+                const selectionChanged = selectedIds.length !== allIds.length || selectedIds.some((taskId, index) => taskId !== allIds[index]);
                 if (confirmedMode === 'mixed' || selectionChanged || schedulesChanged) {
                     const selectedModes = (confirmation.value.taskModes || []).filter((item: any) => item.mode !== 'keep');
                     confirmedTaskModes = confirmedMode === 'mixed' ? selectedModes : undefined;
-                    const manualIds = confirmedMode === 'mixed' ? selectedModes.filter((item: any) => item.mode === 'manual').map((item: any) => item.task_id) : confirmedTaskIds;
+                    const manualIds = confirmedMode === 'mixed' ? selectedModes.filter((item: any) => item.mode === 'manual').map((item: any) => item.task_id) : selectedIds;
                     const selectedSchedules = confirmation.value.schedules.filter((schedule: any) => manualIds.includes(schedule.task_id));
                     confirmedTaskSchedules = (confirmedMode === 'manual' || confirmedMode === 'mixed') ? selectedSchedules : undefined;
                     preview = await post(`task/${id}/schedule-preview`, {
@@ -391,7 +394,8 @@ const EditTask = (props: any) => {
     return (
         <>
             <div className="orbit-editor task-editor task-editor-edit">
-                <PageHeading title="Edit task" description="Update the task and review any changes to its schedule." />
+                <Link className="editor-back" to="/tasklist"><Icon name="chevronRight" size={15} /> All tasks</Link>
+                <PageHeading title="Edit task" description={loadedId === id && name ? name : 'Review task details and scheduling.'} />
                 {loadFailed && <LoadError message="Unable to load this task." retry={getData} />}
                 {!loadFailed && loadedId !== id && <ScreenLoading />}
                 {!loadFailed && loadedId === id && <>
@@ -492,6 +496,8 @@ const EditTask = (props: any) => {
                         </div>
 
                     </FormSection>
+                    </div>
+                    <aside className="orbit-editor-aside">
                         <FormSection title="Current schedule" description={`${segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes allocated`}>
                             {segments.length ? (
                                 <ol className="orbit-segment-list">
@@ -501,10 +507,8 @@ const EditTask = (props: any) => {
                                         </li>
                                     ))}
                                 </ol>
-                            ) : <p className="text-sm text-slate-500">Save to calculate the updated segments.</p>}
+                            ) : <p className="editor-muted">This task has no saved schedule.</p>}
                         </FormSection>
-                    </div>
-                    <aside className="orbit-editor-aside">
                         <FormSection title="Scheduling and priority">
                         <div className="orbit-setting-toggle">
 
@@ -525,13 +529,13 @@ const EditTask = (props: any) => {
                         {needsSchedulePreview && (
                             <div className="mt-4">
                                 <label htmlFor="reflowMode" className="mb-1">When another task needs this time</label>
-                                <select id="reflowMode" className="form-select" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
+                                <SelectField id="reflowMode" className="form-select" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
                                     <option value="keep">Keep other tasks in place</option>
                                     <option value="backfill">Move later tasks earlier into free time</option>
                                     <option value="forward">Move later tasks forward</option>
                                     <option value="manual">Choose tasks and preferred times manually</option>
                                     <option value="mixed">Choose a direction for each task</option>
-                                </select>
+                                </SelectField>
                                 <small className="mt-1 block text-slate-500">You will review every proposed change before saving. No other task moves without your confirmation.</small>
                             </div>
                         )}

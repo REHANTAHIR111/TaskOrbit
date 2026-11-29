@@ -1,28 +1,18 @@
-import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { FormSection, LoadError, PageHeading, ScreenLoading } from '../../components/Workspace';
+import { FormSection, LoadError, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
-import { useDispatch } from 'react-redux';
-import { setPageTitle } from '../../store/themeConfigSlice';
-import IconSave from '../../components/Icon/IconSave';
 import IconPlus from '../../components/Icon/IconPlus';
 import IconMinus from '../../components/Icon/IconMinus';
-import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '../api/ApiCalls';
-import Alerts from '../../components/Alerts';
 import './availability.css';
 
-const SlotSetting = (props:any) => {
+const SlotSetting = () => {
     const { t } = useTranslation();
     const userId = localStorage.getItem('user_id');
-    const dispatch = useDispatch();
-    const { coloredToast } = Alerts();
-    const { id } = useParams();
-
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [schedulingOpen, setSchedulingOpen] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [saveFeedback, setSaveFeedback] = useState<{ message: string; success: boolean }>();
     const [status, setStatus] = useState<any>(false);
     const [workingDays, setWorkingDays] = useState<any>([]);
     const [startWorkTime, setStartWorkTime] = useState<any>('');
@@ -46,9 +36,8 @@ const SlotSetting = (props:any) => {
     });
 
     useEffect(() => {
-        dispatch(setPageTitle('Working hours'));
         getData()
-    }, [props]);
+    }, [userId]);
 
     const daysData = [
         { value: 1, label: 'Monday' },
@@ -152,6 +141,8 @@ const SlotSetting = (props:any) => {
 
     function updateData() {
         if (saving || loading || loadFailed) return;
+        setSaveFeedback(undefined);
+        const reportError = (message: string) => setSaveFeedback({ message, success: false });
 
         setErrors({
             workingDays: false,
@@ -168,7 +159,6 @@ const SlotSetting = (props:any) => {
         if((!workingDays || workingDays.length === 0) || (!startWorkTime || !endWorkTime)){
 
             if (!workingDays || workingDays.length === 0) {
-                coloredToast('danger', 'Please select Working Days.');
                 setErrors((prev) => ({
                     ...prev,
                     workingDays: true,
@@ -181,7 +171,6 @@ const SlotSetting = (props:any) => {
                     ...prev,
                     startWorkTime: true,
                 }));
-                coloredToast('danger', 'Start Working Time is required.');
 
                 clearErrors();
             }
@@ -194,9 +183,9 @@ const SlotSetting = (props:any) => {
 
                 clearErrors();
 
-                coloredToast('danger', 'End Working Time is required.');
             }
 
+            reportError('Choose at least one working day and enter both working times.');
             return;
         }
 
@@ -206,18 +195,18 @@ const SlotSetting = (props:any) => {
                 startWorkTime: true,
                 endWorkTime: true,
             }));
-            coloredToast('danger', 'End Working Time must be greater than Start Working Time.');
+            reportError('End working time must be later than start working time.');
             return;
         }
 
         if (Boolean(startBreakTime) !== Boolean(endBreakTime)) {
-            coloredToast('danger', 'Enter both break times or leave both blank.');
+            reportError('Enter both break times or leave both blank.');
             return;
         }
 
         if (startBreakTime && endBreakTime) {
             if (startBreakTime >= endBreakTime) {
-                coloredToast('danger', 'Break End Time must be greater than Break Start Time.');
+                reportError('Break end time must be later than break start time.');
                 return;
             }
         }
@@ -238,7 +227,7 @@ const SlotSetting = (props:any) => {
                 }));
                 clearErrors();
 
-                coloredToast('danger', 'Holiday Date is required.');
+                reportError('Enter a date for each named holiday.');
                 return;
             }
 
@@ -251,7 +240,7 @@ const SlotSetting = (props:any) => {
                 }));
                 clearErrors();
 
-                coloredToast('danger', 'Holiday Name is required.');
+                reportError('Enter a name for each holiday date.');
                 return;
             }
 
@@ -267,7 +256,7 @@ const SlotSetting = (props:any) => {
                 }));
                 clearErrors();
 
-                coloredToast('danger', 'Past date is not allowed.');
+                reportError('Choose a holiday date that is today or later.');
                 return;
             }
         }
@@ -288,15 +277,15 @@ const SlotSetting = (props:any) => {
         };
 
         post('save_slot_setting', sendData).then((responseJson: any) => {
-            if (responseJson.success == true) {
-                coloredToast('success', responseJson?.message);
+            if (responseJson?.success == true) {
+                setSaveFeedback({ message: 'Working hours saved.', success: true });
                 getData();
             } else {
-                coloredToast('danger', t('pleaseCheckDataAndTryAgain'));
+                reportError(responseJson?.message || t('pleaseCheckDataAndTryAgain'));
             }
         })
         .catch(() => {
-            coloredToast('danger', t('pleaseCheckDataAndTryAgain'));
+            reportError(t('pleaseCheckDataAndTryAgain'));
         })
         .finally(() => {
             setSaving(false);
@@ -306,29 +295,28 @@ const SlotSetting = (props:any) => {
 
     return (
         <>
-            <div className="orbit-editor">
-                <PageHeading title="Working hours" description="Control when TaskOrbit can schedule work." actions={
-                    <button className="btn" type="button" onClick={() => setSchedulingOpen(true)} disabled={loading || loadFailed}>
-                        Scheduling preferences
-                    </button>
-                } />
+            <div className="availability-editor">
                 {loading && <ScreenLoading />}
                 {loadFailed && <LoadError message="Unable to load working hours." retry={getData} />}
                 {!loading && !loadFailed && (
-                <div className="orbit-editor-grid">
-                    <div className="orbit-editor-main">
-                    <FormSection title="Working days" description="Choose the days that are available for work.">
+                <form className="drawer-form" noValidate aria-busy={saving} onSubmit={event => { event.preventDefault(); updateData(); }}>
+                    <FormSection title="Working hours">
+                        <label className="drawer-toggle">
+                            <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
+                            <span><strong>Automatic scheduling</strong><small>Use your availability when TaskOrbit schedules tasks.</small></span>
+                        </label>
+                    </FormSection>
+                    <FormSection title="Working days">
                         <div className="availability-days" role="group" aria-label="Working days" aria-invalid={errors.workingDays}>
                             {daysData.map(day => {
                                 const checked = workingDays.some((selected: typeof day) => selected.value === day.value);
                                 return (
                                     <label key={day.value}>
-                                        <input type="checkbox" checked={checked} onChange={() => {
+                                        <input type="checkbox" aria-label={day.label} checked={checked} onChange={() => {
                                             setWorkingDays(checked ? workingDays.filter((item: typeof day) => item.value !== day.value) : [...workingDays, day].sort((a, b) => a.value - b.value));
                                             setErrors(previous => ({ ...previous, workingDays: false }));
                                         }} />
-                                        <span>{day.label.slice(0, 3)}</span>
-                                        <span className="sr-only">{day.label.slice(3)}</span>
+                                        <span aria-hidden="true">{day.label.slice(0, 3)}</span>
                                     </label>
                                 );
                             })}
@@ -337,7 +325,7 @@ const SlotSetting = (props:any) => {
                     <FormSection title="Daily hours">
                         <div className="orbit-field-grid">
                             <div className="w-full">
-                                <label htmlFor="start_work_time" className={`mb-1 ${errors.startWorkTime ? "!text-red-500" : ""}`}>Start Working Time</label>
+                                <label htmlFor="start_work_time" className={`mb-1 ${errors.startWorkTime ? "!text-red-500" : ""}`}>Start time</label>
                                 <input
                                     id="start_work_time"
                                     type="time"
@@ -355,7 +343,7 @@ const SlotSetting = (props:any) => {
                                 />
                             </div>
                             <div className="w-full">
-                                <label htmlFor="end_work_time" className={`mb-1 ${errors.startWorkTime ? "!text-red-500" : ""}`}>End Working Time</label>
+                                <label htmlFor="end_work_time" className={`mb-1 ${errors.endWorkTime ? "!text-red-500" : ""}`}>End time</label>
                                 <input
                                     id="end_work_time"
                                     type="time"
@@ -481,50 +469,12 @@ const SlotSetting = (props:any) => {
                             </div>
                         ))}
                     </FormSection>
-                    </div>
-                    <aside className="orbit-editor-aside">
-                        <FormSection title="Scheduling preferences">
-                            <p>Automatic scheduling is <strong>{status ? 'enabled' : 'disabled'}</strong>.</p>
-                            <button type="button" className="btn" onClick={() => setSchedulingOpen(true)}>Change preferences</button>
-                        </FormSection>
-                        <FormSection title="Save changes">                        <div className="orbit-editor-actions">
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={updateData}
-                                disabled={saving}
-                            >
-                                {saving ? (
-                                    <>
-                                        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
-                                        Saving...
-                                    </>
-                                ) : (
-                                    <>
-                                        <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
-                                        Save
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                        </FormSection>
-                    </aside>
-                </div>
+                    <footer className="drawer-form-footer">
+                        {saveFeedback && <p className="availability-feedback" role={saveFeedback.success ? 'status' : 'alert'}>{saveFeedback.message}</p>}
+                        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save working hours'}</button>
+                    </footer>
+                </form>
                 )}
-                <Dialog open={schedulingOpen} onClose={setSchedulingOpen} className="orbit-drawer availability-drawer">
-                    <DialogPanel className="availability-panel">
-                        <header>
-                            <DialogTitle>Scheduling preferences</DialogTitle>
-                            <button type="button" aria-label="Close scheduling preferences" onClick={() => setSchedulingOpen(false)}>×</button>
-                        </header>
-                        <label className="availability-toggle">
-                            <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
-                            <span><strong>Use my availability</strong><small>Apply working hours, breaks and holidays when automatically scheduling tasks.</small></span>
-                        </label>
-                        <button type="button" className="availability-done" onClick={() => setSchedulingOpen(false)}>Done</button>
-                        <small>Use Save changes to apply your preferences.</small>
-                    </DialogPanel>
-                </Dialog>
             </div>
         </>
     );

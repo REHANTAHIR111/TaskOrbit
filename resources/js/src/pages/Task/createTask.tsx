@@ -1,23 +1,17 @@
-import './task-editor.css';
-import { FormSection, PageHeading } from '../../components/Workspace';
-import { useEffect, useState } from 'react';
-import { useDispatch } from 'react-redux';
-import { setPageTitle } from '../../store/themeConfigSlice';
-import IconSave from '../../components/Icon/IconSave';
-import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { FormSection, LoadError, taskCreatedEvent } from '../../components/Workspace';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { get, post } from '../api/ApiCalls';
 import CreatableSelect from 'react-select/creatable';
 import Alerts from '../../components/Alerts';
 
-const CreateTask = (props: any) => {
-    const { t } = useTranslation();
-    const navigate = useNavigate();
-    const dispatch = useDispatch();
+const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const { coloredToast } = Alerts();
     const UserId = localStorage.getItem('user_id');
 
     const [saving, setSaving] = useState(false);
+    const [failure, setFailure] = useState('');
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const mounted = useRef(true);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
     const [hours, setHours] = useState<any>('');
@@ -27,17 +21,15 @@ const CreateTask = (props: any) => {
     const [endTime, setEndTime] = useState<any>('');
     const [priority, setPriority] = useState<any>(null);
     const [status, setStatus] = useState<any>(false);
-    const [isSettingSaved, setIsSettingSaved] = useState<any>(false);
+    const [scheduleMode, setScheduleMode] = useState<'loading' | 'unavailable' | 'automatic' | 'manual'>('loading');
+    const isSettingSaved = scheduleMode === 'automatic';
+    const scheduleReady = isSettingSaved || scheduleMode === 'manual';
     const [priorityOptions, setPriorityOptions] = useState<any>([
         { value: 'low', label: 'Low' },
         { value: 'medium', label: 'Medium' },
         { value: 'high', label: 'High' },
     ]);
 
-    const [error, setError] = useState<any>('');
-    const [hourError, setHourError] = useState<any>('');
-    const [startDateError, setStartDateError] = useState<any>('');
-    const [endDateError, setEndDateError] = useState<any>('');
 
     // Use local calendar dates so the defaults are not shifted by UTC timezone conversion.
     const initializeDates = () => {
@@ -57,15 +49,21 @@ const CreateTask = (props: any) => {
     };
 
     useEffect(() => {
-        dispatch(setPageTitle('Create new Task'));
         getAndCheckData();
         initializeDates();
-    }, [props]);
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, [UserId]);
 
     const getAndCheckData = () => {
+        setScheduleMode('loading');
         get(`task/create?user_id=${UserId}`).then((responseJson: any) => {
-            setIsSettingSaved(responseJson?.setting_filled || false);
-        });
+            if (typeof responseJson?.setting_filled !== 'boolean') {
+                setScheduleMode('unavailable');
+                return;
+            }
+            setScheduleMode(responseJson.setting_filled ? 'automatic' : 'manual');
+        }).catch(() => setScheduleMode('unavailable'));
     };
 
     const handleCreatePriority = (inputValue: string) => {
@@ -78,285 +76,135 @@ const CreateTask = (props: any) => {
         return newPriority;
     };
 
-    function submitData(val: any) {
-        if (saving) return;
+    async function submitData(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (saving || !scheduleReady) return;
+        const form = event.currentTarget;
+        const nextErrors: Record<string, string> = {};
+        if (!name.trim()) nextErrors.name = 'Enter a task name.';
+        if (!Number.isFinite(Number(hours)) || Number(hours) <= 0) nextErrors.hours = 'Enter a duration greater than zero.';
+        if (!startDate) nextErrors.startDate = 'Choose a start date.';
+        if (!endDate || endDate < startDate) nextErrors.endDate = 'Choose an end date on or after the start date.';
+        if (!isSettingSaved && !startTime) nextErrors.startTime = 'Choose a start time.';
+        if (!isSettingSaved && !endTime) nextErrors.endTime = 'Choose an end time.';
+        setErrors(nextErrors);
+        setFailure('');
+        const firstInvalid = Object.keys(nextErrors)[0];
+        if (firstInvalid) {
+            (form.elements.namedItem(firstInvalid) as HTMLInputElement | null)?.focus();
+            return;
+        }
 
-        setSaving(true);
-
-        var sendData: any = {
+        const payload = {
             user_id: UserId,
             task_name: name,
-            description: description,
+            description,
             priority: priority?.value,
             status: status ? '1' : '0',
             hour: hours,
             start_date: startDate,
             end_date: endDate,
+            ...(!isSettingSaved && { start_time: startTime, end_time: endTime }),
         };
 
-        // Only send time if setting is not saved (manual mode)
-        if (!isSettingSaved) {
-            sendData.start_time = startTime;
-            sendData.end_time = endTime;
-        }
-
-        if (!name || !hours || !startDate || !endDate) {
-            const errors = [];
-            if (!name) errors.push('Task Name');
-            if (!hours) errors.push('Hours');
-            if (!startDate) errors.push('Start Date');
-            if (!endDate) errors.push('End Date');
-
-            const message = errors.length === 0 ? 'All fields are filled!' :
-                            errors.length === 1 ? `Please fill ${errors[0]}!` :
-                            errors.length === 2 ? `Please fill ${errors.join(' & ')}!` :
-                            `Please fill ${errors.slice(0, -1).join(', ')} & ${errors[errors.length - 1]}!`;
-
-            coloredToast('danger', message);
-
-            if (!name) {
-                setError(true);
-                setTimeout(() => setError(false), 3000);
-            }
-            if (!hours) {
-                setHourError(true);
-                setTimeout(() => setHourError(false), 3000);
-            }
-            if (!startDate) {
-                setStartDateError(true);
-                setTimeout(() => setStartDateError(false), 3000);
-            }
-            if (!endDate) {
-                setEndDateError(true);
-                setTimeout(() => setEndDateError(false), 3000);
-            }
-            setSaving(false);
-            return false;
-        }
-
-        post('task', sendData).then((responseJson: any) => {
-            if (responseJson.success == true) {
-                if (val == true) {
-                    coloredToast('success', responseJson?.message);
-                    // Reset form
-                    setPriority(null);
-                    setName('');
-                    setHours('');
-                    setStartDate('');
-                    setEndDate('');
-                    setStartTime('');
-                    setEndTime('');
-                    setStatus(false);
-                    setDescription('');
-                    initializeDates();
-                } else {
-                    navigate('/tasklist');
-                    coloredToast('success', responseJson?.message);
-                }
+        setSaving(true);
+        try {
+            const response = await post('task', payload);
+            if (response?.success) {
+                if (mounted.current) onClose();
+                window.dispatchEvent(new Event(taskCreatedEvent));
+                coloredToast('success', response.message || 'Task created.');
             } else {
-                coloredToast('danger', responseJson?.message || 'Error creating task', 15000);
+                setFailure(response?.message || 'Unable to create the task. Try again.');
             }
-        }).catch((error) => {
-            coloredToast('danger', error?.response?.data?.message || 'Error creating task', 15000);
-        }).finally(() => {
+        } finally {
             setSaving(false);
-        });
+        }
     }
 
+    const fieldFeedback = (field: string) => errors[field] && (
+        <small className="drawer-error" id={'create-' + field + '-error'}>{errors[field]}</small>
+    );
+    const fieldA11y = (field: string) => ({
+        'aria-invalid': Boolean(errors[field]),
+        'aria-describedby': errors[field] ? 'create-' + field + '-error' : undefined,
+    });
+    const editField = (field: string, setValue: (value: string) => void) => (event: ChangeEvent<HTMLInputElement>) => {
+        setValue(event.target.value);
+        if (errors[field]) setErrors(previous => ({ ...previous, [field]: '' }));
+    };
+
     return (
-        <>
-            <form className="orbit-editor task-editor task-editor-create" noValidate aria-busy={saving} onSubmit={event => { event.preventDefault(); submitData(false); }}>
-                <PageHeading title="New task" description="Give the task a duration and a window for scheduling." />
-                <div className="orbit-editor-grid">
-                    <div className="orbit-editor-main">
-                    <FormSection title="Task details" description="Name the task and estimate the time it needs.">
-                        <div className="orbit-field-grid">
-                            <div className="w-full">
-                                <label htmlFor="name" className={`mb-1 ${error ? '!text-danger' : ''}`}>Task <span className="text-danger">*</span></label>
-                                <input
-                                    id="name"
-                                    type="text"
-                                    name="name"
-                                    value={name}
-                                    onChange={(e: any) => { setName(e.target.value); }}
-                                    className={`form-input ${error ? '!border-danger placeholder:text-red-300' : ''}`}
-                                    placeholder='Enter task name'
-                                />
-                            </div>
-                            <div className="w-full">
-                                <label htmlFor="hours" className={`mb-1 ${hourError ? '!text-danger' : ''}`}>
-                                    Duration <span className="text-xs text-gray-500">(in hours)</span> <span className="text-danger">*</span>
-                                </label>
-                                <input
-                                    id="hours"
-                                    type="number"
-                                    step="0.5"
-                                    min="0.5"
-                                    name="hours"
-                                    value={hours}
-                                    onChange={(e: any) => { setHours(e.target.value); }}
-                                    className={`form-input ${hourError ? '!border-danger placeholder:text-red-300' : ''}`}
-                                    placeholder='Enter duration in hours'
-                                />
-                            </div>
-                        </div>
-                        <div className="w-full">
-                            <label htmlFor="description" className="mb-1">Description</label>
-                            <textarea
-                                id="description"
-                                name="description"
-                                value={description}
-                                onChange={(e: any) => { setDescription(e.target.value); }}
-                                className="form-input min-h-[100px]"
-                                placeholder='Enter task description'
-                            />
-                        </div>
-                    </FormSection>
-                    <FormSection title="Scheduling window" description={isSettingSaved ? "TaskOrbit will use your working hours to find time." : "Choose the dates and times available for this task."}>
-                        <div className="orbit-field-grid">
-                            <div className="w-full">
-                                <label htmlFor="startDate" className={`mb-1 ${startDateError ? '!text-danger' : ''}`}>Start Date <span className="text-danger">*</span></label>
-                                <input
-                                    id="startDate"
-                                    type="date"
-                                    name="startDate"
-                                    value={startDate}
-                                    onChange={(e: any) => { setStartDate(e.target.value); }}
-                                    className={`form-input ${startDateError ? '!border-danger placeholder:text-red-300' : ''}`}
-                                    min={new Date().toISOString().split('T')[0]}
-                                />
-                            </div>
-                            <div className="w-full">
-                                <label htmlFor="endDate" className={`mb-1 ${endDateError ? '!text-danger' : ''}`}>End Date <span className="text-danger">*</span></label>
-                                <input
-                                    id="endDate"
-                                    type="date"
-                                    name="endDate"
-                                    value={endDate}
-                                    onChange={(e: any) => { setEndDate(e.target.value); }}
-                                    className={`form-input ${endDateError ? '!border-danger placeholder:text-red-300' : ''}`}
-                                    min={startDate || new Date().toISOString().split('T')[0]}
-                                />
-                            </div>
-                        </div>
-                        <div className="orbit-field-grid">
-                            <div className="w-full">
-                                <label htmlFor="startTime" className="mb-1">
-                                    Start Time
-                                    {isSettingSaved ?
-                                        <span className='text-xs text-gray-500 ml-1'>(Auto-calculated from settings)</span> :
-                                        <span className='text-danger'>*</span>
-                                    }
-                                </label>
-                                <input
-                                    id="startTime"
-                                    type="time"
-                                    name="startTime"
-                                    value={startTime}
-                                    disabled={isSettingSaved}
-                                    onChange={(e: any) => { setStartTime(e.target.value); }}
-                                    className={`form-input ${!isSettingSaved && !startTime ? 'border-yellow-400' : ''}`}
-                                    placeholder='Enter Start Time'
-                                    required={!isSettingSaved}
-                                />
-                                {!isSettingSaved && !startTime && (
-                                    <small className="text-yellow-600">Required for manual scheduling</small>
-                                )}
-                            </div>
-                            <div className="w-full">
-                                <label htmlFor="endTime" className="mb-1">
-                                    End Time
-                                    {isSettingSaved ?
-                                        <span className='text-xs text-gray-500 ml-1'>(Auto-calculated from settings)</span> :
-                                        <span className='text-danger'>*</span>
-                                    }
-                                </label>
-                                <input
-                                    id="endTime"
-                                    type="time"
-                                    name="endTime"
-                                    value={endTime}
-                                    disabled={isSettingSaved}
-                                    onChange={(e: any) => { setEndTime(e.target.value); }}
-                                    className={`form-input ${!isSettingSaved && !endTime ? 'border-yellow-400' : ''}`}
-                                    placeholder='Enter End Time'
-                                    required={!isSettingSaved}
-                                />
-                                {!isSettingSaved && !endTime && (
-                                    <small className="text-yellow-600">Required for manual scheduling</small>
-                                )}
-                            </div>
-                        </div>
-
-                    </FormSection>
-                    </div>
-                    <aside className="orbit-editor-aside">
-                        <FormSection title="Priority and status">
-                        <div className="orbit-setting-toggle">
-
-                                <input
-                                    type="checkbox"
-
-                                    id="custom_switch_checkbox1"
-                                    checked={status}
-                                    onChange={(e) => setStatus(e.target.checked)}
-                                />
-                            <label htmlFor="custom_switch_checkbox1" className='form-label'>Enable this Task</label>
-                        </div>
-                        <div className="w-full">
-                            <div className="w-full">
-                                <label htmlFor="priority" className="mb-1">Select Priority</label>
-                                <CreatableSelect
-                                    inputId="priority"
-                                    options={priorityOptions}
-                                    value={priority}
-                                    onChange={(newValue: any) => setPriority(newValue)}
-                                    onCreateOption={handleCreatePriority}
-                                    placeholder="Select or create priority..."
-                                    className="react-select"
-                                    classNamePrefix="react-select"
-                                    isClearable={true}
-                                    formatCreateLabel={(inputValue: string) => `Create priority "${inputValue}"`}
-                                    noOptionsMessage={() => "No priorities available"}
-                                />
-                                <small className="text-gray-500 mt-1 block">
-                                    Type and press Enter to create a new priority
-                                </small>
-                            </div>
-                        </div>
-                        </FormSection>
-
-                    </aside>
+        <form className="drawer-form" noValidate aria-busy={saving} onSubmit={submitData}>
+            {scheduleMode === 'unavailable' && <LoadError message="Unable to check your scheduling settings." retry={getAndCheckData} />}
+            {failure && <p className="drawer-error" role="alert">{failure}</p>}
+            <FormSection title="Task details">
+                <div>
+                    <label htmlFor="create-name">Task name <span className="drawer-error">*</span></label>
+                    <input id="create-name" name="name" className="form-input" value={name}
+                        onChange={editField('name', setName)} placeholder="What needs to be done?" required {...fieldA11y('name')} />
+                    {fieldFeedback('name')}
                 </div>
-                        <footer className="orbit-editor-actions task-editor-footer">
-                            <button
-                                type="submit"
-                                className="btn btn-primary"
-
-                                disabled={saving}
-                            >
-                                {saving ? (
-                                    <>
-                                        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
-                                        Saving...
-                                    </>
-                                ) : (
-                                    <>
-                                        <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
-                                        Create task
-                                    </>
-                                )}
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary"
-                                onClick={() => navigate('/tasklist')}
-                            >
-                                Cancel
-                            </button>
-                        </footer>
-            </form>
-        </>
+                <div>
+                    <label htmlFor="create-description">Description</label>
+                    <textarea id="create-description" className="form-textarea" rows={3} value={description}
+                        onChange={event => setDescription(event.target.value)} placeholder="Add details or instructions" />
+                </div>
+                <div className="orbit-field-grid">
+                    <div>
+                        <label htmlFor="create-hours">Duration (hours) <span className="drawer-error">*</span></label>
+                        <input id="create-hours" name="hours" type="number" step="any" min="0" className="form-input" value={hours}
+                            onChange={editField('hours', setHours)} placeholder="e.g. 1.5" required {...fieldA11y('hours')} />
+                        {fieldFeedback('hours')}
+                    </div>
+                    <div>
+                        <label htmlFor="create-priority">Priority</label>
+                        <CreatableSelect inputId="create-priority" options={priorityOptions} value={priority}
+                            onChange={setPriority} onCreateOption={handleCreatePriority} placeholder="Set priority"
+                            classNamePrefix="react-select" isClearable />
+                    </div>
+                </div>
+                <label className="drawer-toggle">
+                    <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
+                    Enable task
+                </label>
+            </FormSection>
+            <FormSection title="Schedule" description={isSettingSaved ? 'TaskOrbit will find time within your working hours.' : undefined}>
+                <div className="orbit-field-grid">
+                    <div>
+                        <label htmlFor="create-start-date">Start date</label>
+                        <input id="create-start-date" name="startDate" type="date" className="form-input" value={startDate}
+                            onChange={editField('startDate', setStartDate)} required {...fieldA11y('startDate')} />
+                        {fieldFeedback('startDate')}
+                    </div>
+                    <div>
+                        <label htmlFor="create-end-date">End date</label>
+                        <input id="create-end-date" name="endDate" type="date" className="form-input" min={startDate} value={endDate}
+                            onChange={editField('endDate', setEndDate)} required {...fieldA11y('endDate')} />
+                        {fieldFeedback('endDate')}
+                    </div>
+                </div>
+                {scheduleMode === 'manual' && <div className="orbit-field-grid">
+                    <div>
+                        <label htmlFor="create-start-time">Start time</label>
+                        <input id="create-start-time" name="startTime" type="time" className="form-input" value={startTime}
+                            onChange={editField('startTime', setStartTime)} required {...fieldA11y('startTime')} />
+                        {fieldFeedback('startTime')}
+                    </div>
+                    <div>
+                        <label htmlFor="create-end-time">End time</label>
+                        <input id="create-end-time" name="endTime" type="time" className="form-input" value={endTime}
+                            onChange={editField('endTime', setEndTime)} required {...fieldA11y('endTime')} />
+                        {fieldFeedback('endTime')}
+                    </div>
+                </div>}
+                {scheduleMode === 'loading' && <p role="status">Checking working hours…</p>}
+            </FormSection>
+            <footer className="drawer-form-footer">
+                <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={onClose}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={saving || !scheduleReady}>{saving ? 'Creating…' : 'Create task'}</button>
+            </footer>
+        </form>
     );
 };
 

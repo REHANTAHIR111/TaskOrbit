@@ -6,6 +6,7 @@ import Portals from '../Portals';
 import { ScreenLoading } from '../Workspace';
 import Header from './Header';
 import Sidebar from './Sidebar';
+import WorkspaceDrawer from './WorkspaceDrawer';
 
 declare global {
     interface Window {
@@ -61,6 +62,7 @@ export default function DefaultLayout() {
                     <Sidebar onDismiss={() => setDrawerOpen(false)} />
                 </DialogPanel>
             </Dialog>
+            <WorkspaceDrawer />
             <Portals />
         </App>
     );

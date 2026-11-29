@@ -11,6 +11,7 @@ Route::post('account/login', [UserController::class, 'login'])->name('api.login'
 Route::post('account/logout', [UserController::class, 'logout'])->name('api.logout');
 Route::post('account/forgot-password', [UserController::class, 'sendPasswordResetLink'])->name('api.password.email');
 Route::post('account/reset-password', [UserController::class, 'resetPassword'])->name('api.password.update');
+Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware('throttle:6,1')->name('api.profile.phone');
 
 //task management routes
 Route::post('/task/{id}/restore-preview', [TaskController::class, 'previewRestore'])->name('api.restorePreview');

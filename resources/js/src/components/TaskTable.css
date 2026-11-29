@@ -1,14 +1,27 @@
 .task-table-scroll { max-width: 100%; overflow: auto; }
 .task-table table { width: 100%; min-width: 710px; border-collapse: collapse; text-align: start; }
-.task-table th, .task-table td { padding: 12px 16px; text-align: start; border-block-end: 1px solid var(--to-line); }
+.task-table th, .task-table td { padding: 10px 13px; text-align: start; border-block-end: 1px solid var(--to-line); }
 .task-table thead th, .task-table-group th { color: var(--to-muted); font-size: 12px; font-weight: 670; background: var(--to-panel-2); }
-.task-table thead th:first-child, .task-table td:first-child { width: 44px; }
+.task-table thead th:first-child, .task-table td:first-child { width: 40px; }
+.task-table th.task-grip-cell, .task-table td.task-grip-cell { width: 34px; padding-inline: 7px 0; }
+.task-grip { display: grid; place-items: center; width: 26px; height: 32px; border-radius: 6px; color: var(--to-muted); cursor: grab; }
+.task-grip:hover, .task-grip:focus-visible { color: var(--to-brand); background: var(--to-brand-soft); }
+.task-grip:active { cursor: grabbing; }
+.task-table tr[data-dragging] { opacity: .42; }
+.task-table tr[data-drop=before] td { box-shadow: inset 0 2px var(--to-brand); }
+.task-table tr[data-drop=after] td { box-shadow: inset 0 -2px var(--to-brand); }
+.task-order-hint { margin: 0; padding: 7px 14px; border-bottom: 1px solid var(--to-line); color: var(--to-muted); font-size: 12px; }
+.task-selection-toolbar { min-height: 46px; padding-block: 5px; background: var(--to-brand-soft); }
+.orbit-content .task-selection-toolbar :is(.btn, .listingTrashButton) { min-height: 34px; padding-block: 5px; }
 .task-table thead button { min-height: 24px; text-align: start; }
 .task-table thead button:hover { color: var(--to-brand); }
 .task-table tbody tr:hover td { background: var(--to-panel-2); }
 .task-table tbody tr[data-selected=true] td { background: var(--to-brand-soft); }
 .task-table input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--to-brand); }
-.task-table-message { padding: 40px 12px; text-align: center; color: var(--to-muted); }
+.task-table-message { display: grid; justify-items: center; gap: 12px; padding: clamp(28px, 5vw, 52px) 12px; text-align: center; color: var(--to-muted); }
+.task-table-message strong { color: var(--to-ink); font-size: 15px; }
+.task-table-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--to-line); border-radius: 15px; color: var(--to-brand); background: var(--to-brand-soft); }
+.task-table[aria-busy=true] .task-table-empty-icon svg { animation: orbit-spin 1s linear infinite; }
 .task-table .actionButton { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--to-brand); }
 .task-table .actionButton:hover { background: var(--to-brand-soft); }
 .task-table .actionButton.is-delete:hover { background: var(--to-red-soft); color: var(--to-red); }
@@ -16,7 +29,7 @@
 .task-table-pagination label, .task-table-pagination div { display: flex; align-items: center; gap: 8px; }
 .task-table-pagination select { padding: 7px; border: 1px solid var(--to-line); border-radius: 8px; background: var(--to-panel); color: var(--to-ink); }
 .task-table-cards { display: none; }
-.task-group-control { display: inline-flex; align-items: center; gap: 7px; color: var(--to-text); }
+.orbit-table-tools .task-group-control { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 10px; color: var(--to-text); }
 @media (max-width: 740px) {
     .task-table-scroll { display: none; }
     .task-table-cards { display: block; }
@@ -27,6 +40,8 @@
     .task-table-cards article header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; overflow-wrap: anywhere; }
     .task-table-cards details { margin-inline-start: 25px; }
     .task-table-cards summary { width: fit-content; padding-block: 8px; color: var(--to-brand); cursor: pointer; }
+    .task-card-reorder { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0 25px; }
+    .task-card-reorder button { min-height: 32px; padding-inline: 8px; border: 1px solid var(--to-line); border-radius: 6px; font-size: 12px; }
     .task-table-cards dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .task-table-cards dt { color: var(--to-muted); font-size: 12px; }
     .task-table-cards dd { margin: 0; overflow-wrap: anywhere; }

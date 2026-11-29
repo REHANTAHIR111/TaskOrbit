@@ -1,7 +1,7 @@
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Dialog, DialogPanel, DialogTitle, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { IRootState } from '../../store';
 import { toggleTheme } from '../../store/themeConfigSlice';
 import IconMenu from '../Icon/IconMenu';
@@ -10,12 +10,15 @@ import IconMoon from '../Icon/IconMoon';
 import IconLogout from '../Icon/IconLogout';
 import IconSearch from '../Icon/IconSearch';
 import { Icon } from '../../pages/dashboard/DashboardIcons';
-import { createTaskPage, useWorkspaceAccount, workspaceLinks } from '../Workspace';
+import TaskOrbitMark from '../TaskOrbitMark';
+import WorkspaceLink, { activePanel, workspaceDestination } from '../WorkspaceLink';
+import { createTaskPage, settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
-const commands = [...workspaceLinks.slice(0, 2), createTaskPage, ...workspaceLinks.slice(2)];
+const commands = [...workspaceLinks, createTaskPage, ...settingsLinks];
 
 export default function Header({ navigationExpanded, toggleNavigation }: { navigationExpanded: boolean; toggleNavigation: () => void }) {
-    const { pathname } = useLocation();
+    const location = useLocation();
+    const { pathname } = location;
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const dark = useSelector((state: IRootState) => state.themeConfig.isDarkMode);
@@ -32,7 +35,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
 
     useEffect(() => {
         const handleShortcut = (event: KeyboardEvent) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.repeat) {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.repeat && !activePanel(location.search)) {
                 event.preventDefault();
                 setOpen(value => !value);
                 setQuery('');
@@ -40,14 +43,15 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
         };
         window.addEventListener('keydown', handleShortcut);
         return () => window.removeEventListener('keydown', handleShortcut);
-    }, []);
+    }, [location.search]);
 
     return (
         <header className="orbit-header">
             <button className="orbit-icon-button" type="button" aria-label="Toggle navigation" aria-expanded={navigationExpanded} aria-controls={navigationExpanded ? 'workspace-navigation' : undefined} onClick={toggleNavigation}>
                 <IconMenu className="h-5 w-5" />
             </button>
-            <div className="orbit-header-context"><strong>{current.title}</strong><span>{current.description}</span></div>
+            <Link className="orbit-header-brand" to="/" aria-label="TaskOrbit overview"><TaskOrbitMark /></Link>
+            <div className="orbit-header-context"><strong>{current.title}</strong></div>
             <div className="orbit-header-tools">
                 <button className="orbit-search-trigger" type="button" onClick={() => setOpen(true)} aria-label="Open command menu" aria-keyshortcuts="Control+K Meta+K">
                     <IconSearch className="h-4 w-4" /><span>Search workspace</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
@@ -59,6 +63,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                     <MenuButton className="orbit-account-trigger" aria-label="Account menu"><span className="orbit-avatar" aria-hidden="true">{initials}</span></MenuButton>
                     <MenuItems anchor={{ to: 'bottom end', gap: 9, padding: 12 }} portal className="orbit-account-menu">
                         <div className="orbit-account-profile"><strong>{name}</strong>{email && <small>{email}</small>}</div>
+                        <MenuItem><WorkspaceLink to="/settings/profile"><Icon name="user" size={16} /> Profile settings</WorkspaceLink></MenuItem>
                         <MenuItem><button type="button" onClick={signOut}><IconLogout className="h-4 w-4" /> Sign out</button></MenuItem>
                     </MenuItems>
                 </Menu>
@@ -66,7 +71,13 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
             <Dialog open={open} onClose={close} className="orbit-command">
                 <DialogPanel className="orbit-command-panel">
                     <DialogTitle className="sr-only">TaskOrbit command menu</DialogTitle>
-                    <Combobox immediate onChange={(path: string | null) => { if (path) { close(); navigate(path); } }}>
+                    <Combobox immediate onChange={(path: string | null) => {
+                        if (path) {
+                            close();
+                            const destination = workspaceDestination(path, location);
+                            navigate(destination, { state: typeof destination === 'string' ? null : { closePanelWithBack: true } });
+                        }
+                    }}>
                         <div className="orbit-command-input"><IconSearch className="h-5 w-5" /><ComboboxInput data-autofocus aria-label="Search commands" placeholder="Search pages and actions…" onChange={event => setQuery(event.target.value)} /><kbd>Esc</kbd></div>
                         {results.length ? <ComboboxOptions static className="orbit-command-results">
                             {results.map(item => <ComboboxOption key={item.path} value={item.path} className="orbit-command-option"><Icon name={item.icon} /><span><strong>{item.title}</strong><small>{item.description}</small></span></ComboboxOption>)}

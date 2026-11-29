@@ -1,0 +1,11 @@
+.phone-field { display: grid; gap: 6px; min-width: 0; }
+.phone-field label { font-weight: 650; }
+.phone-field small { color: var(--to-muted); }
+.phone-field .phone-error { color: var(--to-red); }
+.phone-control { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; min-height: 46px; border: 1px solid var(--to-line-strong); border-radius: 10px; background: var(--to-panel); }
+.phone-control:focus-within { border-color: var(--to-brand); box-shadow: 0 0 0 3px var(--to-brand-soft); }
+.phone-control[data-invalid=true] { border-color: var(--to-red); }
+.phone-country { position: relative; display: grid; place-items: center; min-width: 77px; border-right: 1px solid var(--to-line); border-radius: 9px 0 0 9px; color: var(--to-ink); background: var(--to-panel-2); font-weight: 700; }
+.phone-country:focus-within { outline: 2px solid var(--to-brand); outline-offset: -3px; }
+.phone-control input { width: 100%; min-width: 0; padding: 9px 12px; border: 0; border-radius: 0 9px 9px 0; background: transparent; color: var(--to-ink); }
+.phone-control input:focus { outline: none; box-shadow: none; }

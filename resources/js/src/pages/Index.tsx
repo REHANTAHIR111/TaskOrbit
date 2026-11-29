@@ -1,3 +1,5 @@
+import WorkspaceLink from '../components/WorkspaceLink';
+import { taskCreatedEvent } from '../components/Workspace';
 import { CSSProperties, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -139,6 +141,8 @@ const Dashboard = () => {
         dispatch(setPageTitle('Dashboard'));
         verifyAuth?.();
         reloadTasks();
+        window.addEventListener(taskCreatedEvent, reloadTasks);
+        return () => window.removeEventListener(taskCreatedEvent, reloadTasks);
     }, [dispatch, reloadTasks]);
 
     // Keep "next up" and the now-marker current without refetching.
@@ -156,7 +160,7 @@ const Dashboard = () => {
 
     const hour = now.getHours();
     const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const firstName = (userAuthData?.user?.name || '').trim().split(/\s+/)[0];
+    const firstName = (localStorage.getItem('username') || userAuthData?.user?.name || '').trim().split(/\s+/)[0];
 
     const intro = initialLoading
         ? 'Loading your schedule.'
@@ -256,7 +260,18 @@ const Dashboard = () => {
                     <p className="tdb-hero__date">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
                     <h1>{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
                     <p className="tdb-hero__intro">{intro}</p>
-                    {model.nextBlock && (
+                    <div className="tdb-hero__actions">
+                        <WorkspaceLink to="/tasks/create" className="tdb-btn tdb-btn--primary">
+                            <Icon name="plus" size={16} />
+                            Create task
+                        </WorkspaceLink>
+                        <WorkspaceLink to="/slotsetting" className="tdb-btn tdb-btn--secondary">
+                            <Icon name="sliders" size={16} />
+                            Working hours
+                        </WorkspaceLink>
+                    </div>
+                </div>
+                {model.nextBlock && (
                         <div className="tdb-nextup">
                             <span className="tdb-nextup__tag">{model.nextBlock.isNow ? 'In progress' : 'Next up'}</span>
                             <strong>{model.nextBlock.taskName}</strong>
@@ -267,18 +282,7 @@ const Dashboard = () => {
                                 Open task
                             </Link>
                         </div>
-                    )}
-                </div>
-                <div className="tdb-hero__actions">
-                    <Link to="/tasks/create" className="tdb-btn tdb-btn--primary">
-                        <Icon name="plus" size={16} />
-                        Create task
-                    </Link>
-                    <Link to="/slotsetting" className="tdb-btn tdb-btn--secondary">
-                        <Icon name="sliders" size={16} />
-                        Working hours
-                    </Link>
-                </div>
+                )}
             </header>
 
             {loadError && (
@@ -379,10 +383,10 @@ const Dashboard = () => {
                                     title={`Nothing scheduled ${relativeDayLabel(activeDay.date, today).toLowerCase()}`}
                                     text={model.total === 0 ? 'Create a task and it will appear here once it is scheduled.' : 'Pick another day above, or create a task to fill this one.'}
                                     action={
-                                        <Link to="/tasks/create" className="tdb-btn tdb-btn--secondary">
+                                        <WorkspaceLink to="/tasks/create" className="tdb-btn tdb-btn--secondary">
                                             <Icon name="plus" size={16} />
                                             Create task
-                                        </Link>
+                                        </WorkspaceLink>
                                     }
                                 />
                             )}
@@ -455,10 +459,10 @@ const Dashboard = () => {
                                     title="No tasks yet"
                                     text="Your newest tasks will show up here."
                                     action={
-                                        <Link to="/tasks/create" className="tdb-btn tdb-btn--primary">
+                                        <WorkspaceLink to="/tasks/create" className="tdb-btn tdb-btn--primary">
                                             <Icon name="plus" size={16} />
                                             Create task
-                                        </Link>
+                                        </WorkspaceLink>
                                     }
                                 />
                             )}
@@ -596,7 +600,7 @@ const Dashboard = () => {
                     </span>
                     <Icon name="chevronRight" size={16} />
                 </Link>
-                <Link to="/tasks/create" className="tdb-quick__item">
+                <WorkspaceLink to="/tasks/create" className="tdb-quick__item">
                     <span className="tdb-quick__icon">
                         <Icon name="plus" size={20} />
                     </span>
@@ -605,8 +609,8 @@ const Dashboard = () => {
                         <small>Add a task to your schedule</small>
                     </span>
                     <Icon name="chevronRight" size={16} />
-                </Link>
-                <Link to="/slotsetting" className="tdb-quick__item">
+                </WorkspaceLink>
+                <WorkspaceLink to="/slotsetting" className="tdb-quick__item">
                     <span className="tdb-quick__icon">
                         <Icon name="sliders" size={20} />
                     </span>
@@ -615,7 +619,7 @@ const Dashboard = () => {
                         <small>Set your days, hours and breaks</small>
                     </span>
                     <Icon name="chevronRight" size={16} />
-                </Link>
+                </WorkspaceLink>
                 <Link to="/recyclebin" className="tdb-quick__item">
                     <span className="tdb-quick__icon">
                         <Icon name="trash" size={20} />

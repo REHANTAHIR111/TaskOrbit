@@ -1,5 +1,5 @@
-import React from 'react';
 import { lazy } from 'react';
+import { Navigate } from 'react-router-dom';
 
 //main page
 const Index = lazy(() => import('../pages/Index'));
@@ -13,9 +13,7 @@ const ResetPassword = lazy(() => import('../pages/Auth/ResetPassword'));
 //task management pages
 const TaskList = lazy(() => import('../pages/Task/tasklist'));
 const RecycleBin = lazy(() => import('../pages/Task/recyleBin'));
-const CreateTask = lazy(() => import('../pages/Task/createTask'));
 const EditTask = lazy(() => import('../pages/Task/editTask'));
-const SlotSetting = lazy(() => import('../pages/Task/slotSetting'));
 
 const routes = [
     // dashboard
@@ -51,7 +49,7 @@ const routes = [
     },
     {
         path: '/tasks/create',
-        element: <CreateTask />,
+        element: <Navigate to="/tasklist?panel=create" replace />,
     },
     {
         path: '/tasks/edit/:id',
@@ -61,10 +59,8 @@ const routes = [
         path: '/recyclebin',
         element: <RecycleBin />,
     },
-    {
-        path: '/slotsetting',
-        element: <SlotSetting />,
-    },
+    { path: '/slotsetting', element: <Navigate to="/?panel=hours" replace /> },
+    { path: '/settings/profile', element: <Navigate to="/?panel=profile" replace /> },
 ];
 
 export { routes };

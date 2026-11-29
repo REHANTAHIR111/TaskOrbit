@@ -3437,3 +3437,4 @@ Did you mean one of these?
 #3 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\artisan(35): Illuminate\\Foundation\\Console\\Kernel->handle(Object(Symfony\\Component\\Console\\Input\\ArgvInput), Object(Symfony\\Component\\Console\\Output\\ConsoleOutput))
 #4 {main}
 "} 
+[2026-11-29 23:52:38] local.WARNING: Password reset email could not be sent.  

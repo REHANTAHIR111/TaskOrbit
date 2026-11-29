@@ -7,9 +7,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>TaskOrbit | Intelligent Workspace</title>
-
-    <link rel="logo" href="/assets/images/logo/logo-light.png">
+    <title>TaskOrbit</title>
+    <meta name="application-name" content="TaskOrbit">
+    <meta name="apple-mobile-web-app-title" content="TaskOrbit">
+    <meta name="theme-color" content="#171d35">
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="/icons/taskorbit-32.png" sizes="32x32" type="image/png">
+    <link rel="icon" href="/icons/taskorbit-16.png" sizes="16x16" type="image/png">
+    <link rel="icon" href="/icons/taskorbit.svg" sizes="any" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180">
+    <link rel="manifest" href="/manifest.webmanifest">
 
     <script>
         try {

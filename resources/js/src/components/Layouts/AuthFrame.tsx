@@ -8,7 +8,10 @@ export default function AuthFrame({ title, description, footer, children }: Prop
         <main className="access-frame">
             <aside className="access-brand-panel">
                 <Link className="access-wordmark" to="/auth/login"><TaskOrbitMark />TaskOrbit</Link>
-                <div className="access-orbits" aria-hidden="true"><span /><span /><span /><i /><i /></div>
+                <div className="access-orbits" aria-hidden="true">
+                    <span /><span /><span />
+                </div>
+                <div className="access-story"><p>Your time. Your orbit.</p><h2>Make room<br />for <em>meaningful work.</em></h2><span>Plan your tasks. Find your focus.<br />Build a day that works for you.</span></div>
             </aside>
             <section className="access-content" aria-labelledby="auth-title">
                 <div className="access-card">

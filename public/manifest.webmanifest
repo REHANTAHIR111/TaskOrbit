@@ -1,0 +1,16 @@
+{
+    "id": "/",
+    "name": "TaskOrbit",
+    "short_name": "TaskOrbit",
+    "description": "Plan work, schedule tasks, and manage your availability.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#eef0f7",
+    "theme_color": "#171d35",
+    "icons": [
+        { "src": "/icons/taskorbit-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/taskorbit-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/taskorbit-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

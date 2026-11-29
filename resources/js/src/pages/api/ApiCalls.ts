@@ -44,24 +44,18 @@ const getImage = async (url: any) => {
   return data
 }
 
-const post = async (url: any, formdata: any) => {
-  var data;
-  let header = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-  };
-  await fetch(Api + url, {
-    method: 'POST',
-    headers: header,
-    body: JSON.stringify(formdata)
-  })
-    .then((response) => response.json())
-    .then((responseJson) => {
-      data = responseJson
-    })
-    .catch((error) => console.error(error));
-  return data
-}
+const post = async <T = any>(url: string, formdata: unknown): Promise<T | undefined> => {
+    try {
+        const response = await fetch(Api + url, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(formdata),
+        });
+        return await response.json() as T;
+    } catch (error) {
+        console.error(error);
+    }
+};
 
 const fetchData = async (url: any, formdata: any) => {
   var data;

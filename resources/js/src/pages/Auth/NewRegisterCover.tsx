@@ -1,177 +1,130 @@
-import React, { useState } from 'react';
-import Alerts from '../../components/Alerts';
-import { useNavigate } from 'react-router-dom';
-import { post } from '../api/ApiCalls';
+import { useEffect, useState, type FormEvent, type HTMLInputTypeAttribute } from 'react';
+import { useDispatch } from 'react-redux';
+import { Link, useNavigate } from 'react-router-dom';
 import AuthFrame from '../../components/Layouts/AuthFrame';
+import { setPageTitle } from '../../store/themeConfigSlice';
+import { post } from '../api/ApiCalls';
+import './registration.css';
 
-const NewRegisterCover = () => {
+const fields = [
+    { name: 'first_name', label: 'First name', autoComplete: 'given-name', type: 'text' },
+    { name: 'last_name', label: 'Last name', autoComplete: 'family-name', type: 'text' },
+    { name: 'email', label: 'Email address', autoComplete: 'email', type: 'email' },
+    { name: 'phone_number', label: 'Phone number', autoComplete: 'tel', type: 'tel', hint: '11 digits, starting with 03.' },
+    { name: 'password', label: 'Password', autoComplete: 'new-password', type: 'password', hint: '6–16 characters with uppercase, lowercase, a number and one of @$!%*?&.' },
+    { name: 'confirmation', label: 'Confirm password', autoComplete: 'new-password', type: 'password' },
+] as const;
+
+type Field = typeof fields[number]['name'];
+type Errors = Partial<Record<Field, string>>;
+
+const initialValues = { first_name: '', last_name: '', email: '', phone_number: '', password: '', confirmation: '' };
+const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{6,16}$/;
+
+export default function NewRegisterCover() {
     const navigate = useNavigate();
-    const { coloredToast } = Alerts();
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
-    const [phone, setPhone] = useState('');
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [passwordConfirmation, setPasswordConfirmation] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [errors, setErrors] = useState({
-        firstName: false,
-        lastName: false,
-        phone: false,
-        email: false,
-        password: false,
-        passwordConfirmation: false
-    });
-    const [errorMessages, setErrorMessages] = useState({
-        phone: '',
-        email: '',
-        password: '',
-        passwordConfirmation: ''
-    });
+    const dispatch = useDispatch();
+    const [values, setValues] = useState(initialValues);
+    const [errors, setErrors] = useState<Errors>({});
+    const [visible, setVisible] = useState<Partial<Record<Field, boolean>>>({});
+    const [submitting, setSubmitting] = useState(false);
+    const [failure, setFailure] = useState('');
 
-    // Validate email format
-    const validateEmail = (email: string) => {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return emailRegex.test(email);
-    };
+    useEffect(() => { dispatch(setPageTitle('Create account')); }, [dispatch]);
 
-    // Validate phone number (Pakistan: 11 digits, starts with 03)
-    const validatePhone = (phone: string) => {
-        const phoneRegex = /^03[0-9]{9}$/;
-        return phoneRegex.test(phone);
-    };
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (submitting) return;
+        const form = event.currentTarget;
+        const { confirmation, ...payload } = values;
+        payload.first_name = payload.first_name.trim();
+        payload.last_name = payload.last_name.trim();
+        payload.email = payload.email.trim();
+        payload.phone_number = payload.phone_number.trim();
 
-    // Validate password: min 6, max 16, at least 1 uppercase, 1 lowercase, 1 number, 1 special character
-    const validatePassword = (password: string) => {
-        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{6,16}$/;
-        return passwordRegex.test(password);
-    };
-
-    const submitData = async () => {
-        if (isSubmitting) return;
-        let hasError = false;
-        const newErrors = {
-            firstName: !firstName,
-            lastName: !lastName,
-            phone: !phone,
-            email: !email,
-            password: !password,
-            passwordConfirmation: !passwordConfirmation
-        };
-        
-        const newErrorMessages = {
-            phone: '',
-            email: '',
-            password: '',
-            passwordConfirmation: ''
-        };
-
-        // Phone validation
-        if (phone && !validatePhone(phone)) {
-            newErrors.phone = true;
-            newErrorMessages.phone = 'Phone number must be 11 digits and start with 03 (e.g., 03XXXXXXXXX)';
-            hasError = true;
+        const next: Errors = {};
+        for (const { name, label } of fields) {
+            if (!(name === 'confirmation' ? confirmation : payload[name])) next[name] = `${label} is required.`;
         }
+        if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) next.email = 'Enter a valid email address.';
+        if (payload.phone_number && !/^03[0-9]{9}$/.test(payload.phone_number)) next.phone_number = 'Enter 11 digits starting with 03.';
+        if (payload.password && !passwordPattern.test(payload.password)) next.password = 'Use the password format shown below.';
+        if (confirmation && confirmation !== payload.password) next.confirmation = 'Passwords must match.';
 
-        // Email validation
-        if (email && !validateEmail(email)) {
-            newErrors.email = true;
-            newErrorMessages.email = 'Please enter a valid email address (e.g., name@example.com)';
-            hasError = true;
-        }
-
-        // Password validation
-        if (password && !validatePassword(password)) {
-            newErrors.password = true;
-            newErrorMessages.password = 'Password must be 6-16 characters and contain at least: 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character (@$!%*?&)';
-            hasError = true;
-        }
-
-        // Confirm password validation
-        if (passwordConfirmation && password !== passwordConfirmation) {
-            newErrors.passwordConfirmation = true;
-            newErrorMessages.passwordConfirmation = 'Password confirmation does not match';
-            hasError = true;
-        }
-
-        // Check for empty fields
-        if (!firstName || !lastName || !phone || !email || !password || !passwordConfirmation) {
-            hasError = true;
-            let missingFields = '';
-            if (!firstName) missingFields += 'First Name, ';
-            if (!lastName) missingFields += 'Last Name, ';
-            if (!phone) missingFields += 'Phone, ';
-            if (!email) missingFields += 'Email, ';
-            if (!password) missingFields += 'Password, ';
-            if (!passwordConfirmation) missingFields += 'Password Confirmation, ';
-            missingFields = missingFields.slice(0, -2);
-            coloredToast('danger', `Please fill: ${missingFields}!`);
-        }
-
-        setErrors(newErrors);
-        setErrorMessages(newErrorMessages);
-
-        if (hasError) {
-            setTimeout(() => {
-                setErrors({
-                    firstName: false,
-                    lastName: false,
-                    phone: false,
-                    email: false,
-                    password: false,
-                    passwordConfirmation: false
-                });
-                setErrorMessages({
-                    phone: '',
-                    email: '',
-                    password: '',
-                    passwordConfirmation: ''
-                });
-            }, 3000);
+        setFailure('');
+        setErrors(next);
+        const firstInvalid = fields.find(({ name }) => next[name]);
+        if (firstInvalid) {
+            (form.elements.namedItem(firstInvalid.name) as HTMLInputElement | null)?.focus();
             return;
         }
 
-        const sendData = {
-            first_name: firstName,
-            last_name: lastName,
-            phone_number: phone,
-            email: email,
-            password: password,
-        };
-
-        setIsSubmitting(true);
+        setSubmitting(true);
         try {
-            const responseJson: any = await post('account/registeration', sendData);
-            if (responseJson.status == 'success') {
-                coloredToast('success', 'Your account has been created successfully!');
-                navigate('/auth/login');
-            } else {
-                coloredToast('danger', 'We could not create your account. Please review your details and try again.');
+            const response = await post('account/registeration', payload);
+            if (response?.status === 'success') {
+                navigate('/auth/login', { replace: true, state: { registered: true } });
+                return;
             }
+
+            const serverErrors: Errors = {};
+            for (const { name } of fields) {
+                const message = response?.[name]?.[0];
+                if (Array.isArray(response?.[name]) && typeof message === 'string') serverErrors[name] = message;
+            }
+            setErrors(serverErrors);
+            setFailure(Object.keys(serverErrors).length ? 'Review the highlighted fields and try again.' : 'We could not create your account. Please try again.');
         } catch {
-            coloredToast('danger', 'We could not create your account right now. Please try again.');
+            setFailure('We could not create your account. Please try again.');
         } finally {
-            setIsSubmitting(false);
+            setSubmitting(false);
         }
-    }
+    };
 
     return (
-        <AuthFrame title="Create your account" description="Set up your personal planning workspace." footer={<>Already have an account? <button type="button" onClick={() => navigate('/auth/login')}>Sign in</button></>}>
-            <form className="to-auth-form" onSubmit={(event) => { event.preventDefault(); submitData(); }}>
-                <div className="to-auth-grid">
-                    <div className="to-field"><label htmlFor="register-first-name">First name</label><input id="register-first-name" value={firstName} onChange={(e) => {setFirstName(e.target.value); if(errors.firstName) setErrors({...errors, firstName:false});}} autoComplete="given-name" placeholder="First name" aria-invalid={errors.firstName}/>{errors.firstName && <small className="to-field-error">First name is required.</small>}</div>
-                    <div className="to-field"><label htmlFor="register-last-name">Last name</label><input id="register-last-name" value={lastName} onChange={(e) => {setLastName(e.target.value); if(errors.lastName) setErrors({...errors, lastName:false});}} autoComplete="family-name" placeholder="Last name" aria-invalid={errors.lastName}/>{errors.lastName && <small className="to-field-error">Last name is required.</small>}</div>
-                </div>
-                <div className="to-field"><label htmlFor="register-phone">Phone number</label><input id="register-phone" type="tel" value={phone} onChange={(e) => {setPhone(e.target.value); if(errors.phone) setErrors({...errors, phone:false});}} autoComplete="tel" placeholder="03XXXXXXXXX" aria-invalid={errors.phone}/>{errors.phone && errorMessages.phone && <small className="to-field-error">{errorMessages.phone}</small>}</div>
-                <div className="to-field"><label htmlFor="register-email">Email address</label><input id="register-email" type="email" value={email} onChange={(e) => {setEmail(e.target.value); if(errors.email) setErrors({...errors, email:false});}} autoComplete="email" placeholder="you@example.com" aria-invalid={errors.email}/>{errors.email && errorMessages.email && <small className="to-field-error">{errorMessages.email}</small>}</div>
-                <div className="to-field"><label htmlFor="register-password">Password</label><div className="to-password-field"><input id="register-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => {setPassword(e.target.value); if(errors.password) setErrors({...errors, password:false});}} autoComplete="new-password" placeholder="Create a password" aria-invalid={errors.password}/><button type="button" className="to-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button></div>{errors.password && errorMessages.password && <small className="to-field-error">{errorMessages.password}</small>}<small className="to-field-hint">6–16 characters with uppercase, lowercase, number and special character.</small></div>
-                <div className="to-field"><label htmlFor="register-confirm-password">Confirm password</label><div className="to-password-field"><input id="register-confirm-password" type={showConfirmPassword ? "text" : "password"} value={passwordConfirmation} onChange={(e) => {setPasswordConfirmation(e.target.value); if(errors.passwordConfirmation) setErrors({...errors, passwordConfirmation:false});}} autoComplete="new-password" placeholder="Re-enter your password" aria-invalid={errors.passwordConfirmation}/><button type="button" className="to-password-toggle" aria-label={showConfirmPassword ? 'Hide confirmation' : 'Show confirmation'} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword ? "Hide" : "Show"}</button></div>{errors.passwordConfirmation && errorMessages.passwordConfirmation && <small className="to-field-error">{errorMessages.passwordConfirmation}</small>}</div>
-                <button type="submit" className="to-primary-button" disabled={isSubmitting}>{isSubmitting ? 'Creating account…' : 'Create account'}</button>
+        <AuthFrame title="Create your account" description="Set up your TaskOrbit workspace." footer={<>Already have an account? <Link to="/auth/login">Sign in</Link></>}>
+            <form onSubmit={submit} noValidate aria-busy={submitting}>
+                {failure && <p className="access-error access-feedback" role="alert">{failure}</p>}
+                <fieldset disabled={submitting} className="access-fields">
+                    <legend className="access-visually-hidden">Account details</legend>
+                    {fields.map(({ name, label, autoComplete, type, ...details }) => {
+                        const id = `register-${name}`;
+                        const hint = 'hint' in details ? details.hint : undefined;
+                        const describedBy = [errors[name] && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined;
+                        const inputType: HTMLInputTypeAttribute = visible[name] ? 'text' : type;
+                        return (
+                            <div className="access-field" key={name}>
+                                <label htmlFor={id}>{label}</label>
+                                <div className="access-input">
+                                    <input
+                                        id={id}
+                                        name={name}
+                                        value={values[name]}
+                                        onChange={({ target }) => {
+                                            setValues({ ...values, [name]: target.value });
+                                            setErrors({ ...errors, [name]: undefined, ...(name === 'password' && { confirmation: undefined }) });
+                                        }}
+                                        type={inputType}
+                                        autoComplete={autoComplete}
+                                        maxLength={name === 'first_name' || name === 'last_name' ? 255 : undefined}
+                                        required
+                                        aria-invalid={Boolean(errors[name])}
+                                        aria-describedby={describedBy}
+                                    />
+                                    {type === 'password' && (
+                                        <button type="button" onClick={() => setVisible({ ...visible, [name]: !visible[name] })} aria-label={`${visible[name] ? 'Hide' : 'Show'} ${label.toLowerCase()}`}>
+                                            {visible[name] ? 'Hide' : 'Show'}
+                                        </button>
+                                    )}
+                                </div>
+                                {errors[name] && <small className="access-error" id={`${id}-error`}>{errors[name]}</small>}
+                                {hint && <small id={`${id}-hint`}>{hint}</small>}
+                            </div>
+                        );
+                    })}
+                </fieldset>
+                <button className="access-submit" type="submit" disabled={submitting}>{submitting ? 'Creating account…' : 'Create account'}</button>
             </form>
         </AuthFrame>
     );
-};
-
-export default NewRegisterCover;
+}

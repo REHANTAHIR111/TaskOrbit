@@ -16,14 +16,14 @@ export default function Sidebar({ compact = false, onDismiss }: { compact?: bool
     return (
         <aside id="workspace-navigation" className="orbit-sidebar" data-compact={compact}>
             <NavLink to="/" className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
-                <TaskOrbitMark /><span><strong>TaskOrbit</strong><small>Intelligent Workspace</small></span>
+                <TaskOrbitMark /><span><strong>TaskOrbit</strong></span>
             </NavLink>
             <NavLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
                 <Icon name="plus" /><span>New task</span>
             </NavLink>
             <nav className="orbit-navigation" aria-label="Workspace navigation">
                 <div className="orbit-nav-group"><h2>Workspace</h2>{workspaceLinks.slice(0, 2).map(link)}</div>
-                <div className="orbit-nav-group"><h2>Manage</h2>{workspaceLinks.slice(2).map(link)}</div>
+                <div className="orbit-nav-group"><h2>Workspace tools</h2>{workspaceLinks.slice(2).map(link)}</div>
             </nav>
             <footer className="orbit-rail-footer">
                 <span className="orbit-avatar" aria-hidden="true">{initials}</span>

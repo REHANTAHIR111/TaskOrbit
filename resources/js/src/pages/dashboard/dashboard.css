@@ -210,11 +210,11 @@
 
 
 /* The planner and queue share the first view. Analysis stays below active work. */
-.tdb-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 29%); align-items: start; gap: 18px; }
+.tdb-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 32%); align-items: start; gap: 20px; }
 .tdb-planner, .tdb-support { display: grid; gap: 18px; min-width: 0; }
 .tdb-section-title { margin: 8px 0 -8px; font-size: 22px; font-weight: 720; letter-spacing: -.035em; }
 .tdb-grid--insights { grid-template-columns: minmax(0, 1fr) minmax(280px, .7fr); align-items: stretch; }
-.tdb-hero { gap: 14px; padding: 6px 0 16px; border: 0; border-bottom: 1px solid var(--to-line); border-radius: 0; background: transparent; box-shadow: none; }
+.tdb-hero { gap: 18px; padding: clamp(18px, 3.5vw, 36px); border: 1px solid var(--to-line); border-radius: 20px; background: radial-gradient(ellipse at 100% 0%, var(--to-brand-soft), transparent 68%), var(--to-panel); box-shadow: var(--to-shadow); }
 .tdb-hero h1 { margin-top: 5px; font-size: clamp(29px, 4.2vw, 48px); letter-spacing: -.06em; }
 .tdb-hero__date { color: var(--to-brand); font: 650 11px/1.5 var(--orbit-mono); text-transform: uppercase; letter-spacing: .04em; }
 .tdb-hero__intro { color: var(--to-muted); }
@@ -249,3 +249,7 @@
     .tdb-quick__item { padding: 10px; }
     .tdb-quick__item small { display: none; }
 }
+
+.tdb-insights { padding: 0 16px; border: 1px solid var(--tdb-line); border-radius: var(--to-radius-lg); background: var(--tdb-surface); }
+.tdb-insights summary { padding-block: 14px; color: var(--tdb-ink); font-weight: 700; cursor: pointer; }
+.tdb-insights .tdb-grid { margin-bottom: 16px; }

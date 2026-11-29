@@ -50,7 +50,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
             <div className="orbit-header-context"><strong>{current.title}</strong><span>{current.description}</span></div>
             <div className="orbit-header-tools">
                 <button className="orbit-search-trigger" type="button" onClick={() => setOpen(true)} aria-label="Open command menu" aria-keyshortcuts="Control+K Meta+K">
-                    <IconSearch className="h-4 w-4" /><span>Find actions</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+                    <IconSearch className="h-4 w-4" /><span>Search workspace</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
                 </button>
                 <button className="orbit-icon-button" type="button" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => dispatch(toggleTheme(dark ? 'light' : 'dark'))}>
                     {dark ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}

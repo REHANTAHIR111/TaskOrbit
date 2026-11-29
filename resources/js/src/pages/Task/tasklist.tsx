@@ -1,5 +1,4 @@
-import type { DataTableSortStatus } from 'mantine-datatable';
-import WorkspaceTable from '../../components/WorkspaceTable';
+import TaskTable, { type TaskSort } from '../../components/TaskTable';
 import { LoadError, PageHeading } from '../../components/Workspace';
 import { useEffect, useState, useContext } from 'react';
 import { useDispatch } from 'react-redux';
@@ -29,12 +28,14 @@ const TaskListing = (props: any) => {
     const [search, setSearch] = useState('');
     const [scheduleFilter, setScheduleFilter] = useState('all');
     const [priorityFilter, setPriorityFilter] = useState('all');
+    const [groupBySchedule, setGroupBySchedule] = useState(false);
+    const scheduleGroup = (task: any) => task.segments?.length ? 'Scheduled' : 'Needs planning';
     const [page, setPage] = useState(1);
     const PAGE_SIZES = [10, 20, 30, 50, 100];
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [initialRecords, setInitialRecords] = useState<any[]>(rowData || []);
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
-    const [sortStatus, setSortStatus] = useState<DataTableSortStatus>({ columnAccessor: 'first_scheduled', direction: 'asc' });
+    const [sortStatus, setSortStatus] = useState<TaskSort>({ columnAccessor: 'first_scheduled', direction: 'asc' });
     const [loader, setLoader] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [permissionsData, setpermissionsData] = useState<any>([]);
@@ -66,8 +67,10 @@ const TaskListing = (props: any) => {
 
     useEffect(() => {
         const sorted = [...taskData].sort((left: any, right: any) => {
-            const leftValue = sortStatus.columnAccessor === 'first_scheduled' ? scheduledStartKey(left) : left?.[sortStatus.columnAccessor];
-            const rightValue = sortStatus.columnAccessor === 'first_scheduled' ? scheduledStartKey(right) : right?.[sortStatus.columnAccessor];
+            const leftValue = sortStatus.columnAccessor === 'first_scheduled' ? scheduledStartKey(left) : sortStatus.columnAccessor === "hour" ? Number(left.total_allocated_minutes ?? Number(left.hour || 0) * 60) : left?.[sortStatus.columnAccessor];
+            const rightValue = sortStatus.columnAccessor === 'first_scheduled' ? scheduledStartKey(right) : sortStatus.columnAccessor === "hour" ? Number(right.total_allocated_minutes ?? Number(right.hour || 0) * 60) : right?.[sortStatus.columnAccessor];
+            const groupOrder = groupBySchedule ? Number(!left.segments?.length) - Number(!right.segments?.length) : 0;
+            if (groupOrder) return groupOrder;
             const comparison = typeof leftValue === 'number' && typeof rightValue === 'number'
                 ? leftValue - rightValue
                 : String(leftValue ?? '').localeCompare(String(rightValue ?? ''), undefined, { numeric: true, sensitivity: 'base' });
@@ -80,7 +83,7 @@ const TaskListing = (props: any) => {
             : sorted;
         setInitialRecords(filtered.filter((task: any) => (scheduleFilter === 'all' || (scheduleFilter === 'scheduled' ? task.segments?.length > 0 : !task.segments?.length)) && (priorityFilter === 'all' || String(task.priority || '').toLowerCase() === priorityFilter)));
         setPage(1);
-    }, [taskData, sortStatus, search, scheduleFilter, priorityFilter]);
+    }, [taskData, sortStatus, search, scheduleFilter, priorityFilter, groupBySchedule]);
 
     useEffect(() => {
         setPage(1);
@@ -179,6 +182,7 @@ const TaskListing = (props: any) => {
 
         if (responseJson?.success === true || responseJson?.success === 'true') {
             await getTask();
+            setSelectedRecords((selected: any[]) => selected.filter(task => task.id !== id));
             await showDeleteResult(`Task #${id}`, responseJson);
         } else {
             await Swal.fire({
@@ -259,6 +263,7 @@ const TaskListing = (props: any) => {
                         <select aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
                             <option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
                         </select>
+                        <label className="task-group-control"><input type="checkbox" checked={groupBySchedule} onChange={event => setGroupBySchedule(event.target.checked)} /> Group by schedule</label>
                         <select aria-label="Sort tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={(event) => { const [columnAccessor, direction] = event.target.value.split(':'); setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' }); }}>
                             <option value="first_scheduled:asc">Schedule: earliest</option><option value="first_scheduled:desc">Schedule: latest</option><option value="task_name:asc">Name: A–Z</option><option value="task_name:desc">Name: Z–A</option><option value="hour:desc">Duration: longest</option>
                         </select>
@@ -270,32 +275,24 @@ const TaskListing = (props: any) => {
                         <button type="button" className="listingTrashButton" disabled={!selectedRecords.length} onClick={() => showAlert(11)}><IconTrashLines className="h-4 w-4" /> Move to recycle bin</button>
                     </div>
                 </div>
-                <WorkspaceTable
+                {!loadError && <TaskTable
                             noRecordsText={taskData.length ? "No tasks match your filters." : "No tasks yet. Create a task to start planning."}
-                            highlightOnHover
-                            striped={false}
-                            withColumnBorders={false}
-                            className="whitespace-nowrap task-datatable"
                             records={recordsData}
                             fetching={loader}
-                            customLoader={
-                                <span className="animate-spin border-[3px] border-transparent border-l-primary rounded-full w-8 h-8 inline-block align-middle"></span>
-                            }
-                            loaderBackgroundBlur={0}
-
+                            group={groupBySchedule ? scheduleGroup : undefined}
                             columns={[
-                                { accessor: 'task_name', title: 'Task', sortable: false, width: 250, render: ({ id, task_name }: any) => <div className="to-task-identity"><strong>{task_name || 'Untitled task'}</strong><span>#{id || '—'}</span></div> },
-                                { accessor: 'hour', title: 'Duration', sortable: false, width: 110, render: ({ hour, total_allocated_minutes }: any) => <span className="to-task-duration-pill">{total_allocated_minutes != null ? formatDuration(Number(total_allocated_minutes)) : hour ? formatDuration(Math.round(Number(hour) * 60)) : '—'}</span> },
-                                { accessor: 'first_scheduled', title: 'Schedule', sortable: true, width: 280, render: ({ segments, start_date, start_time, end_date, end_time }: any) => {
+                                { accessor: 'task_name', title: 'Task', sortable: false, render: ({ id, task_name }: any) => <div className="to-task-identity"><strong>{task_name || 'Untitled task'}</strong><span>#{id || '—'}</span></div> },
+                                { accessor: 'hour', title: 'Duration', sortable: false, render: ({ hour, total_allocated_minutes }: any) => <span className="to-task-duration-pill">{total_allocated_minutes != null ? formatDuration(Number(total_allocated_minutes)) : hour ? formatDuration(Math.round(Number(hour) * 60)) : '—'}</span> },
+                                { accessor: 'first_scheduled', title: 'Schedule', sortable: true, render: ({ segments, start_date, start_time, end_date, end_time }: any) => {
                                     const ordered = [...(segments || [])].sort((x: any, y: any) => (String(x.segment_date) + ' ' + String(x.start_time)).localeCompare(String(y.segment_date) + ' ' + String(y.start_time)));
                                     const first = ordered[0], last = ordered[ordered.length - 1];
                                     const firstDate = first?.segment_date || start_date, lastDate = last?.segment_date || end_date;
                                     const firstTime = first?.start_time || start_time, lastTime = last?.end_time || end_time;
                                     return firstDate ? <div className="to-task-schedule"><strong>{firstDate === lastDate ? firstDate : firstDate + ' → ' + (lastDate || firstDate)}</strong><span>{formatTime(firstTime || '') || 'Time not set'}{lastTime ? ' – ' + formatTime(lastTime) : ''}</span>{ordered.length > 1 && <small>{ordered.length} scheduled segments</small>}</div> : <span className="to-task-unscheduled">Needs planning</span>;
                                 } },
-                                { accessor: 'Priority', title: 'Priority', sortable: false, width: 125, render: ({ priority }: any) => { const value = String(priority || '').toLowerCase(); return ['urgent', 'high', 'medium', 'low'].includes(value) ? <span className={'to-priority-pill is-' + value}><i />{value}</span> : <span className="to-table-muted">Not set</span>; } },
-                                { accessor: 'status', title: 'Status', sortable: false, width: 120, render: ({ status }: any) => status == null ? <span className="to-table-muted">—</span> : <span className={'to-status-pill ' + (status === 1 ? 'is-enabled' : 'is-disabled')}><i />{status === 1 ? t('enabled') : t('disabled')}</span> },
-                                { accessor: 'action', title: 'Actions', sortable: false, width: 112, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
+                                { accessor: 'Priority', title: 'Priority', sortable: false, render: ({ priority }: any) => { const value = String(priority || '').toLowerCase(); return ['urgent', 'high', 'medium', 'low'].includes(value) ? <span className={'to-priority-pill is-' + value}><i />{value}</span> : <span className="to-table-muted">Not set</span>; } },
+                                { accessor: 'status', title: 'Status', sortable: false, render: ({ status }: any) => status == null ? <span className="to-table-muted">—</span> : <span className={'to-status-pill ' + (status === 1 ? 'is-enabled' : 'is-disabled')}><i />{status === 1 ? t('enabled') : t('disabled')}</span> },
+                                { accessor: 'action', title: 'Actions', sortable: false, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
                             ]}
 
                             totalRecords={initialRecords.length}
@@ -308,11 +305,7 @@ const TaskListing = (props: any) => {
                             onSortStatusChange={setSortStatus}
                             selectedRecords={selectedRecords}
                             onSelectedRecordsChange={setSelectedRecords}
-                            minHeight={200}
-                            paginationText={({ from, to, totalRecords }) =>
-                                `${t('showing')} ${from} ${t('to')} ${to} ${t('of')} ${totalRecords} ${t('entries')}`
-                            }
-                />
+                />}
             </div>
         </div>
     );

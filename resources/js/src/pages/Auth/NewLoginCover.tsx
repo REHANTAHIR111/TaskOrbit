@@ -1,166 +1,62 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useDispatch } from 'react-redux';
-import { Link, useNavigate } from 'react-router-dom';
-import { setPageTitle } from '../../store/themeConfigSlice';
-import { post } from "../api/ApiCalls";
-import { useTranslation } from 'react-i18next';
-import Alerts from '../../components/Alerts';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthFrame from '../../components/Layouts/AuthFrame';
+import { setPageTitle } from '../../store/themeConfigSlice';
+import { post } from '../api/ApiCalls';
 
-const NewLoginConver = () => {
+export default function NewLoginCover() {
     const dispatch = useDispatch();
-    const { t } = useTranslation();
     const navigate = useNavigate();
-    const { coloredToast } = Alerts();
-    
-    // State management
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [inputError, setInputError] = useState(false);
-    const [passwordError, setPasswordError] = useState(false);
-    const [showPassword, setShowPassword] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
-    const [errorMessage, setErrorMessage] = useState('');
+    const { state } = useLocation();
+    const [shown, setShown] = useState(false);
+    const [pending, setPending] = useState(false);
+    const [failure, setFailure] = useState('');
 
-    useEffect(() => {
-        dispatch(setPageTitle('Login'));
-    }, [dispatch]);
+    useEffect(() => { dispatch(setPageTitle('Sign in')); }, [dispatch]);
 
-    // Validate email format
-    const validateEmail = (email: string) => {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return emailRegex.test(email);
-    };
-
-
-    // Handle input change
-    const handleInputChange = (value: string) => {
-        setEmail(value);
-        setInputError(false);
-        setErrorMessage('');
-    };
-
-    // Handle login submission
-    const submitData = async () => {
-        setIsLoading(true);
-        setInputError(false);
-        setPasswordError(false);
-        setErrorMessage('');
-
-        // Validation
-        let hasError = false;
-
-        if (!email) {
-            setInputError(true);
-            setErrorMessage('Please enter email address');
-            hasError = true;
-        } else if (!validateEmail(email)) {
-            setInputError(true);
-            setErrorMessage('Please enter a valid email address');
-            hasError = true;
-        }
-
-        if (!password) {
-            setPasswordError(true);
-            hasError = true;
-        }
-
-        if (hasError) {
-            if (!email) {
-                coloredToast('danger', 'Please enter email address');
-            } else if (!password) {
-                coloredToast('danger', 'Please enter password');
-            } else if (!validateEmail(email)) {
-                coloredToast('danger', 'Please enter a valid email address');
-            } else if (!password) {
-                coloredToast('danger', 'Please enter password');
-            }
-
-            setIsLoading(false);
-
-            setTimeout(() => {
-                setInputError(false);
-                setPasswordError(false);
-                setErrorMessage('');
-            }, 3000);
-
-            return;
-        }
-
+    async function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pending) return;
+        const data = new FormData(event.currentTarget);
+        setPending(true);
+        setFailure('');
         try {
-            const sendData = {
-                email,
-                password,
-            };
-
-            const responseJson: any = await post('account/login', sendData);
-
-            if (responseJson?.success === true) {
-                coloredToast('success', responseJson?.message);
-
-                localStorage.setItem('user_id', responseJson?.user_data?.id);
-                localStorage.setItem('username', responseJson?.user_data?.name);
-                localStorage.setItem('email', responseJson?.user_data?.email);
-
+            const response = await post('account/login', { email: String(data.get('email')).trim(), password: data.get('password') });
+            if (response?.success === true) {
+                localStorage.setItem('user_id', response.user_data.id);
+                localStorage.setItem('username', response.user_data.name);
+                localStorage.setItem('email', response.user_data.email);
                 navigate('/');
             } else {
-                coloredToast(
-                    'danger',
-                    responseJson?.message || 'Error! Please check data and try again'
-                );
+                setFailure(response ? 'Check your email and password and try again.' : 'Sign-in is unavailable right now. Please try again.');
             }
-        } catch (error: any) {
-            console.error('Login failed:', error);
-
-            const errorMsg = 'We could not sign you in. Check your details and try again.';
-
-            coloredToast('danger', errorMsg);
-
-            if (errorMsg.toLowerCase().includes('password')) {
-                setPasswordError(true);
-            } else {
-                setInputError(true);
-                setErrorMessage(errorMsg);
-            }
+        } catch {
+            setFailure('Sign-in is unavailable right now. Please try again.');
         } finally {
-            // Always stop loader after API finishes
-            setIsLoading(false);
+            setPending(false);
         }
-    };
-
-    // Handle Enter key press
-    const handleKeyPress = (event: React.KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            submitData();
-        }
-    };
+    }
 
     return (
-        <AuthFrame title="Sign in" description="Sign in to view your tasks and schedule." footer={<>New to TaskOrbit? <button type="button" onClick={() => navigate('/auth/register')}>Create an account</button></>}>
-            <form className="to-auth-form" onSubmit={(event) => { event.preventDefault(); submitData(); }}>
-                <div className="to-field">
+        <AuthFrame title="Welcome back" description="Sign in to your TaskOrbit workspace." footer={<>New to TaskOrbit? <Link to="/auth/register">Create an account</Link></>}>
+            {(state?.registered || state?.passwordReset) && <p className="to-auth-success" role="status">{state.registered ? 'Account created. Sign in to get started.' : 'Password updated. Sign in with your new password.'}</p>}
+            <form className="access-stack" onSubmit={submit} aria-busy={pending}>
+                {failure && <p className="access-error" role="alert">{failure}</p>}
+                <div className="access-field">
                     <label htmlFor="login-email">Email address</label>
-                    <input id="login-email" type="email" value={email} onChange={(e) => handleInputChange(e.target.value)} onKeyDown={handleKeyPress} autoComplete="username" placeholder="you@example.com" aria-invalid={inputError}/>
-                    {inputError && errorMessage && <small className="to-field-error">{errorMessage}</small>}
+                    <div className="access-input"><input id="login-email" name="email" type="email" autoComplete="username" required /></div>
                 </div>
-                <div className="to-field">
+                <div className="access-field">
                     <label htmlFor="login-password">Password</label>
-                    <div className="to-password-field">
-                        <input id="login-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => { setPassword(e.target.value); setPasswordError(false); }} onKeyDown={handleKeyPress} autoComplete="current-password" placeholder="Enter your password" aria-invalid={passwordError}/>
-                        <button type="button" className="to-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
+                    <div className="access-input">
+                        <input id="login-password" name="password" type={shown ? 'text' : 'password'} autoComplete="current-password" required />
+                        <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
                     </div>
-                    {passwordError && <small className="to-field-error">Please enter your password.</small>}
                 </div>
-                <div className="to-auth-meta to-auth-meta-end">
-                    <button type="button" className="to-forgot-link" onClick={() => navigate('/auth/forgot-password')}>Forgot password?</button>
-                </div>
-                <button type="submit" disabled={isLoading} className="to-primary-button">
-                    {isLoading ? <><span className="to-spinner"/> Signing in…</> : "Sign in"}
-                </button>
+                <Link className="access-secondary-link" to="/auth/forgot-password">Forgot password?</Link>
+                <button className="access-submit" type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
             </form>
         </AuthFrame>
     );
-};
-
-export default NewLoginConver;
+}

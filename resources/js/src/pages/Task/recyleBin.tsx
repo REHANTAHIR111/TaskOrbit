@@ -1,5 +1,4 @@
-import type { DataTableSortStatus } from 'mantine-datatable';
-import WorkspaceTable from '../../components/WorkspaceTable';
+import TaskTable, { type TaskSort } from '../../components/TaskTable';
 import { LoadError, PageHeading } from '../../components/Workspace';
 import IconSearch from '../../components/Icon/IconSearch';
 import { useEffect, useState, Fragment, useContext } from 'react';
@@ -33,7 +32,7 @@ const RecycleBin = (props: any) => {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [initialRecords, setInitialRecords] = useState(sortBy(rowData, 'id'));
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
-    const [sortStatus, setSortStatus] = useState<DataTableSortStatus>({ columnAccessor: 'id', direction: 'asc' });
+    const [sortStatus, setSortStatus] = useState<TaskSort>({ columnAccessor: 'id', direction: 'asc' });
     const [loader, setLoader] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [taskData, setTaskData] = useState<any>([]);
@@ -467,21 +466,15 @@ const RecycleBin = (props: any) => {
                         </Tippy>
                     </div>
                 </div>
-                <WorkspaceTable
+                {!loadError && <TaskTable
                         noRecordsText={search ? "No deleted tasks match your search." : "The recycle bin is empty."}
-                        highlightOnHover
-                        className="whitespace-nowrap table-hover"
                         records={recordsData}
                         fetching={loader}
-                        customLoader={<span className="animate-spin border-4 border-transparent border-l-primary rounded-full w-10 h-10 inline-block align-middle mb-10"></span>}
-                        loaderBackgroundBlur={0}
                         columns={[
                             {
                                 accessor: 'id',
                                 title: t('id'),
-                                titleClassName: 'uppercase',
                                 sortable: false,
-                                width: 80,
                                 render: ({ id }: any) => (
                                     <strong className="to-task-duration-pill">
                                         {id || <span className="text-gray-400">- - -</span>}
@@ -491,7 +484,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'task_name',
                                 title: t('Task name'),
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ task_name }: any) => (
                                     <div className="font-semibold">
@@ -502,7 +494,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'Hour',
                                 title: t('Hour'),
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ hour, total_allocated_minutes }: any) => {
                                     if (total_allocated_minutes != null || hour) {
@@ -518,7 +509,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'segments',
                                 title: 'Scheduled segments',
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ segments }: any) => (
                                     <div className="space-y-1 whitespace-normal">
@@ -534,7 +524,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'deleted_at',
                                 title: 'Deleted on',
-                                titleClassName: 'uppercase',
                                 sortable: true,
                                 render: ({ deleted_at }: any) => (
                                     <span className="text-sm">{deleted_at ? new Date(deleted_at).toLocaleString() : '—'}</span>
@@ -543,7 +532,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'first_scheduled',
                                 title: 'First scheduled',
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ segments, start_date, start_time }: any) => {
                                     const ordered = [...(segments || [])].sort((a, b) => `${a.segment_date} ${a.start_time}`.localeCompare(`${b.segment_date} ${b.start_time}`));
@@ -553,7 +541,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'last_scheduled',
                                 title: 'Last scheduled',
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ segments, end_date, end_time }: any) => {
                                     const ordered = [...(segments || [])].sort((a, b) => `${a.segment_date} ${a.start_time}`.localeCompare(`${b.segment_date} ${b.start_time}`));
@@ -564,7 +551,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'Priority',
                                 title: t('Priority'),
-                                titleClassName: 'uppercase',
                                 sortable: false,
                                 render: ({ priority }: any) => {
                                     if (!priority) {
@@ -590,7 +576,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'status',
                                 title: t('status'),
-                                titleClassName: 'uppercase',
                                 render: ({ status }: any) => {
                                     if (status === undefined || status === null) {
                                         return <span className="text-gray-400">- - -</span>;
@@ -606,7 +591,6 @@ const RecycleBin = (props: any) => {
                             {
                                 accessor: 'action',
                                 title: t('action'),
-                                titleClassName: 'uppercase !text-center',
                                 render: ({ id }: any) => {
                                     if (!id) {
                                         return <span className="text-gray-400">- - -</span>;
@@ -639,9 +623,7 @@ const RecycleBin = (props: any) => {
                         onSortStatusChange={setSortStatus}
                         selectedRecords={selectedRecords}
                         onSelectedRecordsChange={setSelectedRecords}
-                        minHeight={200}
-                        paginationText={({ from, to, totalRecords }) => `${t('showing')}  ${from} ${t('to')} ${to} ${t('of')} ${totalRecords} ${t('entries')}`}
-                />
+                />}
             </div>
         </div>
     );

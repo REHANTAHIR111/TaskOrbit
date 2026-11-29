@@ -1,21 +1,22 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import TaskOrbitMark from '../TaskOrbitMark';
+import '../../pages/Auth/registration.css';
 
 export default function AuthFrame({ title, description, footer, children }: PropsWithChildren<{ title: string; description: ReactNode; footer: ReactNode }>) {
     return (
-        <main className="orbit-auth">
-            <div className="orbit-auth-art" aria-hidden="true">
-                <div className="orbit-auth-radar"><span /><span /><span /><span /><i /><i /><i /></div>
-            </div>
-            <div className="orbit-auth-main">
-                <Link to="/auth/login" className="orbit-brand"><TaskOrbitMark /><span><strong>TaskOrbit</strong><small>Intelligent Workspace</small></span></Link>
-                <section className="orbit-auth-card" aria-labelledby="auth-title">
+        <main className="access-frame">
+            <aside className="access-brand-panel">
+                <Link className="access-wordmark" to="/auth/login"><TaskOrbitMark />TaskOrbit</Link>
+                <div className="access-orbits" aria-hidden="true"><span /><span /><span /><i /><i /></div>
+            </aside>
+            <section className="access-content" aria-labelledby="auth-title">
+                <div className="access-card">
                     <header><h1 id="auth-title">{title}</h1><p>{description}</p></header>
                     {children}
-                    <footer className="orbit-auth-footer">{footer}</footer>
-                </section>
-            </div>
+                    <footer>{footer}</footer>
+                </div>
+            </section>
         </main>
     );
 }

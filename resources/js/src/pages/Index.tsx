@@ -513,7 +513,8 @@ const Dashboard = () => {
                     </div>
 
                     {/* Analytics */}
-                    <h2 className="tdb-section-title">Workload insights</h2>
+                    <details className="tdb-insights">
+                        <summary>Workload insights</summary>
                     <div className="tdb-grid tdb-grid--insights">
                         <Panel id="tdb-workload-title" title="Workload, next 14 days" subtitle={workloadTotalMinutes > 0 ? `${formatMinutes(workloadTotalMinutes)} of scheduled work` : 'Scheduled hours per day'}>
                             {workloadTotalMinutes > 0 ? (
@@ -579,6 +580,7 @@ const Dashboard = () => {
                             )}
                         </Panel>
                     </div>
+                    </details>
                 </>
             )}
 

@@ -1,3 +1,4 @@
+import './task-editor.css';
 import { FormSection, PageHeading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
@@ -78,6 +79,7 @@ const CreateTask = (props: any) => {
     };
 
     function submitData(val: any) {
+        if (saving) return;
 
         setSaving(true);
 
@@ -163,11 +165,11 @@ const CreateTask = (props: any) => {
 
     return (
         <>
-            <div className="orbit-editor">
+            <form className="orbit-editor task-editor task-editor-create" noValidate aria-busy={saving} onSubmit={event => { event.preventDefault(); submitData(false); }}>
                 <PageHeading title="New task" description="Give the task a duration and a window for scheduling." />
                 <div className="orbit-editor-grid">
                     <div className="orbit-editor-main">
-                    <FormSection title="Task details">
+                    <FormSection title="Task details" description="Name the task and estimate the time it needs.">
                         <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="name" className={`mb-1 ${error ? '!text-danger' : ''}`}>Task <span className="text-danger">*</span></label>
@@ -210,7 +212,7 @@ const CreateTask = (props: any) => {
                             />
                         </div>
                     </FormSection>
-                    <FormSection title="Scheduling window">
+                    <FormSection title="Scheduling window" description={isSettingSaved ? "TaskOrbit will use your working hours to find time." : "Choose the dates and times available for this task."}>
                         <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startDate" className={`mb-1 ${startDateError ? '!text-danger' : ''}`}>Start Date <span className="text-danger">*</span></label>
@@ -289,7 +291,7 @@ const CreateTask = (props: any) => {
                     </FormSection>
                     </div>
                     <aside className="orbit-editor-aside">
-                        <FormSection title="Task settings">
+                        <FormSection title="Priority and status">
                         <div className="orbit-setting-toggle">
 
                                 <input
@@ -323,11 +325,14 @@ const CreateTask = (props: any) => {
                             </div>
                         </div>
                         </FormSection>
-                        <FormSection title="Finish">                        <div className="orbit-editor-actions">
+
+                    </aside>
+                </div>
+                        <footer className="orbit-editor-actions task-editor-footer">
                             <button
-                                type="button"
+                                type="submit"
                                 className="btn btn-primary"
-                                onClick={() => submitData(false)}
+
                                 disabled={saving}
                             >
                                 {saving ? (
@@ -349,11 +354,8 @@ const CreateTask = (props: any) => {
                             >
                                 Cancel
                             </button>
-                        </div>
-                        </FormSection>
-                    </aside>
-                </div>
-            </div>
+                        </footer>
+            </form>
         </>
     );
 };

@@ -1,4 +1,5 @@
-import { FormSection, PageHeading } from '../../components/Workspace';
+import './task-editor.css';
+import { FormSection, LoadError, PageHeading, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
@@ -17,6 +18,9 @@ const EditTask = (props: any) => {
     const { coloredToast } = Alerts();
     const { id } = useParams();
 
+    const [loadedId, setLoadedId] = useState<string>();
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
     const [hours, setHours] = useState<any>('');
@@ -65,8 +69,12 @@ const EditTask = (props: any) => {
     };
 
     const getData = () => {
+        setLoadFailed(false);
         get(`task/${id}/edit`).then((responseJson: any) => {
-            var edit = responseJson.editdata
+            const edit = responseJson?.editdata;
+            if (!edit) throw new Error('Task data unavailable');
+            setLoadedId(id);
+            setReflowMode('keep');
 
             setName(edit?.task_name)
             setDescription(edit?.description)
@@ -99,8 +107,10 @@ const EditTask = (props: any) => {
                 setPriorityOptions([...priorityOptions, newPriority]);
                 setPriority(newPriority);
             }
+        } else {
+            setPriority(null);
         }
-        })
+        }).catch(() => setLoadFailed(true));
     }
 
     async function updateData(selectedReflowMode: 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed' = reflowMode) {
@@ -362,8 +372,8 @@ const EditTask = (props: any) => {
             sendData.end_time = normalizedEndTime;
         }
 
-        post('task/' + id + '/update', sendData).then(async (responseJson: any) => {
-            if (responseJson.success == 'true' || responseJson.success === true) {
+        await post('task/' + id + '/update', sendData).then(async (responseJson: any) => {
+            if (responseJson?.success == 'true' || responseJson?.success === true) {
                 navigate('/tasklist');
                 coloredToast('success', responseJson?.message);
             } else {
@@ -380,8 +390,11 @@ const EditTask = (props: any) => {
 
     return (
         <>
-            <div className="orbit-editor">
+            <div className="orbit-editor task-editor task-editor-edit">
                 <PageHeading title="Edit task" description="Update the task and review any changes to its schedule." />
+                {loadFailed && <LoadError message="Unable to load this task." retry={getData} />}
+                {!loadFailed && loadedId !== id && <ScreenLoading />}
+                {!loadFailed && loadedId === id && <>
                 <div className="orbit-editor-grid">
                     <div className="orbit-editor-main">
                     <FormSection title="Task details">
@@ -479,7 +492,7 @@ const EditTask = (props: any) => {
                         </div>
 
                     </FormSection>
-                        <FormSection title="Current schedule" description={`{segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes minutes allocated`}>
+                        <FormSection title="Current schedule" description={`${segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes allocated`}>
                             {segments.length ? (
                                 <ol className="orbit-segment-list">
                                     {segments.map((segment, index) => (
@@ -492,7 +505,7 @@ const EditTask = (props: any) => {
                         </FormSection>
                     </div>
                     <aside className="orbit-editor-aside">
-                        <FormSection title="Task settings">
+                        <FormSection title="Scheduling and priority">
                         <div className="orbit-setting-toggle">
 
                                 <input
@@ -546,30 +559,27 @@ const EditTask = (props: any) => {
                             </div>
                         </div>
                         </FormSection>
-                        <FormSection title="Finish">                        <div className="orbit-editor-actions">
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => {
-                                    updateData();
-                                }}
-                            >
-                                <IconSave className="ltr:mr-2 rtl:ml-2 shrink-0" />
-                                Save changes
-                            </button>
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary"
-                                onClick={() => {
-                                    navigate('/tasklist');
-                                }}
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                        </FormSection>
+
                     </aside>
                 </div>
+                <footer className="orbit-editor-actions task-editor-footer" aria-busy={saving}>
+                    <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => navigate('/tasklist')}>Cancel</button>
+                    <button type="button" className="btn btn-primary" disabled={saving} onClick={async () => {
+                        if (saving) return;
+                        setSaving(true);
+                        try {
+                            await updateData();
+                        } catch {
+                            coloredToast('danger', 'The task could not be saved. Try again.');
+                        } finally {
+                            setSaving(false);
+                        }
+                    }}>
+                        <IconSave className="h-4 w-4" />
+                        {saving ? 'Reviewing changes…' : needsSchedulePreview ? 'Review schedule changes' : 'Save changes'}
+                    </button>
+                </footer>
+                </>}
             </div>
         </>
     );

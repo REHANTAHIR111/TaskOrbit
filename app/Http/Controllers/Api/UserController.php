@@ -150,6 +150,11 @@ class UserController extends Controller
             // Log the exception type for diagnosis without exposing mail credentials or reset data.
             Log::error('Password reset email delivery failed.', [
                 'exception' => get_class($exception),
+                'message' => $exception->getMessage(),
+                'previous_exception' => $exception->getPrevious()
+                    ? get_class($exception->getPrevious())
+                    : null,
+                'previous_message' => $exception->getPrevious()?->getMessage(),
             ]);
 
             return response()->json([

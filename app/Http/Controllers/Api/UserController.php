@@ -124,22 +124,40 @@ class UserController extends Controller
         ]);
 
         try {
-            Password::sendResetLink($request->only('email'));
+            $status = Password::sendResetLink($request->only('email'));
 
-            // Keep the response generic so account existence is not disclosed.
-            return response()->json([
-                'success' => true,
-                'message' => 'If an account exists for that email, a password reset link will be sent shortly.',
+            // Keep the public response generic to avoid disclosing account existence.
+            if ($status === Password::RESET_LINK_SENT || $status === Password::INVALID_USER) {
+                if ($status === Password::INVALID_USER) {
+                    Log::notice('Password reset requested for an email without a matching account.');
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'If an account exists for that email, a password reset link will be sent shortly.',
+                ]);
+            }
+
+            Log::warning('Password reset broker did not send a reset link.', [
+                'status' => $status,
             ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'We could not send a reset link right now. Please try again later.',
+            ], 503);
         } catch (\Throwable $exception) {
-            Log::warning('Password reset email could not be sent.');
+            // Log the exception type for diagnosis without exposing mail credentials or reset data.
+            Log::error('Password reset email delivery failed.', [
+                'exception' => get_class($exception),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'We could not send a reset link right now. Please try again later.',
             ], 503);
         }
     }
-
     public function resetPassword(Request $request)
     {
         $request->validate([

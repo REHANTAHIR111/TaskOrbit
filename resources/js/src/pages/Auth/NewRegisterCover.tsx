@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type HTMLInputTypeAttribute } from
 import { useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthFrame from '../../components/Layouts/AuthFrame';
+import SocialSignIn from '../../components/SocialSignIn';
 import PhoneField, { normalizePhone, phoneError, phoneValueFromSaved } from '../../components/PhoneField';
 import { setPageTitle } from '../../store/themeConfigSlice';
 import { post } from '../api/ApiCalls';
@@ -83,6 +84,7 @@ export default function NewRegisterCover() {
 
     return (
         <AuthFrame title="Create your account" description="Set up your TaskOrbit workspace." footer={<>Already have an account? <Link to="/auth/login">Sign in</Link></>}>
+            <SocialSignIn />
             <form onSubmit={submit} noValidate aria-busy={submitting}>
                 {failure && <p className="access-error access-feedback" role="alert">{failure}</p>}
                 <fieldset disabled={submitting} className="access-fields">

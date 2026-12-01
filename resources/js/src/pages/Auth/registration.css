@@ -59,6 +59,16 @@
 @media (max-width: 360px) { .access-fields { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .access-submit { transition: none; } }
 .access-stack { display: grid; gap: 14px; }
+.access-social { margin-bottom: 20px; }
+.access-social-buttons { display: grid; gap: 10px; }
+.access-social-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 46px; padding: 10px 16px; border: 1px solid var(--access-border); border-radius: 9px; background: var(--access-input); color: var(--access-text); font-weight: 600; transition: border-color .16s ease, background .16s ease; }
+.access-social-button:hover:enabled { border-color: var(--access-accent); background: var(--to-brand-soft); }
+.access-social-button:focus-visible { outline: 2px solid var(--access-accent); outline-offset: 3px; }
+.access-social-button:disabled { cursor: wait; opacity: .6; }
+.access-social-button svg { flex-shrink: 0; }
+.access-social-divider { display: flex; align-items: center; gap: 12px; margin-top: 20px; color: var(--access-muted); font-size: 12px; }
+.access-social-divider::before, .access-social-divider::after { content: ''; flex: 1; height: 1px; background: var(--access-border); }
+@media (prefers-reduced-motion: reduce) { .access-social-button { transition: none; } }
 .access-stack .access-submit { margin-top: 0; }
 .access-secondary-link { justify-self: end; color: var(--access-accent); font-weight: 650; }
 .access-secondary-link:hover { text-decoration: underline; }

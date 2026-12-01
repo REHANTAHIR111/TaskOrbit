@@ -1,0 +1,52 @@
+[2026-11-30 18:36:10] local.ERROR: Command "test" is not defined.
+
+Did you mean one of these?
+    make:test
+    schedule:test {"exception":"[object] (Symfony\\Component\\Console\\Exception\\CommandNotFoundException(code: 0): Command \"test\" is not defined.
+
+Did you mean one of these?
+    make:test
+    schedule:test at C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\symfony\\console\\Application.php:725)
+[stacktrace]
+#0 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\symfony\\console\\Application.php(283): Symfony\\Component\\Console\\Application->find('test')
+#1 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\symfony\\console\\Application.php(192): Symfony\\Component\\Console\\Application->doRun(Object(Symfony\\Component\\Console\\Input\\ArgvInput), Object(Symfony\\Component\\Console\\Output\\ConsoleOutput))
+#2 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Foundation\\Console\\Kernel.php(198): Symfony\\Component\\Console\\Application->run(Object(Symfony\\Component\\Console\\Input\\ArgvInput), Object(Symfony\\Component\\Console\\Output\\ConsoleOutput))
+#3 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\artisan(35): Illuminate\\Foundation\\Console\\Kernel->handle(Object(Symfony\\Component\\Console\\Input\\ArgvInput), Object(Symfony\\Component\\Console\\Output\\ConsoleOutput))
+#4 {main}
+"} 
+[2026-11-30 20:43:33] local.WARNING: Social sign-in failed. {"provider":"google","exception":"GuzzleHttp\\Exception\\RequestException"} 
+[2026-11-30 20:43:53] local.WARNING: Social sign-in failed. {"provider":"google","exception":"GuzzleHttp\\Exception\\RequestException"} 
+[2026-11-30 20:46:40] local.ERROR: SQLSTATE[HY000] [2002] An attempt was made to access a socket in a way forbidden by its access permissions (Connection: mysql, SQL: select exists (select 1 from information_schema.tables where table_schema = 'taskOrbit' and table_name = 'social_accounts' and table_type in ('BASE TABLE', 'SYSTEM VERSIONED')) as `exists`) {"exception":"[object] (Illuminate\\Database\\QueryException(code: 2002): SQLSTATE[HY000] [2002] An attempt was made to access a socket in a way forbidden by its access permissions (Connection: mysql, SQL: select exists (select 1 from information_schema.tables where table_schema = 'taskOrbit' and table_name = 'social_accounts' and table_type in ('BASE TABLE', 'SYSTEM VERSIONED')) as `exists`) at C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php:825)
+[stacktrace]
+#0 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(779): Illuminate\\Database\\Connection->runQueryCallback('select exists (...', Array, Object(Closure))
+#1 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(398): Illuminate\\Database\\Connection->run('select exists (...', Array, Object(Closure))
+#2 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(344): Illuminate\\Database\\Connection->select('select exists (...', Array, true)
+#3 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(361): Illuminate\\Database\\Connection->selectOne('select exists (...', Array, true)
+#4 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Schema\\MySqlBuilder.php(45): Illuminate\\Database\\Connection->scalar('select exists (...')
+#5 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Support\\Facades\\Facade.php(361): Illuminate\\Database\\Schema\\MySqlBuilder->hasTable('social_accounts')
+#6 Standard input code(8): Illuminate\\Support\\Facades\\Facade::__callStatic('hasTable', Array)
+#7 {main}
+
+[previous exception] [object] (PDOException(code: 2002): SQLSTATE[HY000] [2002] An attempt was made to access a socket in a way forbidden by its access permissions at C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connectors\\Connector.php:67)
+[stacktrace]
+#0 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connectors\\Connector.php(67): PDO::connect('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#1 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connectors\\Connector.php(44): Illuminate\\Database\\Connectors\\Connector->createPdoConnection('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#2 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connectors\\MySqlConnector.php(24): Illuminate\\Database\\Connectors\\Connector->createConnection('mysql:host=127....', Array, Array)
+#3 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connectors\\ConnectionFactory.php(185): Illuminate\\Database\\Connectors\\MySqlConnector->connect(Array)
+#4 [internal function]: Illuminate\\Database\\Connectors\\ConnectionFactory->{closure:Illuminate\\Database\\Connectors\\ConnectionFactory::createPdoResolverWithHosts():180}()
+#5 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(1231): call_user_func(Object(Closure))
+#6 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(1267): Illuminate\\Database\\Connection->getPdo()
+#7 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(512): Illuminate\\Database\\Connection->getReadPdo()
+#8 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(407): Illuminate\\Database\\Connection->getPdoForSelect(true)
+#9 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(812): Illuminate\\Database\\Connection->{closure:Illuminate\\Database\\Connection::select():398}('select exists (...', Array)
+#10 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(779): Illuminate\\Database\\Connection->runQueryCallback('select exists (...', Array, Object(Closure))
+#11 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(398): Illuminate\\Database\\Connection->run('select exists (...', Array, Object(Closure))
+#12 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(344): Illuminate\\Database\\Connection->select('select exists (...', Array, true)
+#13 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Connection.php(361): Illuminate\\Database\\Connection->selectOne('select exists (...', Array, true)
+#14 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Database\\Schema\\MySqlBuilder.php(45): Illuminate\\Database\\Connection->scalar('select exists (...')
+#15 C:\\Users\\HP\\Documents\\GitHub\\TaskOrbit\\vendor\\laravel\\framework\\src\\Illuminate\\Support\\Facades\\Facade.php(361): Illuminate\\Database\\Schema\\MySqlBuilder->hasTable('social_accounts')
+#16 Standard input code(8): Illuminate\\Support\\Facades\\Facade::__callStatic('hasTable', Array)
+#17 {main}
+"} 
+[2026-11-30 20:49:12] local.WARNING: Social sign-in failed. {"provider":"google","exception":"GuzzleHttp\\Exception\\RequestException"} 
+[2026-11-30 20:50:16] local.WARNING: Social sign-in failed. {"provider":"google","exception":"Firebase\\JWT\\BeforeValidException"} 

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useDispatch } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthFrame from '../../components/Layouts/AuthFrame';
+import SocialSignIn from '../../components/SocialSignIn';
 import { setPageTitle } from '../../store/themeConfigSlice';
 import { post } from '../api/ApiCalls';
 
@@ -47,6 +48,7 @@ export default function NewLoginCover() {
     return (
         <AuthFrame title="Welcome back" description="Sign in to your TaskOrbit workspace." footer={<>New to TaskOrbit? <Link to="/auth/register">Create an account</Link></>}>
             {(state?.registered || state?.passwordReset) && <p className="to-auth-success" role="status">{state.registered ? 'Account created. Sign in to get started.' : 'Password updated. Sign in with your new password.'}</p>}
+            <SocialSignIn />
             <form className="access-stack" onSubmit={submit} aria-busy={pending}>
                 {failure && <p className="access-error" role="alert">{failure}</p>}
                 <div className="access-field">

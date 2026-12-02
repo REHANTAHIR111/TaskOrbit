@@ -36,6 +36,9 @@ terminal, back up then remove only `bootstrap/cache/config.php` if it exists.
 
 ## Each release (Windows)
 
+This is the manual ZIP fallback. For automatic push-to-live deployment use the
+GitHub setup below; building/uploading/extracting a ZIP is then unnecessary.
+
 From the project folder run:
 
 ```powershell
@@ -61,9 +64,60 @@ optimize:clear` when available), then hard-refresh the browser. Do not upload yo
 local bootstrap/cache or public/hot files. If a stale public/hot file was uploaded
 earlier, remove that single file from the server so Laravel uses the built manifest.
 
-A Git push updates the repository. This script prepares a deployment package; it
-does not upload files or configure automatic deployment on the hosting provider.
-Automatic deployment requires a separate hosting integration and credentials.
+## Automatic deployment on GitHub push
+
+The workflow `.github/workflows/frontend-build.yml` builds and tests the frontend
+on a push to main, then uploads the matching code and assets to the current hosting
+layout using explicit FTPS with certificate verification. It never uploads .env,
+local JSON configuration, vendor, logs, sessions, database data or hosting entry
+files. It keeps older hashed assets for cached browsers. It uploads new assets
+first and Vite manifests last. Each file is transferred to a temporary name,
+verified for size, then renamed; the entire multi-file release is not atomic.
+
+**One-time activation:**
+
+1. In the InfinityFree client area open the site's FTP Details. Use the FTP hostname,
+   FTP username and hosting-account FTP password (not the client-area password).
+2. In GitHub open the repository's Settings > Secrets and variables > Actions.
+   Add these **repository secrets**, using the hosting panel's real values:
+
+   | Secret | Value |
+   | --- | --- |
+   | FTP_SERVER | FTP hostname, e.g. ftpupload.net, with no ftp:// prefix |
+   | FTP_USERNAME | Hosting FTP username |
+   | FTP_PASSWORD | Hosting FTP password |
+   | FTP_SERVER_DIR | Existing site folder as seen through FTP, e.g. /your-domain/htdocs/ |
+
+   Check the actual FTP folder path; the filesystem path from laravel.log is not
+   necessarily the path exposed through FTP. The folder must already contain
+   index.php, app, config, routes, resources, public, bootstrap and storage.
+3. Keep production settings/credentials in the live .env, including
+   PUBLIC_ASSET_PREFIX=/public. Enable Actions on the repository if needed.
+4. Commit and push the workflow and scripts to main. Watch Actions > TaskOrbit
+   Build and Deploy. A successful deploy job confirms upload/cache clearing.
+   After activation, ordinary main pushes require no ZIP extraction. Run workflow
+   on main is available for a manual retry.
+
+Missing secrets, failed builds or TLS errors stop deployment rather than falling
+back to unencrypted FTP. Jobs are serialized so one upload cannot interrupt another.
+After all files upload successfully, the workflow removes only generated Laravel
+config/route cache files, compiled Blade views and any stale public/hot pointer.
+It does not delete uploads, sessions, .env, services.php or packages.php caches.
+
+**Hosting limits:** this is file deployment, not remote command execution. New
+database migrations still need to be applied in phpMyAdmin before code requiring
+them is deployed. Composer dependency changes require the production vendor
+directory to be updated separately. Do not put database/FTP passwords in the
+repository or create a public URL that runs arbitrary Artisan commands.
+Live FTP delivery must be verified after adding credentials; local tests use fake
+FTPS and do not log in to your server.
+
+Local dry run and tests:
+
+```powershell
+python scripts/deploy_ftps.py
+python -m unittest discover -s tests/Support -p test_deploy_ftps.py
+```
 
 ## Verification
 

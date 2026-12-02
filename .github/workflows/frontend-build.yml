@@ -1,4 +1,4 @@
-name: TaskOrbit Frontend Build
+name: TaskOrbit Build and Deploy
 
 on:
   push:
@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: taskorbit-frontend-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: taskorbit-production-${{ github.ref }}
+  # Never interrupt an upload halfway through a release.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -34,6 +35,12 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Check runtime asset configuration
+        run: node tests/Support/runtime_config_regression.cjs
+
+      - name: Test deployment tooling
+        run: python3 -m unittest discover -s tests/Support -p test_deploy_ftps.py
+
       - name: Upload Vite build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -41,3 +48,27 @@ jobs:
           path: public/build/
           if-no-files-found: error
           retention-days: 14
+
+  deploy:
+    name: Deploy to live hosting over FTPS
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the same release
+        uses: actions/checkout@v4
+
+      - name: Download verified frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: taskorbit-vite-build
+          path: public/build/
+
+      - name: Upload release and clear generated caches
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: python3 scripts/deploy_ftps.py --deploy

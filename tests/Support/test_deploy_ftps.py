@@ -248,6 +248,10 @@ class DeploymentTests(unittest.TestCase):
         recompressed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff', level=0)) + end
         self.assertNotEqual(original, recompressed)
         self.assertTrue(deployment.same_png_image(original, recompressed))
+        added_dpi = signature + header + chunk(b'pHYs', struct.pack('>IIB', 3780, 3780, 1)) + chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff', level=0)) + end
+        self.assertTrue(deployment.same_png_image(original, added_dpi))
+        changed_aspect = signature + header + chunk(b'pHYs', struct.pack('>IIB', 3780, 7560, 1)) + pixels + end
+        self.assertFalse(deployment.same_png_image(original, changed_aspect))
         self.assertIsNone(deployment.png_image_chunks(original[:-1] + b'\x00'))
         self.assertIsNone(deployment.png_image_chunks(original + b'extra bytes'))
         changed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\xff\x00\x00\xff')) + end

@@ -115,6 +115,19 @@ def same_png_image(original, uploaded):
         return False
     if left == right:
         return True
+    if not any(name == b'pHYs' for name, _ in left):
+        # Hosts often add DPI metadata while re-encoding. A new square-pixel
+        # density does not change this web asset's pixels, dimensions or aspect.
+        densities = [body for name, body in right if name == b'pHYs']
+        if len(densities) > 1:
+            return False
+        if densities:
+            if len(densities[0]) != 9:
+                return False
+            horizontal, vertical, unit = struct.unpack('>IIB', densities[0])
+            if horizontal == 0 or horizontal != vertical or unit not in (0, 1):
+                return False
+            right = [(name, body) for name, body in right if name != b'pHYs']
     # A PNG optimizer may recompress or refilter IDAT without changing pixels.
     # Dimensions, palette, color profile, orientation and animation must still match.
     if [(name, body) for name, body in left if name != b'IDAT'] != [(name, body) for name, body in right if name != b'IDAT']:

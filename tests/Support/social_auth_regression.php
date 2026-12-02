@@ -214,4 +214,30 @@ check(str_contains($controller->callback(startAttempt($controller, 'facebook'), 
 // The migration also tolerates an earlier phpMyAdmin installation.
 (require __DIR__.'/../../database/migrations/2026_11_30_000001_create_social_accounts_table.php')->up();
 check(DB::table('social_accounts')->count() === 2, 'Repeated migration preserves identity data');
+// Restored live databases can contain provider links to users that no longer exist.
+$orphanId = DB::table('social_accounts')->insertGetId([
+    'provider' => 'google', 'provider_user_id' => 'orphan-google-id', 'user_id' => 999999,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+$request = startAttempt($controller, 'google');
+$claims = googleClaims($request, ['sub' => 'orphan-google-id', 'email' => 'recovered@example.test']);
+check($controller->callback($request, 'google')->getStatusCode() === 200, 'Orphaned provider link recovers instead of ModelNotFound');
+$recoveredUser = User::where('email', 'recovered@example.test')->first();
+check($recoveredUser !== null, 'Recovery creates a user only for an unused email');
+check(DB::table('social_accounts')->where('id', $orphanId)->value('user_id') === $recoveredUser->id, 'Recovery repairs the same identity row');
+check(DB::table('social_accounts')->where('provider_user_id', 'orphan-google-id')->count() === 1, 'Recovery creates no duplicate identity');
+$request = startAttempt($controller, 'google');
+$claims = googleClaims($request, ['sub' => 'orphan-google-id', 'email' => 'recovered@example.test']);
+check($controller->callback($request, 'google')->getStatusCode() === 200 && User::count() === 3, 'Recovered identity returns to the same account');
+
+$collisionId = DB::table('social_accounts')->insertGetId([
+    'provider' => 'google', 'provider_user_id' => 'orphan-collision-id', 'user_id' => 999998,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+$request = startAttempt($controller, 'google');
+$claims = googleClaims($request, ['sub' => 'orphan-collision-id', 'email' => 'google@example.test']);
+check(str_contains($controller->callback($request, 'google')->getTargetUrl(), 'existing_account'), 'Orphan recovery does not take over an existing email account');
+check(DB::table('social_accounts')->where('id', $collisionId)->value('user_id') === 999998, 'Collision leaves the identity unlinked');
+check(User::count() === 3, 'Collision creates no user and removes no user');
+
 echo "PASS: {$passed} social-auth regression checks (SQLite :memory:, HTTP faked).\n";

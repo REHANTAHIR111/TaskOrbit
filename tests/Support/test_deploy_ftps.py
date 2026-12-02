@@ -244,12 +244,18 @@ class DeploymentTests(unittest.TestCase):
         comment = chunk(b'tEXt', b'Comment\x00' + b'a' * 980)
         transformed = signature + header + comment + pixels + end
         self.assertEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(transformed))
+        self.assertTrue(deployment.same_png_image(original, transformed))
+        recompressed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff', level=0)) + end
+        self.assertNotEqual(original, recompressed)
+        self.assertTrue(deployment.same_png_image(original, recompressed))
         self.assertIsNone(deployment.png_image_chunks(original[:-1] + b'\x00'))
         self.assertIsNone(deployment.png_image_chunks(original + b'extra bytes'))
         changed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\xff\x00\x00\xff')) + end
         self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed))
+        self.assertFalse(deployment.same_png_image(original, changed))
         changed_color = signature + header + chunk(b'gAMA', struct.pack('>I', 45455)) + pixels + end
         self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed_color))
+        self.assertFalse(deployment.same_png_image(original, changed_color))
 
         source = self.root / 'public/icons/test.png'
         source.parent.mkdir(parents=True)
@@ -265,6 +271,27 @@ class DeploymentTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             deployment.upload_release(ftp, ftp.root, [(source, 'public/icons/test.png')])
         self.assertEqual(ftp.files[ftp.root + '/public/icons/test.png'], transformed)
+
+    def test_png_all_row_filters_decode_to_the_same_pixels(self):
+        raw = bytes([10, 20, 30, 255, 50, 60, 70, 255, 90, 80, 70, 128, 60, 50, 40, 255])
+        header = struct.pack('>IIBBBBB', 2, 2, 8, 6, 0, 0, 0)
+        for mode in range(5):
+            encoded = bytearray()
+            for row in range(2):
+                encoded.append(mode)
+                for column in range(8):
+                    index = row * 8 + column
+                    left = raw[index - 4] if column >= 4 else 0
+                    above = raw[index - 8] if row else 0
+                    upper_left = raw[index - 12] if row and column >= 4 else 0
+                    p = left + above - upper_left
+                    distances = (abs(p - left), abs(p - above), abs(p - upper_left))
+                    paeth = (left, above, upper_left)[distances.index(min(distances))]
+                    predictor = (0, left, above, (left + above) // 2, paeth)[mode]
+                    encoded.append((raw[index] - predictor) & 255)
+            chunks = [(b'IHDR', header), (b'IDAT', zlib.compress(encoded)), (b'IEND', b'')]
+            with self.subTest(filter=mode):
+                self.assertEqual(deployment.png_pixels(chunks), raw)
 
 
 if __name__ == '__main__':

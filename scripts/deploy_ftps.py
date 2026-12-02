@@ -62,6 +62,67 @@ def png_image_chunks(data):
     return None
 
 
+def png_pixels(chunks):
+    """Decode bounded, non-interlaced 8-bit PNG rows for transfer verification."""
+    if not chunks or len(chunks[0][1]) != 13:
+        return None
+    width, height, depth, color, compression, filtering, interlace = struct.unpack('>IIBBBBB', chunks[0][1])
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
+    if not channels or depth != 8 or compression or filtering or interlace or not width or not height or width * height > 4194304:
+        return None
+    stride = width * channels
+    expected = (stride + 1) * height
+    decoder = zlib.decompressobj()
+    try:
+        rows = decoder.decompress(b''.join(body for name, body in chunks if name == b'IDAT'), expected + 1)
+    except zlib.error:
+        return None
+    if len(rows) != expected or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+        return None
+    pixels = bytearray()
+    previous = bytearray(stride)
+    for row_start in range(0, expected, stride + 1):
+        mode = rows[row_start]
+        if mode > 4:
+            return None
+        row = bytearray(rows[row_start + 1:row_start + 1 + stride])
+        for column in range(stride):
+            left = row[column - channels] if column >= channels else 0
+            above = previous[column]
+            upper_left = previous[column - channels] if column >= channels else 0
+            if mode == 1:
+                predictor = left
+            elif mode == 2:
+                predictor = above
+            elif mode == 3:
+                predictor = (left + above) // 2
+            elif mode == 4:
+                p = left + above - upper_left
+                distances = (abs(p - left), abs(p - above), abs(p - upper_left))
+                predictor = (left, above, upper_left)[distances.index(min(distances))]
+            else:
+                predictor = 0
+            row[column] = (row[column] + predictor) & 255
+        pixels.extend(row)
+        previous = row
+    return bytes(pixels)
+
+
+def same_png_image(original, uploaded):
+    left = png_image_chunks(original)
+    right = png_image_chunks(uploaded)
+    if left is None or right is None:
+        return False
+    if left == right:
+        return True
+    # A PNG optimizer may recompress or refilter IDAT without changing pixels.
+    # Dimensions, palette, color profile, orientation and animation must still match.
+    if [(name, body) for name, body in left if name != b'IDAT'] != [(name, body) for name, body in right if name != b'IDAT']:
+        return False
+    original_pixels = png_pixels(left)
+    return original_pixels is not None and original_pixels == png_pixels(right)
+
+
 def safe_relative(path):
     parts = PurePosixPath(path).parts
     if not parts or path.startswith('/') or '..' in parts or '\\' in path or '\r' in path or '\n' in path:
@@ -199,11 +260,10 @@ def upload_release(ftp, root, files):
                 if remote_digest.digest() != local_digest.digest():
                     if probe_png:
                         local_bytes = source.read_bytes()
-                        original_image = png_image_chunks(local_bytes)
-                        uploaded_image = png_image_chunks(bytes(png_probe))
-                        if original_image is not None and original_image == uploaded_image:
-                            print(f'Verified unchanged PNG image data for {relative}; hosting added comment/timestamp metadata.', flush=True)
+                        if same_png_image(local_bytes, bytes(png_probe)):
+                            print(f'Verified identical PNG pixels and rendering settings for {relative}; hosting changed PNG encoding or comment metadata.', flush=True)
                         else:
+                            print('PNG chunk diagnostic: original=' + str([(n.decode('ascii'), len(b)) for n, b in (png_image_chunks(local_bytes) or [])]) + '; uploaded=' + str([(n.decode('ascii'), len(b)) for n, b in (png_image_chunks(bytes(png_probe)) or [])]), flush=True)
                             raise UploadVerificationError(f'PNG image data or CRC changed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
                     else:
                         raise UploadVerificationError(f'Upload content verification failed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')

@@ -1,7 +1,5 @@
 /.phpunit.cache
 **/__pycache__/
-/.env
-/.env.*
 !/.env.example
 /node_modules
 /public/build
@@ -45,6 +43,4 @@ resources/views.zip
 config.bat
 
 # Environment files contain secrets; keep them out of Git.
-.env
-.env.*
 !.env.example

@@ -90,9 +90,14 @@ class SocialAuthController extends Controller
 
             $user = DB::transaction(function () use ($provider, $profile) {
                 $account = DB::table('social_accounts')
-                    ->where('provider', $provider)->where('provider_user_id', $profile['id'])->first();
+                    ->where('provider', $provider)->where('provider_user_id', $profile['id'])->lockForUpdate()->first();
                 if ($account) {
-                    return User::findOrFail($account->user_id);
+                    $linkedUser = User::find($account->user_id);
+                    if ($linkedUser) {
+                        return $linkedUser;
+                    }
+                    // A restored database or removed user can leave an orphaned
+                    // provider link. Recover through the normal creation checks.
                 }
 
                 // An email match alone must never grant access to an existing workspace.
@@ -107,13 +112,20 @@ class SocialAuthController extends Controller
                     'phone_number' => null,
                     'password' => Hash::make(Str::random(64)),
                 ]);
-                DB::table('social_accounts')->insert([
-                    'user_id' => $user->id,
-                    'provider' => $provider,
-                    'provider_user_id' => $profile['id'],
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                if ($account) {
+                    DB::table('social_accounts')->where('id', $account->id)->update([
+                        'user_id' => $user->id,
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    DB::table('social_accounts')->insert([
+                        'user_id' => $user->id,
+                        'provider' => $provider,
+                        'provider_user_id' => $profile['id'],
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
 
                 return $user;
             });

@@ -82,7 +82,9 @@ def release_files(root):
 
     add(manifest_path, 'public/build/manifest.json')
     add(manifest_path, 'build/manifest.json')
-    return result
+    # Detect binary image transfer problems before spending minutes on all flags.
+    icons = [pair for pair in result if pair[1].startswith('public/icons/') and pair[0].suffix == '.png']
+    return icons + [pair for pair in result if pair not in icons]
 
 
 def settings_from_env():
@@ -147,13 +149,25 @@ def upload_release(ftp, root, files):
                 # Some FTP servers return stale SIZE metadata. Verify actual
                 # stored content before accepting it; never ignore corruption.
                 remote_digest = hashlib.sha256()
+                png_probe = bytearray()
+                probe_png = relative.startswith('public/icons/') and source.suffix == '.png' and expected_size < 65536
+
+                def digest_block(block):
+                    remote_digest.update(block)
+                    if probe_png and len(png_probe) < 65536:
+                        png_probe.extend(block[:65536 - len(png_probe)])
+
                 try:
-                    ftp.retrbinary('RETR ' + temporary, remote_digest.update)
+                    ftp.retrbinary('RETR ' + temporary, digest_block)
                 except ftplib.all_errors:
                     raise UploadVerificationError(f'Cannot verify upload for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.') from None
                 with source.open('rb') as stream:
                     local_digest = hashlib.file_digest(stream, 'sha256')
                 if remote_digest.digest() != local_digest.digest():
+                    if probe_png:
+                        local_bytes = source.read_bytes()
+                        mismatch = next((i for i, (left, right) in enumerate(zip(local_bytes, png_probe)) if left != right), min(len(local_bytes), len(png_probe)))
+                        print(f'Public PNG diagnostic: retrieved={len(png_probe)}; first_difference={mismatch}; local_header={local_bytes[:16].hex()}; remote_header={png_probe[:16].hex()}; remote_tail={png_probe[-16:].hex()}', flush=True)
                     raise UploadVerificationError(f'Upload content verification failed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
             ftp.rename(temporary, destination)
             if index == 1 or index % 25 == 0 or index == len(files):

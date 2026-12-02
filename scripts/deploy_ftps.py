@@ -13,8 +13,10 @@ from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import ssl
+import struct
 import sys
 import uuid
+import zlib
 
 
 RUNTIME_FOLDERS = (
@@ -28,6 +30,36 @@ SECRET_NAMES = ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD', 'FTP_SERVER_DIR')
 
 class UploadVerificationError(RuntimeError):
     """Only public repository paths and byte counts; safe for CI logs."""
+
+
+def png_image_chunks(data):
+    """Validate PNG CRCs and omit only non-rendering comments/timestamps.
+
+    Color, orientation, animation and pixel chunks remain part of the comparison.
+    A hosting image processor may add comments without changing the image.
+    """
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return None
+    offset = 8
+    chunks = []
+    while offset + 12 <= len(data):
+        size = struct.unpack('>I', data[offset:offset + 4])[0]
+        end = offset + 12 + size
+        if end > len(data):
+            return None
+        name = bytes(data[offset + 4:offset + 8])
+        body = bytes(data[offset + 8:offset + 8 + size])
+        crc = struct.unpack('>I', data[offset + 8 + size:end])[0]
+        if not re.fullmatch(b'[A-Za-z]{4}', name) or zlib.crc32(name + body) != crc:
+            return None
+        if name not in (b'tEXt', b'zTXt', b'iTXt', b'tIME'):
+            chunks.append((name, body))
+        offset = end
+        if name == b'IEND':
+            if size != 0 or offset != len(data) or not chunks or chunks[0][0] != b'IHDR' or not any(chunk[0] == b'IDAT' for chunk in chunks):
+                return None
+            return chunks
+    return None
 
 
 def safe_relative(path):
@@ -83,8 +115,8 @@ def release_files(root):
     add(manifest_path, 'public/build/manifest.json')
     add(manifest_path, 'build/manifest.json')
     # Detect binary image transfer problems before spending minutes on all flags.
-    icons = [pair for pair in result if pair[1].startswith('public/icons/') and pair[0].suffix == '.png']
-    return icons + [pair for pair in result if pair not in icons]
+    images = [pair for pair in result if pair[0].suffix.lower() == '.png']
+    return images + [pair for pair in result if pair not in images]
 
 
 def settings_from_env():
@@ -150,12 +182,13 @@ def upload_release(ftp, root, files):
                 # stored content before accepting it; never ignore corruption.
                 remote_digest = hashlib.sha256()
                 png_probe = bytearray()
-                probe_png = relative.startswith('public/icons/') and source.suffix == '.png' and expected_size < 65536
+                probe_png = source.suffix.lower() == '.png' and relative.startswith(('public/', 'assets/'))
+                probe_limit = expected_size + 65536
 
                 def digest_block(block):
                     remote_digest.update(block)
-                    if probe_png and len(png_probe) < 65536:
-                        png_probe.extend(block[:65536 - len(png_probe)])
+                    if probe_png and len(png_probe) < probe_limit:
+                        png_probe.extend(block[:probe_limit - len(png_probe)])
 
                 try:
                     ftp.retrbinary('RETR ' + temporary, digest_block)
@@ -166,9 +199,14 @@ def upload_release(ftp, root, files):
                 if remote_digest.digest() != local_digest.digest():
                     if probe_png:
                         local_bytes = source.read_bytes()
-                        mismatch = next((i for i, (left, right) in enumerate(zip(local_bytes, png_probe)) if left != right), min(len(local_bytes), len(png_probe)))
-                        print(f'Public PNG diagnostic: retrieved={len(png_probe)}; first_difference={mismatch}; local_header={local_bytes[:16].hex()}; remote_header={png_probe[:16].hex()}; remote_tail={png_probe[-16:].hex()}', flush=True)
-                    raise UploadVerificationError(f'Upload content verification failed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
+                        original_image = png_image_chunks(local_bytes)
+                        uploaded_image = png_image_chunks(bytes(png_probe))
+                        if original_image is not None and original_image == uploaded_image:
+                            print(f'Verified unchanged PNG image data for {relative}; hosting added comment/timestamp metadata.', flush=True)
+                        else:
+                            raise UploadVerificationError(f'PNG image data or CRC changed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
+                    else:
+                        raise UploadVerificationError(f'Upload content verification failed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
             ftp.rename(temporary, destination)
             if index == 1 or index % 25 == 0 or index == len(files):
                 print(f'Uploaded {index}/{len(files)} files.', flush=True)

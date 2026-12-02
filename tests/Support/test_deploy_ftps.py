@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import posixpath
 import ssl
+import struct
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 from contextlib import redirect_stdout
 
@@ -229,6 +231,40 @@ class DeploymentTests(unittest.TestCase):
         with patch.object(ftp, 'size', return_value=999), redirect_stdout(io.StringIO()):
             deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')])
         self.assertEqual(ftp.files[ftp.root + '/app/Models/Task.php'], (self.root / 'app/Models/Task.php').read_bytes())
+
+    def test_png_metadata_changes_preserve_image_but_pixel_and_crc_changes_fail(self):
+        def chunk(name, body):
+            return struct.pack('>I', len(body)) + name + body + struct.pack('>I', zlib.crc32(name + body))
+
+        signature = b'\x89PNG\r\n\x1a\n'
+        header = chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0))
+        pixels = chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff'))
+        end = chunk(b'IEND', b'')
+        original = signature + header + pixels + end
+        comment = chunk(b'tEXt', b'Comment\x00' + b'a' * 980)
+        transformed = signature + header + comment + pixels + end
+        self.assertEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(transformed))
+        self.assertIsNone(deployment.png_image_chunks(original[:-1] + b'\x00'))
+        self.assertIsNone(deployment.png_image_chunks(original + b'extra bytes'))
+        changed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\xff\x00\x00\xff')) + end
+        self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed))
+        changed_color = signature + header + chunk(b'gAMA', struct.pack('>I', 45455)) + pixels + end
+        self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed_color))
+
+        source = self.root / 'public/icons/test.png'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(original)
+        ftp = FakeFTP()
+        store = ftp.storbinary
+
+        def add_host_metadata(command, stream):
+            store(command, stream)
+            ftp.files[ftp.path(command.removeprefix('STOR '))] = transformed
+
+        ftp.storbinary = add_host_metadata
+        with redirect_stdout(io.StringIO()):
+            deployment.upload_release(ftp, ftp.root, [(source, 'public/icons/test.png')])
+        self.assertEqual(ftp.files[ftp.root + '/public/icons/test.png'], transformed)
 
 
 if __name__ == '__main__':

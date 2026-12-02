@@ -6,6 +6,7 @@ Uses only Python's standard library; never reads .env or contacts the database.
 
 import argparse
 import ftplib
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -23,6 +24,10 @@ RUNTIME_FOLDERS = (
 ASSET_FOLDERS = ('public/flags', 'public/icons', 'public/assets', 'public/locales')
 RUNTIME_FILES = ('bootstrap/app.php', 'resources/phone-plans.json', 'public/favicon.ico', 'public/manifest.webmanifest')
 SECRET_NAMES = ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD', 'FTP_SERVER_DIR')
+
+
+class UploadVerificationError(RuntimeError):
+    """Only public repository paths and byte counts; safe for CI logs."""
 
 
 def safe_relative(path):
@@ -128,7 +133,7 @@ def upload_release(ftp, root, files):
                 ftp.cwd(root)
             made.add(current)
 
-    for source, relative in files:
+    for index, (source, relative) in enumerate(files, 1):
         ensure_directory(str(PurePosixPath(relative).parent))
         destination = posixpath.join(root, relative)
         # Preserve extensions (especially .php) so temporary source isn't served as text.
@@ -136,9 +141,23 @@ def upload_release(ftp, root, files):
         try:
             with source.open('rb') as stream:
                 ftp.storbinary('STOR ' + temporary, stream)
-            if ftp.size(temporary) != source.stat().st_size:
-                raise RuntimeError('Uploaded file size verification failed.')
+            uploaded_size = ftp.size(temporary)
+            expected_size = source.stat().st_size
+            if uploaded_size != expected_size:
+                # Some FTP servers return stale SIZE metadata. Verify actual
+                # stored content before accepting it; never ignore corruption.
+                remote_digest = hashlib.sha256()
+                try:
+                    ftp.retrbinary('RETR ' + temporary, remote_digest.update)
+                except ftplib.all_errors:
+                    raise UploadVerificationError(f'Cannot verify upload for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.') from None
+                with source.open('rb') as stream:
+                    local_digest = hashlib.file_digest(stream, 'sha256')
+                if remote_digest.digest() != local_digest.digest():
+                    raise UploadVerificationError(f'Upload content verification failed for {relative}: expected {expected_size} bytes, server reported {uploaded_size}.')
             ftp.rename(temporary, destination)
+            if index == 1 or index % 25 == 0 or index == len(files):
+                print(f'Uploaded {index}/{len(files)} files.', flush=True)
         except Exception:
             try:
                 ftp.delete(temporary)
@@ -171,6 +190,7 @@ def deploy(root, settings):
         ftp.prot_p()  # Both credentials and file contents must use TLS.
         ftp.set_pasv(True)
         remote_root = validate_remote_root(ftp, settings['FTP_SERVER_DIR'])
+        print('FTPS authenticated and target project verified. Uploading release.', flush=True)
         upload_release(ftp, remote_root, files)
         clear_generated_caches(ftp, remote_root)
     print(f'Deployed {len(files)} files. Generated Laravel caches cleared.')
@@ -193,7 +213,7 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except ValueError as error:
+    except (ValueError, UploadVerificationError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)
     except Exception as error:

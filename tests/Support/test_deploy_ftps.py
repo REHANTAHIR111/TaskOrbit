@@ -95,6 +95,9 @@ class FakeFTP:
         self.files[self.path(destination)] = self.files.pop(self.path(source))
         self.renamed.append(destination)
 
+    def retrbinary(self, command, callback):
+        callback(self.files[self.path(command.removeprefix('RETR '))])
+
     def delete(self, path):
         self.files.pop(self.path(path), None)
         self.deleted.append(path)
@@ -204,6 +207,28 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(ftp.files[destination], b'previous working code')
         self.assertFalse(any('.taskorbit-' in name for name in ftp.files))
         self.assertIn(ftp.root + '/bootstrap/cache/config.php', ftp.files)
+
+    def test_size_mismatch_is_actionable_and_preserves_the_live_file(self):
+        ftp = FakeFTP()
+        destination = ftp.root + '/app/Models/Task.php'
+        ftp.files[destination] = b'previous working code'
+        store = ftp.storbinary
+
+        def corrupt_upload(command, stream):
+            store(command, stream)
+            ftp.files[ftp.path(command.removeprefix('STOR '))] += b'corrupted'
+
+        ftp.storbinary = corrupt_upload
+        with patch.object(ftp, 'size', return_value=999), self.assertRaisesRegex(deployment.UploadVerificationError, r'app/Models/Task.php.*999'):
+            deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')])
+        self.assertEqual(ftp.files[destination], b'previous working code')
+        self.assertFalse(any('.taskorbit-' in name for name in ftp.files))
+
+    def test_inaccurate_size_is_accepted_only_if_actual_content_hash_matches(self):
+        ftp = FakeFTP()
+        with patch.object(ftp, 'size', return_value=999), redirect_stdout(io.StringIO()):
+            deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')])
+        self.assertEqual(ftp.files[ftp.root + '/app/Models/Task.php'], (self.root / 'app/Models/Task.php').read_bytes())
 
 
 if __name__ == '__main__':

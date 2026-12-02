@@ -59,6 +59,10 @@ return [
 
     'asset_url' => env('ASSET_URL'),
 
+    // Static files live under /public on hosts that serve the Laravel project root.
+    // Keep empty when the web server serves the standard Laravel public directory.
+    'public_asset_prefix' => env('PUBLIC_ASSET_PREFIX', ''),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

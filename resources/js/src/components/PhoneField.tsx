@@ -1,5 +1,6 @@
 import plans from '../../../phone-plans.json';
 import Select from 'react-select';
+import { publicAssetUrl } from '../runtimeConfig';
 import './SelectField.css';
 import './PhoneField.css';
 
@@ -69,7 +70,7 @@ export default function PhoneField({ id, value, onChange, error }: {
                         onChange={option => { if (option) onChange({ ...value, region: option.value }); }}
                         styles={{ menuPortal: base => ({ ...base, zIndex: 1500 }), menu: base => ({ ...base, width: 'min(340px, calc(100vw - 32px))' }) }}
                         menuPortalTarget={document.body} menuPosition="fixed" menuPlacement="auto"
-                        formatOptionLabel={option => <div className="phone-option"><img src={'/flags/' + option.value.toLowerCase() + '.svg'} alt="" /><span>{plans[option.value].name}</span><small>+{plans[option.value].code}</small></div>}
+                        formatOptionLabel={option => <div className="phone-option"><img src={publicAssetUrl('flags/' + option.value.toLowerCase() + '.svg')} alt="" /><span>{plans[option.value].name}</span><small>+{plans[option.value].code}</small></div>}
                     />
                 </div>
                 <input id={id} name="phone_number" type="tel" inputMode="tel" autoComplete="tel-national" required

@@ -18,9 +18,7 @@ npm-debug.log
 yarn-error.log
 /.fleet
 /.idea
-package-lock.json
 #composer.json
-package-lock.json
 #package.json
 public/build.zip
 public/frontend-config.json
@@ -28,7 +26,6 @@ public/widget-script.zip
 Techenix-Dashboard.zip
 resources/views.zip
 public/locales.zip
-package-lock.json
 package.json
 public/build.zip
 public/widget-script.zip

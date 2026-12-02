@@ -72,7 +72,8 @@ layout using explicit FTPS with certificate verification. It never uploads .env,
 local JSON configuration, vendor, logs, sessions, database data or hosting entry
 files. It keeps older hashed assets for cached browsers. It uploads new assets
 first and Vite manifests last. Each file is transferred to a temporary name,
-verified for size, then renamed; the entire multi-file release is not atomic.
+confirmed complete by the FTPS server, then renamed; the entire multi-file release
+is not atomic. Host-side image optimization does not block an acknowledged upload.
 
 **One-time activation:**
 

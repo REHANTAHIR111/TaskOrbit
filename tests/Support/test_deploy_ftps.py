@@ -8,10 +8,8 @@ import os
 from pathlib import Path
 import posixpath
 import ssl
-import struct
 import tempfile
 import unittest
-import zlib
 from unittest.mock import patch
 from contextlib import redirect_stdout
 
@@ -92,6 +90,7 @@ class FakeFTP:
         self.files[path] = stream.read()
         if self.fail_transfer:
             raise OSError('Simulated interrupted connection')
+        return '226 Transfer complete'
 
     def rename(self, source, destination):
         self.files[self.path(destination)] = self.files.pop(self.path(source))
@@ -210,92 +209,30 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse(any('.taskorbit-' in name for name in ftp.files))
         self.assertIn(ftp.root + '/bootstrap/cache/config.php', ftp.files)
 
-    def test_size_mismatch_is_actionable_and_preserves_the_live_file(self):
+    def test_host_processed_images_do_not_block_a_completed_transfer(self):
+        ftp = FakeFTP()
+        source = self.root / 'public/icons/test.png'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b'original image')
+        store = ftp.storbinary
+
+        def process_image(command, stream):
+            result = store(command, stream)
+            ftp.files[ftp.path(command.removeprefix('STOR '))] += b'hosting metadata'
+            return result
+
+        ftp.storbinary = process_image
+        with redirect_stdout(io.StringIO()):
+            deployment.upload_release(ftp, ftp.root, [(source, 'public/icons/test.png')])
+        self.assertEqual(ftp.files[ftp.root + '/public/icons/test.png'], b'original imagehosting metadata')
+
+    def test_unfinished_transfer_keeps_previous_live_file(self):
         ftp = FakeFTP()
         destination = ftp.root + '/app/Models/Task.php'
         ftp.files[destination] = b'previous working code'
-        store = ftp.storbinary
-
-        def corrupt_upload(command, stream):
-            store(command, stream)
-            ftp.files[ftp.path(command.removeprefix('STOR '))] += b'corrupted'
-
-        ftp.storbinary = corrupt_upload
-        with patch.object(ftp, 'size', return_value=999), self.assertRaisesRegex(deployment.UploadVerificationError, r'app/Models/Task.php.*999'):
+        with patch.object(ftp, 'storbinary', return_value='150 Transfer starting'), self.assertRaises(deployment.UploadVerificationError):
             deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')])
         self.assertEqual(ftp.files[destination], b'previous working code')
-        self.assertFalse(any('.taskorbit-' in name for name in ftp.files))
-
-    def test_inaccurate_size_is_accepted_only_if_actual_content_hash_matches(self):
-        ftp = FakeFTP()
-        with patch.object(ftp, 'size', return_value=999), redirect_stdout(io.StringIO()):
-            deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')])
-        self.assertEqual(ftp.files[ftp.root + '/app/Models/Task.php'], (self.root / 'app/Models/Task.php').read_bytes())
-
-    def test_png_metadata_changes_preserve_image_but_pixel_and_crc_changes_fail(self):
-        def chunk(name, body):
-            return struct.pack('>I', len(body)) + name + body + struct.pack('>I', zlib.crc32(name + body))
-
-        signature = b'\x89PNG\r\n\x1a\n'
-        header = chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0))
-        pixels = chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff'))
-        end = chunk(b'IEND', b'')
-        original = signature + header + pixels + end
-        comment = chunk(b'tEXt', b'Comment\x00' + b'a' * 980)
-        transformed = signature + header + comment + pixels + end
-        self.assertEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(transformed))
-        self.assertTrue(deployment.same_png_image(original, transformed))
-        recompressed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff', level=0)) + end
-        self.assertNotEqual(original, recompressed)
-        self.assertTrue(deployment.same_png_image(original, recompressed))
-        added_dpi = signature + header + chunk(b'pHYs', struct.pack('>IIB', 3780, 3780, 1)) + chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00\xff', level=0)) + end
-        self.assertTrue(deployment.same_png_image(original, added_dpi))
-        changed_aspect = signature + header + chunk(b'pHYs', struct.pack('>IIB', 3780, 7560, 1)) + pixels + end
-        self.assertFalse(deployment.same_png_image(original, changed_aspect))
-        self.assertIsNone(deployment.png_image_chunks(original[:-1] + b'\x00'))
-        self.assertIsNone(deployment.png_image_chunks(original + b'extra bytes'))
-        changed = signature + header + chunk(b'IDAT', zlib.compress(b'\x00\xff\x00\x00\xff')) + end
-        self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed))
-        self.assertFalse(deployment.same_png_image(original, changed))
-        changed_color = signature + header + chunk(b'gAMA', struct.pack('>I', 45455)) + pixels + end
-        self.assertNotEqual(deployment.png_image_chunks(original), deployment.png_image_chunks(changed_color))
-        self.assertFalse(deployment.same_png_image(original, changed_color))
-
-        source = self.root / 'public/icons/test.png'
-        source.parent.mkdir(parents=True)
-        source.write_bytes(original)
-        ftp = FakeFTP()
-        store = ftp.storbinary
-
-        def add_host_metadata(command, stream):
-            store(command, stream)
-            ftp.files[ftp.path(command.removeprefix('STOR '))] = transformed
-
-        ftp.storbinary = add_host_metadata
-        with redirect_stdout(io.StringIO()):
-            deployment.upload_release(ftp, ftp.root, [(source, 'public/icons/test.png')])
-        self.assertEqual(ftp.files[ftp.root + '/public/icons/test.png'], transformed)
-
-    def test_png_all_row_filters_decode_to_the_same_pixels(self):
-        raw = bytes([10, 20, 30, 255, 50, 60, 70, 255, 90, 80, 70, 128, 60, 50, 40, 255])
-        header = struct.pack('>IIBBBBB', 2, 2, 8, 6, 0, 0, 0)
-        for mode in range(5):
-            encoded = bytearray()
-            for row in range(2):
-                encoded.append(mode)
-                for column in range(8):
-                    index = row * 8 + column
-                    left = raw[index - 4] if column >= 4 else 0
-                    above = raw[index - 8] if row else 0
-                    upper_left = raw[index - 12] if row and column >= 4 else 0
-                    p = left + above - upper_left
-                    distances = (abs(p - left), abs(p - above), abs(p - upper_left))
-                    paeth = (left, above, upper_left)[distances.index(min(distances))]
-                    predictor = (0, left, above, (left + above) // 2, paeth)[mode]
-                    encoded.append((raw[index] - predictor) & 255)
-            chunks = [(b'IHDR', header), (b'IDAT', zlib.compress(encoded)), (b'IEND', b'')]
-            with self.subTest(filter=mode):
-                self.assertEqual(deployment.png_pixels(chunks), raw)
 
 
 if __name__ == '__main__':

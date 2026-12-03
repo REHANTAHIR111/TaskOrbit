@@ -209,39 +209,18 @@ class UserController extends Controller
 
     public function customLogout(Request $request)
     {
-        $userId = $request->user_id;
-        $tokenId = $request->token_id;
-        $user = User::where('id', $userId)->first();
-
+        $user = $request->user();
         if (!$user) {
-            return response()->json([
-                'success' => false,
-                'message' => 'User is not authenticated.'
-            ]);
+            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        // Revoke only current token
-        PersonalAccessToken::where('id', $tokenId)
-                            ->where('tokenable_id', $userId)
-                            ->delete();
-        // Clear token and session info
-        $user->update([
-            'token' => null,
-            'token_expiry' => null,
-            'online_status' => 0,
-            'notification_token' => null,
-        ]);
-
-        // Log history
-        $this->userHistoryService->StoreUserHistory(
-            $user->id,
-            null,
-            'User logged out'
-        );
+        // Revoke only the credential used for this request. Never trust a
+        // client-supplied user ID or token ID for logout.
+        $user->currentAccessToken()?->delete();
 
         return response()->json([
             'success' => true,
-            'message' => 'User logged out successfully'
+            'message' => 'User logged out successfully',
         ]);
     }
 

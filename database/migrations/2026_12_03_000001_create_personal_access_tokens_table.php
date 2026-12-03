@@ -24,6 +24,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('personal_access_tokens');
+        // Intentionally non-destructive: rolling back this migration must not
+        // erase active authentication credentials or revoke users unexpectedly.
     }
 };

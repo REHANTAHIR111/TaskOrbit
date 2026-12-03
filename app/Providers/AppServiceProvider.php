@@ -22,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\Task::observe(\App\Observers\TaskActivityObserver::class);
         $resetUrl = static function (User $user, string $token): string {
             $frontendUrl = rtrim(config('app.frontend_base_url', config('app.url')), '/');
             $query = http_build_query([

@@ -1,15 +1,16 @@
 .workspace-select { min-width: 145px; font-size: 13px; text-align: start; }
-.workspace-select .workspace-select__control { min-height: 42px; border: 1px solid var(--to-line-strong); border-radius: 9px; background: var(--to-panel); box-shadow: none; cursor: pointer; }
+.workspace-select .workspace-select__control { min-height: 42px; border: 1px solid var(--to-line-strong); border-radius: var(--to-radius); background: var(--to-input); box-shadow: none; cursor: pointer; }
 .workspace-select .workspace-select__control:hover { border-color: var(--to-brand); }
 .workspace-select .workspace-select__control--is-focused { border-color: var(--to-brand); box-shadow: 0 0 0 3px var(--to-brand-soft); }
 .workspace-select .workspace-select__single-value, .workspace-select .workspace-select__input-container { color: var(--to-ink); }
 .workspace-select .workspace-select__indicator { color: var(--to-muted); padding: 8px; }
 .workspace-select .workspace-select__indicator-separator { display: none; }
-.workspace-select__menu-portal .workspace-select__menu { border: 1px solid var(--to-line); border-radius: 12px; overflow: hidden; background: var(--to-panel); box-shadow: var(--to-shadow-pop); color: var(--to-text); }
+.workspace-select__menu-portal .workspace-select__menu { border: 1px solid var(--to-glass-edge); border-radius: 12px; overflow: hidden; background: var(--to-overlay); box-shadow: var(--to-shadow-pop); color: var(--to-text); backdrop-filter: blur(18px); }
 .workspace-select__menu-portal .workspace-select__menu-list { padding: 5px; max-height: 280px; }
 .workspace-select__menu-portal .workspace-select__option { border-radius: 7px; padding: 10px 12px; background: transparent; color: var(--to-text); font-size: 13px; cursor: pointer; }
 .workspace-select__menu-portal .workspace-select__option--is-focused { background: var(--to-panel-2); }
 .workspace-select__menu-portal .workspace-select__option--is-selected { background: var(--to-brand-soft); color: var(--to-brand); font-weight: 650; }
+.workspace-select__menu-portal .workspace-select__option--is-disabled { opacity: .45; cursor: not-allowed; }
 .task-table-pagination .workspace-select { min-width: 78px; }
 .phone-country .workspace-select { min-width: 96px; }
 .phone-country .workspace-select__control { border: 0; border-radius: 9px 0 0 9px; background: transparent; }

@@ -1,5 +1,5 @@
 .access-frame {
-    --access-input: var(--to-panel);
+    --access-input: var(--to-input);
     --access-text: var(--to-ink);
     --access-muted: var(--to-muted);
     --access-border: var(--to-line-strong);
@@ -9,28 +9,32 @@
     grid-template-columns: minmax(280px, 43%) minmax(0, 1fr);
     min-height: 100dvh;
     color: var(--access-text);
-    background: radial-gradient(ellipse at 85% 0%, var(--to-brand-soft), transparent 64%), var(--to-bg);
 }
 .access-brand-panel {
     position: sticky;
-    top: 0;
+    top: 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    height: 100dvh;
+    height: calc(100dvh - 32px);
+    margin: 16px 0 16px 16px;
     isolation: isolate;
     overflow: hidden;
     padding: clamp(24px, 5vw, 68px);
-    background: radial-gradient(ellipse at 65% 57%, #444678, transparent 62%), #171d35;
-    color: #f2f5ff;
+    border: 1px solid var(--to-glass-edge);
+    border-radius: 25px;
+    background: radial-gradient(ellipse at 70% 44%, var(--to-brand-soft), transparent 67%), var(--to-sidebar);
+    color: var(--to-ink);
+    box-shadow: var(--to-shadow);
+    backdrop-filter: blur(24px) saturate(120%);
 }
 .access-wordmark { display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; font-size: 22px; font-weight: 720; letter-spacing: -.045em; }
 .access-orbits { position: absolute; z-index: -1; inset: 13% -17% 4%; display: grid; place-items: center; }
-.access-orbits span { position: absolute; width: 100%; aspect-ratio: 2 / 1; border: 1px solid #aec3ff54; border-radius: 50%; transform: rotate(-32deg); }
+.access-orbits span { position: absolute; width: 100%; aspect-ratio: 2 / 1; border: 1px solid var(--to-line-strong); border-radius: 50%; transform: rotate(-32deg); }
 .access-orbits span:nth-child(2) { width: 81%; }
 .access-orbits span:nth-child(3) { width: 63%; }
 .access-content { display: grid; place-items: center; padding: clamp(16px, 4vw, 62px); }
-.access-card { width: min(100%, 538px); padding: clamp(20px, 4vw, 42px); border: 1px solid var(--to-line); border-radius: 24px; background: var(--to-panel); background: color-mix(in srgb, var(--to-panel) 93%, transparent); box-shadow: 0 22px 65px #131d381a; }
+.access-card { width: min(100%, 538px); padding: clamp(20px, 4vw, 42px); border: 1px solid var(--to-glass-edge); border-radius: 24px; background: var(--to-glass); box-shadow: var(--to-shadow-pop); backdrop-filter: blur(22px) saturate(115%); }
 .access-card h1 { margin: 0; color: var(--access-text); font-size: clamp(28px, 4vw, 41px); line-height: 1.1; letter-spacing: -.06em; }
 .access-card header p { margin: 9px 0 25px; color: var(--access-muted); }
 .access-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -53,7 +57,7 @@
 .access-visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 @media (max-width: 740px) {
     .access-frame { display: block; }
-    .access-brand-panel { position: relative; height: auto; padding: 17px 20px; }
+    .access-brand-panel { position: relative; top: 0; height: auto; margin: 12px 12px 0; padding: 12px 17px; border-radius: var(--to-radius-lg); }
     .access-orbits { display: none; }
 }
 @media (max-width: 360px) { .access-fields { grid-template-columns: 1fr; } }
@@ -74,10 +78,10 @@
 .access-secondary-link:hover { text-decoration: underline; }
 
 .access-story { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center; pointer-events: none; }
-.access-story p { color: #adf4da; font-size: 13px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
-.access-story h2 { margin: 14px 0 24px; color: #f5f5ff; font-size: clamp(32px, 4vw, 63px); line-height: 1.1; letter-spacing: -.055em; }
-.access-story em { font-style: normal; color: #c4baff; }
-.access-story > span { color: #c6cee5; font-size: 16px; line-height: 1.7; }
+.access-story p { color: var(--to-brand); font-size: 13px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+.access-story h2 { margin: 14px 0 24px; font-size: clamp(32px, 4vw, 63px); line-height: 1.1; letter-spacing: -.055em; }
+.access-story em { font-style: normal; color: var(--to-brand); }
+.access-story > span { color: var(--to-muted); font-size: 16px; line-height: 1.7; }
 .access-wordmark { position: relative; z-index: 2; }
 .access-orbits { animation: orbit-drift 18s ease-in-out infinite alternate; opacity: .55; }
 .access-story { animation: story-enter .7s ease-out; }

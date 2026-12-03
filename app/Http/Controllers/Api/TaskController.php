@@ -13,6 +13,33 @@ use Validator;
 
 class TaskController extends Controller
 {
+    public function setCompletion(Request $request, $id)
+    {
+        $data = $request->validate(['completed' => ['required', 'boolean']]);
+        return DB::transaction(function () use ($request, $id, $data) {
+            $task = Task::where('user_id', $request->user()->id)->whereKey($id)->lockForUpdate()->firstOrFail();
+            if ((bool) $task->completed_at !== $data['completed']) {
+                $task->completed_at = $data['completed'] ? now() : null;
+                $task->save();
+            }
+            return response()->json(['success' => true, 'data' => $task]);
+        });
+    }
+
+    public function activities(Request $request)
+    {
+        $activities = DB::table('task_activities as activity')
+            ->leftJoin('users as actor', 'actor.id', '=', 'activity.actor_id')
+            ->where('activity.owner_id', $request->user()->id)
+            ->orderByDesc('activity.id')
+            ->limit(50)
+            ->get(['activity.task_id', 'activity.action', 'activity.changes', 'activity.created_at', 'actor.first_name', 'actor.last_name']);
+        $activities->transform(function ($activity) {
+            $activity->created_at = Carbon::parse($activity->created_at, config('app.timezone'))->utc()->toIso8601String();
+            return $activity;
+        });
+        return response()->json(['success' => true, 'data' => $activities]);
+    }
     // public function create(Request $request) {
     //     $userID = $request->user_id;
     //     $settingFilled = false;
@@ -133,6 +160,8 @@ class TaskController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'user_id' => 'required|integer',
+            'due_date' => 'nullable|date_format:Y-m-d',
+            'schedule_mode' => 'nullable|in:manual,automatic',
             'task_name' => 'required|string|max:255',
             'hour' => 'required|numeric|min:0.01',
             'start_date' => 'required|date',
@@ -155,6 +184,9 @@ class TaskController extends Controller
                 }
 
                 $setting = SlotSetting::with('holidays')->where('user_id', $request->user_id)->first();
+                if ($request->input('schedule_mode') === 'manual' && !$request->boolean('auto_schedule')) {
+                    return $this->manualScheduleTask($request, null);
+                }
                 $active = $setting && (string) $setting->status === '1';
                 if ($active && (empty($request->start_time) || empty($request->end_time))) {
                     return $this->autoScheduleTask($request, $setting);
@@ -289,6 +321,7 @@ class TaskController extends Controller
         $task->fill([
             'user_id' => $request->user_id,
             'task_name' => $request->task_name,
+            'due_date' => $request->input('due_date', $task->due_date),
             'description' => $request->description,
             'priority' => $request->priority,
             'status' => $request->status ?? '0',
@@ -872,6 +905,7 @@ class TaskController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'task_name' => 'required|string|max:255',
+            'due_date' => 'nullable|date_format:Y-m-d',
             'hour' => 'required|numeric|min:0.01',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -882,6 +916,7 @@ class TaskController extends Controller
             'status' => 'nullable|in:0,1',
             'reflow_mode' => 'nullable|in:keep,backfill,forward,manual,mixed',
             'schedule_changed' => 'nullable|boolean',
+            'schedule_mode' => 'nullable|in:manual,automatic',
             'schedule_preview_token' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'reflow_task_ids' => 'nullable|array',
             'reflow_task_ids.*' => 'integer|min:1',
@@ -917,6 +952,7 @@ class TaskController extends Controller
                 if ($request->exists('schedule_changed') && !$request->boolean('schedule_changed') && !$request->boolean('auto_schedule')) {
                     $task->fill([
                         'task_name' => $request->task_name,
+                        'due_date' => $request->input('due_date', $task->due_date),
                         'description' => $request->description,
                         'priority' => $request->priority,
                         'status' => $request->status ?? $task->status,
@@ -934,6 +970,10 @@ class TaskController extends Controller
                     ], 409);
                 }
                 $request->merge(['user_id' => $task->user_id]);
+                if ($request->input('schedule_mode') === 'manual' && !$request->boolean('auto_schedule')
+                    && $request->input('reflow_mode', 'keep') === 'keep') {
+                    return $this->manualScheduleTask($request, null, (int) $task->id);
+                }
                 $setting = SlotSetting::with('holidays')->where('user_id', $task->user_id)->first();
                 if ($request->boolean('auto_schedule') && (!$setting || (string) $setting->status !== '1')) {
                     return response()->json(['success' => false, 'message' => 'Active working-time settings are required for automatic scheduling.'], 422);
@@ -1288,6 +1328,7 @@ class TaskController extends Controller
         $request->merge([
             'user_id' => $task->user_id,
             'task_name' => $request->input('task_name', $task->task_name),
+            'due_date' => $request->input('due_date', $task->due_date),
             'description' => $request->input('description', $task->description),
             'priority' => $request->input('priority', $task->priority),
             'status' => $request->input('status', $task->status),

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { get, post } from '../api/ApiCalls';
 import CreatableSelect from 'react-select/creatable';
 import Alerts from '../../components/Alerts';
+import SelectField from '../../components/SelectField';
 
 const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const { coloredToast } = Alerts();
@@ -14,6 +15,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const mounted = useRef(true);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
+    const [dueDate, setDueDate] = useState('');
     const [hours, setHours] = useState<any>('');
     const [startDate, setStartDate] = useState<any>('');
     const [endDate, setEndDate] = useState<any>('');
@@ -22,6 +24,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const [priority, setPriority] = useState<any>(null);
     const [status, setStatus] = useState<any>(false);
     const [scheduleMode, setScheduleMode] = useState<'loading' | 'unavailable' | 'automatic' | 'manual'>('loading');
+    const [automaticAvailable, setAutomaticAvailable] = useState(false);
     const isSettingSaved = scheduleMode === 'automatic';
     const scheduleReady = isSettingSaved || scheduleMode === 'manual';
     const [priorityOptions, setPriorityOptions] = useState<any>([
@@ -59,11 +62,12 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         setScheduleMode('loading');
         get(`task/create?user_id=${UserId}`).then((responseJson: any) => {
             if (typeof responseJson?.setting_filled !== 'boolean') {
-                setScheduleMode('unavailable');
+                setScheduleMode(current => current === 'manual' ? current : 'unavailable');
                 return;
             }
-            setScheduleMode(responseJson.setting_filled ? 'automatic' : 'manual');
-        }).catch(() => setScheduleMode('unavailable'));
+            setAutomaticAvailable(responseJson.setting_filled);
+            setScheduleMode(current => current === 'manual' ? current : responseJson.setting_filled ? 'automatic' : 'manual');
+        }).catch(() => setScheduleMode(current => current === 'manual' ? current : 'unavailable'));
     };
 
     const handleCreatePriority = (inputValue: string) => {
@@ -87,6 +91,9 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         if (!endDate || endDate < startDate) nextErrors.endDate = 'Choose an end date on or after the start date.';
         if (!isSettingSaved && !startTime) nextErrors.startTime = 'Choose a start time.';
         if (!isSettingSaved && !endTime) nextErrors.endTime = 'Choose an end time.';
+        if (!isSettingSaved && startTime && endTime && startDate && endDate && `${endDate}T${endTime}` <= `${startDate}T${startTime}`) {
+            nextErrors.endTime = 'Choose an end date and time after the start.';
+        }
         setErrors(nextErrors);
         setFailure('');
         const firstInvalid = Object.keys(nextErrors)[0];
@@ -99,11 +106,13 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             user_id: UserId,
             task_name: name,
             description,
+            due_date: dueDate || null,
             priority: priority?.value,
             status: status ? '1' : '0',
             hour: hours,
             start_date: startDate,
             end_date: endDate,
+            ...(!isSettingSaved && { schedule_mode: 'manual' }),
             ...(!isSettingSaved && { start_time: startTime, end_time: endTime }),
         };
 
@@ -164,12 +173,24 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                             classNamePrefix="react-select" isClearable />
                     </div>
                 </div>
+                <div>
+                    <label htmlFor="create-due-date">Due date (optional)</label>
+                    <input id="create-due-date" type="date" className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
+                </div>
                 <label className="drawer-toggle">
                     <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
                     Enable task
                 </label>
             </FormSection>
             <FormSection title="Schedule" description={isSettingSaved ? 'TaskOrbit will find time within your working hours.' : undefined}>
+                <div>
+                    <label htmlFor="create-schedule-mode">Scheduling mode</label>
+                    <SelectField id="create-schedule-mode" value={scheduleMode === 'manual' ? 'manual' : 'automatic'} onChange={event => { setScheduleMode(event.target.value as 'manual' | 'automatic'); setFailure(''); setErrors({}); }}>
+                        <option value="manual">Manual scheduling</option>
+                        <option value="automatic" disabled={!automaticAvailable}>Automatic scheduling</option>
+                    </SelectField>
+                    <small className="editor-muted">{scheduleMode === 'manual' ? 'Choose your time window directly. Working hours do not restrict manual scheduling.' : 'Automatic scheduling uses your active working hours.'}</small>
+                </div>
                 <div className="orbit-field-grid">
                     <div>
                         <label htmlFor="create-start-date">Start date</label>

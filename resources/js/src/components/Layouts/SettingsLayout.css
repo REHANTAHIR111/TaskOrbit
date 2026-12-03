@@ -1,7 +1,7 @@
 .settings-layout, .settings-content { display: flex; flex-direction: column; }
 .settings-layout { min-height: 100%; }
 .settings-content { flex: 1; min-width: 0; }
-.settings-navigation { position: sticky; z-index: 20; top: 0; display: flex; gap: 6px; padding: 9px 21px; border-bottom: 1px solid var(--to-line); background: var(--to-panel); }
+.settings-navigation { position: sticky; z-index: 20; top: 0; display: flex; gap: 6px; padding: 9px 21px; border-bottom: 1px solid var(--to-line); background: var(--to-overlay); backdrop-filter: blur(16px); }
 .settings-navigation a { display: flex; align-items: center; gap: 7px; min-height: 35px; padding: 5px 10px; border: 1px solid transparent; border-radius: 8px; font-weight: 620; }
 .settings-navigation a:hover { background: var(--to-panel-2); }
 .settings-navigation a[aria-current] { border-color: var(--to-line); color: var(--to-brand); background: var(--to-brand-soft); }

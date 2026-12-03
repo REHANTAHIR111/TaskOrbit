@@ -154,6 +154,7 @@ $claims = googleClaims($request);
 $response = $controller->callback($request, 'google');
 check($response->getStatusCode() === 200, 'Google creates a new account');
 check(User::count() === 1 && DB::table('social_accounts')->count() === 1, 'Account and identity saved together');
+check((int) auth()->id() === (int) User::first()->id, 'Google callback authenticates the server session');
 check(User::first()->phone_number === null, 'Social account does not fabricate a phone number');
 $html = $response->getContent();
 check(str_contains($html, 'localStorage.setItem') && !str_contains($html, 'google-secret'), 'Existing login handoff without provider secrets');

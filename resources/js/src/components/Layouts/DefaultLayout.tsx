@@ -7,6 +7,7 @@ import { ScreenLoading } from '../Workspace';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import WorkspaceDrawer from './WorkspaceDrawer';
+import { get } from '../../pages/api/ApiCalls';
 
 declare global {
     interface Window {
@@ -19,6 +20,32 @@ export default function DefaultLayout() {
     const [compact, setCompact] = useState(() => localStorage.getItem('sidebar') === 'true');
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 64rem)').matches);
+    const [sessionReady, setSessionReady] = useState(false);
+    const [sessionError, setSessionError] = useState(false);
+    const [sessionAttempt, setSessionAttempt] = useState(0);
+
+    useEffect(() => {
+        let mounted = true;
+        get('account/session').then((response: any) => {
+            if (!mounted) return;
+            if (!response) {
+                setSessionError(true);
+                return;
+            }
+            if (!response.success || !response.user_data) {
+                localStorage.removeItem('user_id');
+                window.location.replace('/auth/login');
+                return;
+            }
+            const user = response.user_data;
+            localStorage.setItem('user_id', String(user.id));
+            localStorage.setItem('username', user.name || '');
+            localStorage.setItem('email', user.email || '');
+            localStorage.setItem('phone_number', user.phone_number || '');
+            setSessionReady(true);
+        });
+        return () => { mounted = false; };
+    }, [sessionAttempt]);
 
     useEffect(() => {
         const query = matchMedia('(min-width: 64rem)');
@@ -44,11 +71,14 @@ export default function DefaultLayout() {
         }
     };
 
+    if (sessionError) return <div className="orbit-notice" role="alert">Could not verify your session. <button type="button" onClick={() => { setSessionError(false); setSessionAttempt(value => value + 1); }}>Try again</button></div>;
+    if (!sessionReady) return <ScreenLoading />;
+
     return (
         <App>
             <a className="orbit-skip" href="#workspace-content">Skip to content</a>
             <div className="orbit-shell" data-compact={compact}>
-                {desktop && <div className="orbit-rail"><Sidebar compact={compact} /></div>}
+                {desktop && <div className="orbit-rail"><Sidebar compact={compact} onToggleCompact={toggleNavigation} /></div>}
                 <div className="orbit-body">
                     <Header navigationExpanded={desktop ? !compact : drawerOpen} toggleNavigation={toggleNavigation} />
                     <main id="workspace-content" tabIndex={-1} className="orbit-content">

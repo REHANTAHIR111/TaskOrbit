@@ -27,6 +27,9 @@ import {
     taskLabel,
     taskMinutes,
     toYmd,
+    taskProgress,
+    workingCapacity,
+    type WorkingSettings,
 } from './dashboard/dashboardData';
 import './dashboard/dashboard.css';
 
@@ -102,6 +105,7 @@ function Meter({ label, value, total, color }: { label: string; value: number; t
 /* ---------- page ---------- */
 
 type Kpi = { key: string; label: string; value: string | number; hint: string; icon: IconName; tone: string };
+type Activity = { task_id: number; action: string; changes: string | Record<string, any> | null; created_at: string; first_name: string | null; last_name: string | null };
 
 const Dashboard = () => {
     const dispatch = useDispatch();
@@ -113,6 +117,10 @@ const Dashboard = () => {
     const [loadError, setLoadError] = useState('');
     const [now, setNow] = useState(() => new Date());
     const [selectedDate, setSelectedDate] = useState<string | null>(null);
+    const [workingSettings, setWorkingSettings] = useState<WorkingSettings | null>(null);
+    const [activities, setActivities] = useState<Activity[]>([]);
+    const [activityError, setActivityError] = useState(false);
+    const [activityLoading, setActivityLoading] = useState(true);
 
     const reloadTasks = useCallback(() => {
         if (!userId) {
@@ -136,14 +144,25 @@ const Dashboard = () => {
             .catch(() => setLoadError('We could not load your tasks. Check your connection and try again.'))
             .finally(() => setLoading(false));
     }, [userId]);
+    const reloadActivities = useCallback(() => {
+        setActivityLoading(true);
+        get('task-activities').then((response: any) => {
+            if (!Array.isArray(response?.data)) throw new Error('Activity history unavailable');
+            setActivities(response.data);
+            setActivityError(false);
+        }).catch(() => setActivityError(true)).finally(() => setActivityLoading(false));
+    }, []);
 
     useEffect(() => {
         dispatch(setPageTitle('Dashboard'));
         verifyAuth?.();
         reloadTasks();
-        window.addEventListener(taskCreatedEvent, reloadTasks);
-        return () => window.removeEventListener(taskCreatedEvent, reloadTasks);
-    }, [dispatch, reloadTasks]);
+        reloadActivities();
+        if (userId) get(`get_slot_setting/${userId}`).then((response: any) => setWorkingSettings(response?.data ?? null));
+        const refresh = () => { reloadTasks(); reloadActivities(); };
+        window.addEventListener(taskCreatedEvent, refresh);
+        return () => window.removeEventListener(taskCreatedEvent, refresh);
+    }, [dispatch, reloadTasks, reloadActivities, userId]);
 
     // Keep "next up" and the now-marker current without refetching.
     useEffect(() => {
@@ -153,8 +172,20 @@ const Dashboard = () => {
 
     const model = useMemo(() => buildDashboard(tasks, now), [tasks, now]);
     const today = toYmd(now);
+    const pastEndDates = tasks.filter(task => taskProgress(task, today) === 'overdue')
+        .sort((a, b) => String(b.due_date).localeCompare(String(a.due_date)));
+    const recentChanges = tasks.filter(task => task.updated_at && !Number.isNaN(Date.parse(task.updated_at)))
+        .sort((a, b) => Date.parse(b.updated_at!) - Date.parse(a.updated_at!));
     const activeDay = model.days.find(day => day.date === selectedDate) ?? model.days[0];
     const todayDay = model.days[0];
+    const capacity = workingCapacity(activeDay, workingSettings);
+    const scheduledIds = new Set(activeDay.blocks.map(block => String(block.taskId)));
+    const dailyTasks = tasks.filter(task => scheduledIds.has(String(task.id)));
+    const completedToday = dailyTasks.filter(task => Boolean(task.completed_at)).length;
+    const dailyPending = dailyTasks.length - completedToday;
+    const dailyOverdue = dailyTasks.filter(task => taskProgress(task, today) === 'overdue').length;
+    const completedCount = tasks.filter(task => Boolean(task.completed_at)).length;
+    const overdueCount = tasks.filter(task => taskProgress(task, today) === 'overdue').length;
     const nowMinutes = activeDay.isToday ? now.getHours() * 60 + now.getMinutes() : null;
     const initialLoading = loading && tasks.length === 0 && !loadError;
 
@@ -172,10 +203,13 @@ const Dashboard = () => {
 
     const kpis: Kpi[] = [
         { key: 'total', label: 'Total tasks', value: model.total, hint: model.enabled + model.disabled > 0 ? `${model.enabled} enabled` : 'In your workspace', icon: 'layers', tone: 'brand' },
+        { key: 'completed', label: 'Completed', value: completedCount, hint: 'Marked complete', icon: 'calendarCheck', tone: 'success' },
+        { key: 'pending', label: 'Pending', value: model.total - completedCount, hint: 'Includes overdue tasks', icon: 'inbox', tone: 'warning' },
+        { key: 'overdue', label: 'Overdue', value: overdueCount, hint: 'Pending past their end date', icon: 'calendarAlert', tone: 'danger' },
         { key: 'scheduled', label: 'Scheduled', value: model.scheduled, hint: `${percentOf(model.scheduled, model.total)}% of all tasks`, icon: 'calendarCheck', tone: 'success' },
         { key: 'unscheduled', label: 'Unscheduled', value: model.unscheduled, hint: model.unscheduled ? 'Waiting for a time slot' : 'Everything is planned', icon: 'inbox', tone: 'warning' },
         { key: 'priority', label: 'High priority', value: model.highPriority, hint: 'Urgent and high', icon: 'flag', tone: 'danger' },
-        { key: 'deadlines', label: 'Ending within 7 days', value: model.dueSoon, hint: 'By task end date', icon: 'calendarAlert', tone: 'info' },
+        { key: 'deadlines', label: 'Due within 7 days', value: model.dueSoon, hint: 'Pending tasks with due dates', icon: 'calendarAlert', tone: 'info' },
         { key: 'planned', label: 'Planned next 7 days', value: formatMinutes(model.plannedWeekMinutes), hint: 'Scheduled work time', icon: 'clock', tone: 'violet' },
     ];
 
@@ -470,21 +504,60 @@ const Dashboard = () => {
 
                       </div>
                       <aside className="tdb-support" aria-label="Planning queue">
-                        <Panel id="tdb-deadlines-title" title="Upcoming end dates" subtitle="Tasks ordered by their end date">
+                        <Panel id="tdb-daily-title" title="Daily progress" subtitle={longDate(activeDay.date)}>
+                            <div className="tdb-meters">
+                                <div className="tdb-meter__row"><span>Scheduled tasks</span><strong>{dailyTasks.length}</strong></div>
+                                <div className="tdb-meter__row"><span>Planned time</span><strong>{formatMinutes(activeDay.minutes)}</strong></div>
+                                <Meter label="Currently completed" value={completedToday} total={dailyTasks.length} color="var(--to-green)" />
+                                <Meter label="Currently pending" value={dailyPending} total={dailyTasks.length} color="var(--to-brand)" />
+                                <Meter label="Currently overdue" value={dailyOverdue} total={dailyTasks.length} color="var(--to-red)" />
+                            </div>
+                        </Panel>
+                        <Panel id="tdb-activity-title" title="Activity history" subtitle="Latest changes to your tasks" action={activityError ? <button type="button" className="tdb-link" onClick={reloadActivities}>Retry</button> : undefined}>
+                            {activityLoading ? <p>Loading activity…</p> : activityError ? <p role="alert">Could not load activity history.</p> : activities.length ? <ul className="tdb-list">{activities.slice(0, 10).map((activity, index) => {
+                                let details: any = activity.changes;
+                                if (typeof details === 'string') { try { details = JSON.parse(details); } catch { details = null; } }
+                                const fields = Object.keys(details?.after || {}).filter(field => field !== 'updated_at');
+                                const actor = [activity.first_name, activity.last_name].filter(Boolean).join(' ') || 'Account removed';
+                                const taskName = tasks.find(task => String(task.id) === String(activity.task_id))?.task_name || details?.task_name || details?.after?.task_name || `Task #${activity.task_id}`;
+                                const formatValue = (value: unknown) => value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+                                return <li key={index}><div className="tdb-list__main"><strong>{actor} · {activity.action.replace(/_/g, ' ')}</strong><span>{taskName} · {new Date(activity.created_at).toLocaleString()}</span>{fields.length > 0 && <details><summary>View changes</summary>{fields.map(field => <div key={field}><b>{field.replace(/_/g, ' ')}</b>: {formatValue(details?.before?.[field])} → {formatValue(details.after[field])}</div>)}</details>}</div></li>;
+                            })}</ul> : <Empty icon="clock" title="No activity yet" text="New task changes will appear here." />}
+                        </Panel>
+                        <Panel id="tdb-capacity-title" title="Working capacity" subtitle={longDate(activeDay.date)} action={<WorkspaceLink to="/slotsetting" className="tdb-link">Working hours</WorkspaceLink>}>
+                            {capacity ? <div className="tdb-meters">
+                                <div className="tdb-meter__row"><span>Available working time</span><strong>{formatMinutes(capacity.total)}</strong></div>
+                                <div className="tdb-meter__row"><span>Scheduled in working hours</span><strong>{formatMinutes(capacity.scheduled)}</strong></div>
+                                <div className="tdb-meter__row"><span>Remaining</span><strong>{formatMinutes(capacity.remaining)}</strong></div>
+                                <div className="tdb-meter__row"><span>Utilization</span><strong>{capacity.utilization}%</strong></div>
+                                <div className="tdb-meter__track" role="progressbar" aria-label="Working time utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={capacity.utilization}><span style={{ width: `${capacity.utilization}%`, background: 'var(--to-brand)' }} /></div>
+                            </div> : <Empty icon="clock" title="Working hours unavailable" text="Set active working hours to see your capacity." />}
+                        </Panel>
+                        <Panel id="tdb-past-title" title="Overdue tasks" subtitle="Pending tasks whose due date has passed">
+                            {pastEndDates.length ? <ul className="tdb-list">{pastEndDates.slice(0, 6).map(task => (
+                                <li key={task.id}><div className="tdb-list__main"><strong>{taskLabel(task)}</strong><span>Due {shortDate(task.due_date!)}</span></div><Link className="tdb-icon-link" to={`/tasks/edit/${task.id}`} aria-label={`Edit ${taskLabel(task)}`}><Icon name="pencil" size={16} /></Link></li>
+                            ))}</ul> : <Empty icon="calendarCheck" title="No overdue tasks" text="Pending tasks past their due date will appear here." />}
+                        </Panel>
+                        <Panel id="tdb-updated-title" title="Recently updated tasks" subtitle="Latest saved task changes">
+                            {recentChanges.length ? <ul className="tdb-list">{recentChanges.slice(0, 6).map(task => (
+                                <li key={task.id}><div className="tdb-list__main"><strong>{taskLabel(task)}</strong><span>Updated {new Date(task.updated_at!).toLocaleString()}</span></div><Link className="tdb-icon-link" to={`/tasks/edit/${task.id}`} aria-label={`Edit ${taskLabel(task)}`}><Icon name="pencil" size={16} /></Link></li>
+                            ))}</ul> : <Empty icon="clock" title="No recent updates" text="Updated tasks will appear here when available." />}
+                        </Panel>
+                        <Panel id="tdb-deadlines-title" title="Upcoming due dates" subtitle="Pending tasks ordered by due date">
                             {model.deadlines.length > 0 ? (
                                 <ul className="tdb-list">
                                     {model.deadlines.slice(0, 6).map(({ task, daysLeft }) => (
                                         <li key={task.id}>
                                             <div className="tdb-list__main">
                                                 <strong>{taskLabel(task)}</strong>
-                                                <span>Ends {shortDate(task.end_date as string)}</span>
+                                                <span>Due {shortDate(task.due_date as string)}</span>
                                             </div>
                                             <span className={`tdb-due${daysLeft <= 2 ? ' is-soon' : ''}`}>{daysLeft === 0 ? 'Today' : daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days`}</span>
                                         </li>
                                     ))}
                                 </ul>
                             ) : (
-                                <Empty icon="calendarAlert" title="No upcoming end dates" text="Tasks with an end date today or later will be listed here." />
+                                <Empty icon="calendarAlert" title="No upcoming due dates" text="Set a due date on a task to see it here." />
                             )}
                         </Panel>
                         <Panel
@@ -500,7 +573,7 @@ const Dashboard = () => {
                                                 <strong>{taskLabel(task)}</strong>
                                                 <span>
                                                     {formatMinutes(taskMinutes(task))}
-                                                    {isYmd(task.end_date) ? `, ends ${shortDate(task.end_date)}` : ''}
+                                                    {isYmd(task.due_date) ? `, due ${shortDate(task.due_date)}` : ''}
                                                 </span>
                                             </div>
                                             <Link className="tdb-icon-link" to={`/tasks/edit/${task.id}`} aria-label={`Edit ${taskLabel(task)}`}>

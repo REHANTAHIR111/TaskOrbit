@@ -6,6 +6,8 @@
 .task-editor .orbit-form-section > header h2 { font-size: 18px; }
 .task-editor .orbit-form-fields { padding: 19px 22px 22px; }
 .task-editor :is(.form-input, .form-textarea, .form-select) { width: 100%; }
+.task-editor .workspace-select { width: 100%; }
+.task-scheduling-mode { display: grid; gap: 8px; margin-top: 16px; }
 .editor-back { display: inline-flex; align-items: center; gap: 6px; width: max-content; color: var(--to-brand); font-weight: 650; }
 .editor-back svg { transform: rotate(180deg); }
 .editor-back:hover { text-decoration: underline; }
@@ -14,7 +16,7 @@
 .task-editor-edit .orbit-editor-aside { position: static; }
 .task-editor label { display: block; color: var(--to-ink); font-weight: 620; }
 .task-editor .orbit-setting-toggle { padding: 10px; border-radius: var(--to-radius); background: var(--to-panel-2); }
-.task-editor-footer { position: sticky; bottom: 0; z-index: 5; justify-content: flex-end; padding: 12px 16px; border: 1px solid var(--to-line); border-radius: var(--to-radius-lg); background: var(--to-panel); box-shadow: var(--to-shadow); }
+.task-editor-footer { position: sticky; bottom: 8px; z-index: 5; justify-content: flex-end; padding: 12px 16px; border: 1px solid var(--to-glass-edge); border-radius: var(--to-radius-lg); background: var(--to-overlay); box-shadow: var(--to-shadow); backdrop-filter: blur(16px); }
 @media (max-width: 550px) {
     .task-editor .orbit-form-section > header { padding: 16px 14px 0; }
     .task-editor .orbit-form-fields { padding: 16px 14px; }

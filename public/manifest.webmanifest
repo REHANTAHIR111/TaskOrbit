@@ -6,8 +6,8 @@
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#eef0f7",
-    "theme_color": "#171d35",
+    "background_color": "#f3ded5",
+    "theme_color": "#f3ded5",
     "icons": [
         { "src": "icons/taskorbit-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
         { "src": "icons/taskorbit-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

@@ -25,6 +25,7 @@ const EditTask = (props: any) => {
     const [saving, setSaving] = useState(false);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
+    const [dueDate, setDueDate] = useState('');
     const [hours, setHours] = useState<any>('');
     const [startDate, setStartDate] = useState<any>('');
     const [endDate, setEndDate] = useState<any>('');
@@ -51,8 +52,8 @@ const EditTask = (props: any) => {
     }[character] as string));
     const durationChanged = Number(hours) !== Number(originalHours);
     const scheduleChanged = durationChanged || startDate !== originalSchedule.start_date || endDate !== originalSchedule.end_date || startTime !== originalSchedule.start_time || endTime !== originalSchedule.end_time;
-    const willAutoSchedule = autoSchedule || durationChanged;
-    const needsSchedulePreview = autoSchedule || scheduleChanged;
+    const willAutoSchedule = autoSchedule;
+    const needsSchedulePreview = autoSchedule || (scheduleChanged && reflowMode !== 'keep');
 
     useEffect(() => {
         dispatch(setPageTitle('Edit task'));
@@ -80,6 +81,7 @@ const EditTask = (props: any) => {
 
             setName(edit?.task_name)
             setDescription(edit?.description)
+            setDueDate(edit?.due_date ? String(edit.due_date).slice(0, 10) : '');
             setStatus(edit?.status == 1 ? true : false)
             setStartDate(edit?.start_date)
             setEndDate(edit?.end_date)
@@ -125,6 +127,11 @@ const EditTask = (props: any) => {
         const minutes = Math.round(Number(hours) * 60);
         const normalizedStartTime = String(startTime || '').slice(0, 5);
         const normalizedEndTime = String(endTime || '').slice(0, 5);
+        if (!shouldReschedule && (!startDate || !endDate || !normalizedStartTime || !normalizedEndTime ||
+            `${endDate}T${normalizedEndTime}` <= `${startDate}T${normalizedStartTime}`)) {
+            coloredToast('danger', 'Choose start and end dates and times, with the end after the start.');
+            return;
+        }
         let preview = needsSchedulePreview ? await post(`task/${id}/schedule-preview`, {
             start_date: startDate,
             end_date: endDate,
@@ -151,6 +158,10 @@ const EditTask = (props: any) => {
                 });
                 if (choice.isConfirmed) return updateData('forward');
                 if (choice.isDenied) return updateData('backfill');
+                return;
+            }
+            if (!shouldReschedule) {
+                coloredToast('danger', preview?.message || 'Check the selected times and reflow choices.');
                 return;
             }
             await Swal.fire({
@@ -355,13 +366,15 @@ const EditTask = (props: any) => {
         var sendData: any = {
             task_name: name,
             description: description,
+            due_date: dueDate || null,
             priority: priority?.value,
             status: status ? '1' : '0',
             hour: hours,
             start_date: startDate,
             end_date: endDate,
             auto_schedule: shouldReschedule,
-            schedule_changed: needsSchedulePreview,
+            schedule_changed: autoSchedule || scheduleChanged,
+            ...(!shouldReschedule && selectedReflowMode === 'keep' && { schedule_mode: 'manual' }),
         };
         if (needsSchedulePreview) sendData.reflow_mode = confirmedMode;
         if (confirmedTaskIds) sendData.reflow_task_ids = confirmedTaskIds;
@@ -438,6 +451,10 @@ const EditTask = (props: any) => {
                                 className="form-input min-h-[100px]"
                                 placeholder='Enter task description'
                             />
+                        </div>
+                        <div className="w-full">
+                            <label htmlFor="dueDate" className="mb-1">Due date (optional)</label>
+                            <input id="dueDate" type="date" className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                         </div>
                     </FormSection>
                     <FormSection title="Scheduling window">
@@ -521,15 +538,17 @@ const EditTask = (props: any) => {
                                 />
                             <label htmlFor="custom_switch_checkbox1" className=''>Enable this Task</label>
                         </div>
-                        <div className="orbit-setting-toggle">
-
-                                <input type="checkbox"  id="auto-schedule" checked={autoSchedule} onChange={(e) => setAutoSchedule(e.target.checked)} />
-                            <label htmlFor="auto-schedule">Automatically fit into available working time</label>
+                        <div className="task-scheduling-mode">
+                            <label htmlFor="edit-schedule-mode">Scheduling mode</label>
+                            <SelectField id="edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => { setAutoSchedule(event.target.value === 'automatic'); if (event.target.value === 'manual') setReflowMode('keep'); }}>
+                                <option value="manual">Manual scheduling</option>
+                                <option value="automatic">Automatic scheduling</option>
+                            </SelectField>
                         </div>
-                        {needsSchedulePreview && (
+                        {(autoSchedule || scheduleChanged) && (
                             <div className="mt-4">
                                 <label htmlFor="reflowMode" className="mb-1">When another task needs this time</label>
-                                <SelectField id="reflowMode" className="form-select" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
+                                <SelectField id="reflowMode" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
                                     <option value="keep">Keep other tasks in place</option>
                                     <option value="backfill">Move later tasks earlier into free time</option>
                                     <option value="forward">Move later tasks forward</option>
@@ -539,7 +558,7 @@ const EditTask = (props: any) => {
                                 <small className="mt-1 block text-slate-500">You will review every proposed change before saving. No other task moves without your confirmation.</small>
                             </div>
                         )}
-                        <p className="mt-2 text-sm text-slate-500">{durationChanged || autoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Manual mode uses the exact start and end times you select. You will preview the schedule before saving.'} Other task schedules change only if you choose a reflow option.</p>
+                        <p className="mt-2 text-sm text-slate-500">{willAutoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Choose your dates and times directly. Working hours do not restrict manual scheduling. Your duration must fit within the selected time window.'} Other task schedules change only if you choose a reflow option.</p>
                         {/* Priority Field - Creatable */}
                         <div className="w-full">
                             <div className="w-full">

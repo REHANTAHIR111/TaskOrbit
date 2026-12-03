@@ -13,6 +13,7 @@ class Task extends Model
     protected $guarded = [];
 
     protected $dates = ['deleted_at'];
+    protected $casts = ['completed_at' => 'datetime'];
 
     public function segments()
     {

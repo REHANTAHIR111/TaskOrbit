@@ -16,7 +16,7 @@
     <title>TaskOrbit</title>
     <meta name="application-name" content="TaskOrbit">
     <meta name="apple-mobile-web-app-title" content="TaskOrbit">
-    <meta name="theme-color" content="#171d35">
+    <meta name="theme-color" content="#f3ded5">
     <link rel="icon" href="{{ $publicAssetBase }}/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="icon" href="{{ $publicAssetBase }}/icons/taskorbit-32.png" sizes="32x32" type="image/png">
     <link rel="icon" href="{{ $publicAssetBase }}/icons/taskorbit-16.png" sizes="16x16" type="image/png">
@@ -27,7 +27,9 @@
     <script>
         try {
             const preference = localStorage.getItem('theme') || 'light';
-            document.documentElement.classList.toggle('dark', preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches));
+            const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.classList.toggle('dark', dark);
+            document.querySelector('meta[name="theme-color"]').content = dark ? '#271719' : '#f3ded5';
         } catch (_) {}
     </script>
 

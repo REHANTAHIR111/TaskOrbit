@@ -15,6 +15,8 @@ import Swal from 'sweetalert2';
 import { useTranslation } from 'react-i18next';
 import IconSearch from '../../components/Icon/IconSearch';
 import GlobalContext from '../../GlobalContext';
+import { Icon } from '../dashboard/DashboardIcons';
+import { taskProgress, toYmd } from '../dashboard/dashboardData';
 
 const TaskListing = () => {
     const dispatch = useDispatch();
@@ -47,6 +49,17 @@ const TaskListing = () => {
     const [loader, setLoader] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [taskData, setTaskData] = useState<any[]>([]);
+    const [completingId, setCompletingId] = useState<string | number | null>(null);
+    const toggleCompletion = async (task: any) => {
+        setCompletingId(task.id);
+        try {
+            const result: any = await post(`task/${task.id}/completion`, { completed: !task.completed_at });
+            if (result?.success) getTask();
+            else await Swal.fire({ icon: 'error', title: 'Unable to update task', text: result?.message || 'Please try again.' });
+        } finally {
+            setCompletingId(null);
+        }
+    };
     const [recordsData, setRecordsData] = useState(initialRecords);
     const priorities = Array.from(new Set<string>(['urgent', 'high', 'medium', 'low', ...taskData.map((task: any) => String(task.priority || '').toLowerCase())])).filter(Boolean);
     const resetFilters = () => {
@@ -62,6 +75,8 @@ const TaskListing = () => {
         get(`getTask/${userId}`).then((responseJson: any) => {
             if (!Array.isArray(responseJson.data)) throw new Error('Invalid task response');
             setTaskData(responseJson.data);
+            const available = new Set(responseJson.data.map((task: any) => String(task.id)));
+            setSelectedRecords((selected: any[]) => selected.filter(task => available.has(String(task.id))));
         }).catch(() => setLoadError(true)).finally(() => setLoader(false));
     }, [userId]);
 
@@ -113,7 +128,7 @@ const TaskListing = () => {
         });
         const normalizedSearch = search.trim().toLowerCase();
         const filtered = normalizedSearch
-            ? sorted.filter((item: any) => [item.task_name, item.name, item.name_ar]
+            ? sorted.filter((item: any) => [item.task_name, item.name, item.name_ar, item.description, String(item.id)]
                 .some((value) => String(value || '').toLowerCase().includes(normalizedSearch)))
             : sorted;
         setInitialRecords(filtered.filter((task: any) => {
@@ -136,7 +151,9 @@ const TaskListing = () => {
     const moveTask = (source: string | number, target: string | number, position: 'before' | 'after') => {
         const from = String(source);
         const to = String(target);
-        const saved = new Set(manualIds);
+        const available = new Set(taskData.map(task => String(task.id)));
+        if (from === to || !available.has(from) || !available.has(to)) return;
+        const saved = new Set(manualIds.filter(id => available.has(id)));
         const additions = [...taskData]
             .sort((left, right) => scheduledStartKey(left).localeCompare(scheduledStartKey(right)) || Number(left.id) - Number(right.id))
             .map(task => String(task.id)).filter(id => !saved.has(id));
@@ -145,7 +162,8 @@ const TaskListing = () => {
         if (targetIndex < 0) return;
         order.splice(targetIndex + (position === 'after' ? 1 : 0), 0, from);
         setManualIds(order);
-        localStorage.setItem(orderKey, JSON.stringify(order));
+        try { localStorage.setItem(orderKey, JSON.stringify(order)); }
+        catch { void Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'Order updated for this session. Browser storage is unavailable.', timer: 3000, showConfirmButton: false }); }
     };
 
     const formatTime = (time: string) => {
@@ -168,8 +186,8 @@ const TaskListing = () => {
 
     const schedulePoint = (date: string, time: string) => (
         <div className="text-sm text-slate-700">
-            <div>{date || 'â€”'}</div>
-            <div className="text-xs text-slate-500">{formatTime(time) || 'â€”'}</div>
+            <div>{date || '—'}</div>
+            <div className="text-xs text-slate-500">{formatTime(time) || '—'}</div>
         </div>
     );
 
@@ -178,7 +196,7 @@ const TaskListing = () => {
     }[character] as string));
 
     const describeSegmentsHtml = (segments: any[]) => (segments || []).length
-        ? `<ul class="list-disc pl-5 text-left">${segments.map((segment) => `<li>${escapeHtml(segment.segment_date)} ${escapeHtml(formatTime(segment.start_time))}â€“${escapeHtml(formatTime(segment.end_time))} (${escapeHtml(formatDuration(Number(segment.allocated_minutes)))})</li>`).join('')}</ul>`
+        ? `<ul class="list-disc pl-5 text-left">${segments.map((segment) => `<li>${escapeHtml(segment.segment_date)} ${escapeHtml(formatTime(segment.start_time))}–${escapeHtml(formatTime(segment.end_time))} (${escapeHtml(formatDuration(Number(segment.allocated_minutes)))})</li>`).join('')}</ul>`
         : '<p>No saved segments</p>';
 
     const showDeleteResult = (deletedLabel: string, responseJson: any) => {
@@ -189,7 +207,7 @@ const TaskListing = () => {
 
         const taskChanges = moved.map((task: any) => `
             <section class="mb-4 text-left">
-                <strong>Task #${escapeHtml(task.id)}${task.task_name ? ` â€” ${escapeHtml(task.task_name)}` : ''}</strong>
+                <strong>Task #${escapeHtml(task.id)}${task.task_name ? ` — ${escapeHtml(task.task_name)}` : ''}</strong>
                 <span> Â· ${escapeHtml(formatDuration(Number(task.total_allocated_minutes)))} preserved</span>
                 <p class="mt-1 mb-0"><strong>Before reflow</strong>${describeSegmentsHtml(task.previous_segments)}</p>
                 <p class="mt-1 mb-0"><strong>After reflow</strong>${describeSegmentsHtml(task.segments)}</p>
@@ -236,9 +254,7 @@ const TaskListing = () => {
         if (result.isDismissed) return;
 
         const shouldReflow = result.isConfirmed;
-        const responseJson: any = await get(
-            'task/' + id + '/delete' + (shouldReflow ? '?reflow=true' : '')
-        );
+        const responseJson: any = await post('task/' + id + '/delete' + (shouldReflow ? '?reflow=true' : ''), {});
 
         if (responseJson?.success === true || responseJson?.success === 'true') {
             await getTask();
@@ -290,7 +306,7 @@ const TaskListing = () => {
 
 
     return (
-        <div className="orbit-page-stack">
+        <div className="orbit-page-stack task-workspace">
             <PageHeading title="All tasks" description="Find work, review scheduled time and organize your backlog." actions={
                 <WorkspaceLink to="/tasks/create" className="btn btn-primary"><IconPlus className="h-4 w-4" /> New task</WorkspaceLink>
             } />
@@ -302,11 +318,15 @@ const TaskListing = () => {
                     { value: 'unscheduled', label: 'Needs planning', count: taskData.filter((task: any) => !task.segments?.length).length },
                 ].map(scope => (
                     <button key={scope.value} type="button" aria-pressed={scheduleFilter === scope.value} onClick={() => setScheduleFilter(scope.value)}>
-                        <strong>{scope.count}</strong>{scope.label}
+                        <Icon name={scope.value === 'all' ? 'list' : scope.value === 'scheduled' ? 'calendarCheck' : 'inbox'} size={16} />{scope.label}<strong>{scope.count}</strong>
                     </button>
                 ))}
             </div>
             <div className="orbit-data-surface">
+                <div className="task-list-heading">
+                    <div><span className="task-list-symbol"><Icon name="list" size={17} /></span><strong>Work queue</strong><span>{initialRecords.length} {initialRecords.length === 1 ? 'task' : 'tasks'}</span></div>
+                    {(search || priorityFilter || statusFilter !== 'all' || scheduleFilter !== 'all') && <button type="button" onClick={resetFilters}><Icon name="refresh" size={13} /> Reset filters</button>}
+                </div>
                 <div className="orbit-table-tools to-task-list-toolbar">
                     <div className="to-task-search">
                         <IconSearch aria-hidden="true" className="h-4 w-4" />
@@ -316,7 +336,7 @@ const TaskListing = () => {
                             aria-label="Search tasks"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Search tasks"
+                            placeholder="Search tasks, descriptions or IDs…"
                             autoComplete="off"
                         />
                         {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
@@ -334,7 +354,7 @@ const TaskListing = () => {
                         }} /> Group by schedule</label>
                         <SelectField aria-label="Sort tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={(event) => { const [columnAccessor, direction] = event.target.value.split(':'); changeSort({ columnAccessor, direction: direction as 'asc' | 'desc' }); }}>
                             <option value="manual:asc">Manual order</option>
-                            <option value="first_scheduled:asc">Schedule: earliest</option><option value="first_scheduled:desc">Schedule: latest</option><option value="task_name:asc">Name: Aâ€“Z</option><option value="task_name:desc">Name: Zâ€“A</option><option value="hour:desc">Duration: longest</option><option value="hour:asc">Duration: shortest</option>
+                            <option value="first_scheduled:asc">Schedule: earliest</option><option value="first_scheduled:desc">Schedule: latest</option><option value="task_name:asc">Name: A–Z</option><option value="task_name:desc">Name: Z–A</option><option value="hour:desc">Duration: longest</option><option value="hour:asc">Duration: shortest</option>
                         </SelectField>
                 </div>
                 {selectedRecords.length > 0 ? <div className="orbit-table-tools orbit-table-actions task-selection-toolbar">
@@ -343,7 +363,7 @@ const TaskListing = () => {
                         <button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedRecords([])}>Clear selection</button>
                         <button type="button" className="listingTrashButton" onClick={() => showAlert(11)}><IconTrashLines className="h-4 w-4" /> Move to recycle bin</button>
                     </div>
-                </div> : manual && initialRecords.length > 1 && <p className="task-order-hint">Reordering changes the list order on this browser.</p>}
+                </div> : initialRecords.length > 1 && <p className="task-order-hint"><Icon name="sliders" size={13} />{manual ? 'Drag handles to arrange your tasks. Your order is saved in this browser.' : 'Choose Manual order to rearrange tasks. Scheduling is not affected.'}</p>}
                 {!loadError && <TaskTable
                             noRecordsText={taskData.length ? 'No tasks match your filters.' : 'Your task list is empty.'}
                             emptyAction={taskData.length ? <button type="button" className="btn" onClick={resetFilters}>Reset filters</button>
@@ -353,22 +373,26 @@ const TaskListing = () => {
                             group={effectiveGroup ? scheduleGroup : undefined}
                             onMove={manual ? moveTask : undefined}
                             columns={[
-                                { accessor: 'task_name', title: 'Task', sortable: true, render: ({ id, task_name }: any) => <div className="to-task-identity"><Link to={'/tasks/edit/' + id}><strong>{task_name || 'Untitled task'}</strong></Link><span>#{id || 'â€”'}</span></div> },
-                                { accessor: 'hour', title: 'Duration', sortable: true, render: ({ hour, total_allocated_minutes }: any) => <span className="to-task-duration-pill">{total_allocated_minutes != null ? formatDuration(Number(total_allocated_minutes)) : hour ? formatDuration(Math.round(Number(hour) * 60)) : 'â€”'}</span> },
+                                { accessor: 'task_name', title: 'Task', sortable: true, render: ({ id, task_name, description }: any) => <div className="to-task-identity"><Link to={'/tasks/edit/' + id}><strong>{task_name || 'Untitled task'}</strong></Link><div className="task-row-subtitle"><code>#{id}</code>{description && <span title={description}>{description}</span>}</div></div> },
+                                { accessor: 'hour', title: 'Duration', sortable: true, render: ({ hour, total_allocated_minutes }: any) => <span className="to-task-duration-pill">{total_allocated_minutes != null ? formatDuration(Number(total_allocated_minutes)) : hour ? formatDuration(Math.round(Number(hour) * 60)) : '—'}</span> },
                                 { accessor: 'first_scheduled', title: 'Schedule', sortable: true, render: ({ segments, start_date, start_time, end_date, end_time }: any) => {
                                     const ordered = [...(segments || [])].sort((x: any, y: any) => (String(x.segment_date) + ' ' + String(x.start_time)).localeCompare(String(y.segment_date) + ' ' + String(y.start_time)));
                                     const first = ordered[0], last = ordered[ordered.length - 1];
                                     const firstDate = first?.segment_date || start_date, lastDate = last?.segment_date || end_date;
                                     const firstTime = first?.start_time || start_time, lastTime = last?.end_time || end_time;
-                                    return firstDate ? <div className="to-task-schedule"><strong>{firstDate === lastDate ? firstDate : firstDate + ' â†’ ' + (lastDate || firstDate)}</strong><span>{formatTime(firstTime || '') || 'Time not set'}{lastTime ? ' â€“ ' + formatTime(lastTime) : ''}</span>{ordered.length > 1 && <small>{ordered.length} scheduled segments</small>}</div> : <span className="to-task-unscheduled">Needs planning</span>;
+                                    return firstDate ? <div className="to-task-schedule"><strong>{firstDate === lastDate ? firstDate : firstDate + ' → ' + (lastDate || firstDate)}</strong><span>{formatTime(firstTime || '') || 'Time not set'}{lastTime ? ' – ' + formatTime(lastTime) : ''}</span>{ordered.length > 1 && <small>{ordered.length} scheduled segments</small>}</div> : <span className="to-task-unscheduled">Needs planning</span>;
                                 } },
                                 { accessor: 'priority', title: 'Priority', render: ({ priority }: any) => {
                                     const value = String(priority || '').toLowerCase();
                                     const tone = ['urgent', 'high', 'medium', 'low'].includes(value) ? ' is-' + value : '';
                                     return value ? <span className={'to-priority-pill' + tone}><i />{value.replace(/_/g, ' ')}</span> : <span className="to-table-muted">Not set</span>;
                                 } },
-                                { accessor: 'status', title: 'Status', sortable: false, render: ({ status }: any) => status == null ? <span className="to-table-muted">â€”</span> : <span className={'to-status-pill ' + (Number(status) === 1 ? 'is-enabled' : 'is-disabled')}><i />{Number(status) === 1 ? t('enabled') : t('disabled')}</span> },
-                                { accessor: 'action', title: 'Actions', sortable: false, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">â€”</span> },
+                                { accessor: 'completion', title: 'Progress', sortable: false, render: (task: any) => {
+                                    const overdue = taskProgress(task, toYmd(new Date())) === 'overdue';
+                                    return <button type="button" className={'to-status-pill ' + (task.completed_at ? 'is-enabled' : overdue ? 'is-overdue' : 'is-disabled')} disabled={completingId === task.id} onClick={() => toggleCompletion(task)} aria-label={task.completed_at ? `Reopen ${task.task_name}` : `Complete ${task.task_name}`}><i />{task.completed_at ? 'Completed' : overdue ? 'Overdue' : 'Pending'}</button>;
+                                } },
+                                { accessor: 'status', title: 'Scheduling', sortable: false, render: ({ status }: any) => status == null ? <span className="to-table-muted">—</span> : <span className={'to-status-pill ' + (Number(status) === 1 ? 'is-enabled' : 'is-disabled')}><i />{Number(status) === 1 ? t('enabled') : t('disabled')}</span> },
+                                { accessor: 'action', title: 'Actions', sortable: false, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
                             ]}
 
                             totalRecords={initialRecords.length}

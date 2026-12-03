@@ -134,6 +134,7 @@ class SocialAuthController extends Controller
                 return $this->failure('existing_account');
             }
 
+            \Illuminate\Support\Facades\Auth::login($user);
             $request->session()->regenerate();
             $nonce = base64_encode(random_bytes(24));
 

@@ -12,7 +12,7 @@ class Router extends BaseRouter
         $model = str_replace('/','',$model);
         $model = str_replace('-','_',$model);
         $this
-            ->get( // set the http methods
+            ->post( // State-changing routes require CSRF protection.
                 $name .'/{' . $model . '}/delete',
                 $controller . '@destroy'
             )->name($name . '.delete');

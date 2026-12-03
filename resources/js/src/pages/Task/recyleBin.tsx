@@ -333,7 +333,7 @@ const RecycleBin = (props: any) => {
             })
             .then((result: any) => {
                 if (result.value) {
-                    get('task/' + id + '/force-delete').then((responseJson: any) => {
+                    post('task/' + id + '/force-delete', {}).then((responseJson: any) => {
                         if (responseJson?.success === 'true' || responseJson?.success === true) {
                             getTask();
                             swalWithBootstrapButtons.fire({

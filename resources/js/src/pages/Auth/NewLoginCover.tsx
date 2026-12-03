@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useDispatch } from 'react-redux';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import AuthFrame from '../../components/Layouts/AuthFrame';
 import SocialSignIn from '../../components/SocialSignIn';
 import { setPageTitle } from '../../store/themeConfigSlice';
@@ -13,7 +13,6 @@ type LoginResponse = {
 
 export default function NewLoginCover() {
     const dispatch = useDispatch();
-    const navigate = useNavigate();
     const { state } = useLocation();
     const [shown, setShown] = useState(false);
     const [pending, setPending] = useState(false);
@@ -34,7 +33,7 @@ export default function NewLoginCover() {
                 localStorage.setItem('username', response.user_data.name);
                 localStorage.setItem('email', response.user_data.email);
                 localStorage.setItem('phone_number', response.user_data.phone_number ?? '');
-                navigate('/');
+                window.location.assign('/');
             } else {
                 setFailure(response ? 'Check your email and password and try again.' : 'Sign-in is unavailable right now. Please try again.');
             }

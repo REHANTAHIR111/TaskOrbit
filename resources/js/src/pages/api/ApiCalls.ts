@@ -1,11 +1,13 @@
 import { Api } from "./Api";
 
+const csrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
 
 const get = async (url: any) => {
   var data;
   let header = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
+    'X-CSRF-TOKEN': csrfToken(),
   };
   //console.log('test data',Api + 'dashboard')
   await fetch(Api + url, {
@@ -48,7 +50,7 @@ const post = async <T = any>(url: string, formdata: unknown): Promise<T | undefi
     try {
         const response = await fetch(Api + url, {
             method: 'POST',
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
             body: JSON.stringify(formdata),
         });
         return await response.json() as T;

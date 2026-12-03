@@ -16,6 +16,10 @@ export type Task = {
     task_name?: string;
     priority?: string | null;
     status?: number | string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+    completed_at?: string | null;
+    due_date?: string | null;
     start_date?: string;
     end_date?: string;
     start_time?: string;
@@ -58,6 +62,44 @@ export type DaySummary = {
     blocks: ScheduledBlock[];
 };
 
+export type WorkingSettings = {
+    status?: number | string | null;
+    working_days?: string | null;
+    start_work_time?: string | null;
+    end_work_time?: string | null;
+    start_break_time?: string | null;
+    end_break_time?: string | null;
+    holidays?: { holiday_date?: string | null }[];
+};
+
+/** Working-time occupancy counts only the union of segments inside working periods. */
+export function workingCapacity(day: DaySummary, settings: WorkingSettings | null) {
+    if (!settings || Number(settings.status) !== 1) return null;
+    const start = toMinutes(settings.start_work_time);
+    const end = toMinutes(settings.end_work_time);
+    const breakStart = toMinutes(settings.start_break_time);
+    const breakEnd = toMinutes(settings.end_break_time);
+    if (start === null || end === null || end <= start ||
+        (breakStart === null) !== (breakEnd === null) ||
+        (breakStart !== null && breakEnd !== null && (breakStart < start || breakEnd > end || breakEnd <= breakStart))) return null;
+    const weekday = parseYmd(day.date).getDay() || 7;
+    const isWorkingDay = String(settings.working_days || '').split(',').map(Number).includes(weekday);
+    const holiday = (settings.holidays || []).some(item => item.holiday_date?.slice(0, 10) === day.date);
+    const periods = !isWorkingDay || holiday ? [] : breakStart !== null && breakEnd !== null
+        ? [[start, breakStart], [breakEnd, end]] : [[start, end]];
+    const total = periods.reduce((sum, [from, to]) => sum + to - from, 0);
+    const intervals = day.blocks.flatMap(block => block.startMin === null || block.endMin === null ? [] : periods
+        .map(([from, to]) => [Math.max(from, block.startMin!), Math.min(to, block.endMin!)] as [number, number])
+        .filter(([from, to]) => from < to)).sort((a, b) => a[0] - b[0]);
+    let scheduled = 0;
+    let lastEnd = -1;
+    for (const [from, to] of intervals) {
+        scheduled += Math.max(0, to - Math.max(from, lastEnd));
+        lastEnd = Math.max(lastEnd, to);
+    }
+    return { total, scheduled, remaining: total - scheduled, utilization: total ? Math.round(scheduled * 100 / total) : 0 };
+}
+
 export type DeadlineItem = { task: Task; daysLeft: number };
 
 export type DashboardModel = {
@@ -86,6 +128,8 @@ const pad = (value: number) => String(value).padStart(2, '0');
 export const toYmd = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export const isYmd = (value?: string | null): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value);
+export const taskProgress = (task: Task, today: string): 'completed' | 'pending' | 'overdue' =>
+    task.completed_at ? 'completed' : isYmd(task.due_date) && task.due_date.slice(0, 10) < today ? 'overdue' : 'pending';
 
 export const parseYmd = (value: string): Date => {
     const [year, month, day] = value.slice(0, 10).split('-').map(Number);
@@ -254,15 +298,17 @@ export function buildDashboard(tasks: Task[], now: Date): DashboardModel {
     });
 
     const deadlines = tasks
-        .filter(task => isYmd(task.end_date) && daysBetween(today, task.end_date) >= 0)
-        .map(task => ({ task, daysLeft: daysBetween(today, task.end_date as string) }))
+        .filter(task => !task.completed_at && isYmd(task.due_date) && daysBetween(today, task.due_date) >= 0)
+        .map(task => ({ task, daysLeft: daysBetween(today, task.due_date as string) }))
         .sort((a, b) => a.daysLeft - b.daysLeft || idValue(a.task) - idValue(b.task));
 
     const unscheduledList = tasks
         .filter(task => !hasSegments(task))
-        .sort((a, b) => (isYmd(a.end_date) ? a.end_date : '9999-12-31').localeCompare(isYmd(b.end_date) ? b.end_date : '9999-12-31') || idValue(a) - idValue(b));
+        .sort((a, b) => (isYmd(a.due_date) ? a.due_date : '9999-12-31').localeCompare(isYmd(b.due_date) ? b.due_date : '9999-12-31') || idValue(a) - idValue(b));
 
+    const pendingIds = new Set(tasks.filter(task => !task.completed_at).map(task => String(task.id)));
     const upcoming = blocks.find(block => {
+        if (!pendingIds.has(String(block.taskId))) return false;
         if (block.startMin === null) return false;
         if (block.date > today) return true;
         return block.date === today && (block.endMin ?? block.startMin) > nowMinutes;

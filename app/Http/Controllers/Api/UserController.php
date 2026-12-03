@@ -101,6 +101,8 @@ class UserController extends Controller
                 'message' => 'Invalid credentials',
             ], 200);
         }
+        \Illuminate\Support\Facades\Auth::login($user);
+        $request->session()->regenerate();
         $userData = [
             'id' => $user->id,
             'name' => "{$user->first_name} {$user->last_name}",
@@ -114,6 +116,26 @@ class UserController extends Controller
             'user_data' => $userData,
             'message' => 'You Are Successfully Logged In!',
         ]);
+    }
+
+    public function logout(Request $request)
+    {
+        \Illuminate\Support\Facades\Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return response()->json(['success' => true]);
+    }
+
+    public function session(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) return response()->json(['success' => false, 'message' => 'Please sign in.'], 401);
+        return response()->json(['success' => true, 'user_data' => [
+            'id' => $user->id,
+            'name' => trim($user->first_name.' '.$user->last_name),
+            'email' => $user->email,
+            'phone_number' => $user->phone_number,
+        ]])->header('Cache-Control', 'no-store, private');
     }
 
 

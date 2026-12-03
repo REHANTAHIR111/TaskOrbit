@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { Icon } from '../../pages/dashboard/DashboardIcons';
 import IconLogout from '../Icon/IconLogout';
 import TaskOrbitMark from '../TaskOrbitMark';
-import WorkspaceLink from '../WorkspaceLink';
+import WorkspaceLink, { activePanel, panels } from '../WorkspaceLink';
 import { settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
 const groups = [
@@ -12,28 +12,39 @@ const groups = [
     { title: 'Archive', id: 'archive', items: workspaceLinks.slice(2) },
 ];
 
-export default function Sidebar({ compact = false, onDismiss }: { compact?: boolean; onDismiss?: () => void }) {
+export default function Sidebar({ compact = false, onDismiss, onToggleCompact }: { compact?: boolean; onDismiss?: () => void; onToggleCompact?: () => void }) {
     const { name, initials, signOut } = useWorkspaceAccount();
+    const currentPanel = activePanel(useLocation().search);
     const groupId = useId();
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
     const link = (item: (typeof workspaceLinks)[number]) => (
-        <NavLink key={item.path} to={item.path} end={item.path === '/'} title={compact ? item.title : undefined} onClick={onDismiss} className="orbit-nav-link">
-            <Icon name={item.icon} />
-            <span>{item.title}</span>
+        <NavLink key={item.path} to={item.path} end={item.path === '/'} aria-current={currentPanel ? false : undefined} title={compact ? item.title : undefined} onClick={onDismiss} className="orbit-nav-link">
+            <span className="orbit-nav-icon"><Icon name={item.icon} size={19} /></span>
+            <span className="orbit-nav-label">{item.title}</span>
         </NavLink>
     );
     const settingsLink = (item: (typeof settingsLinks)[number]) => (
         <WorkspaceLink key={item.path} to={item.path as '/slotsetting' | '/settings/profile'} title={compact ? item.title : undefined}
-            onClick={onDismiss} className="orbit-nav-link"><Icon name={item.icon} /><span>{item.title}</span></WorkspaceLink>
+            aria-current={currentPanel === panels[item.path as keyof typeof panels] ? 'page' : undefined}
+            onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><Icon name={item.icon} size={19} /></span><span className="orbit-nav-label">{item.title}</span></WorkspaceLink>
     );
+
+    const toggleLabel = onDismiss ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar';
 
     return (
         <aside id="workspace-navigation" className="orbit-sidebar" data-compact={compact}>
-            <NavLink to="/" className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
-                <TaskOrbitMark /><span><strong>TaskOrbit</strong><small>Personal workspace</small></span>
-            </NavLink>
-            <WorkspaceLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
-                <Icon name="plus" /><span>New task</span>
+            <div className="orbit-rail-heading">
+                <NavLink to="/" className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
+                    <TaskOrbitMark /><span><strong>TaskOrbit</strong></span>
+                </NavLink>
+                {(onDismiss || onToggleCompact) && <button type="button" className="orbit-rail-toggle" onClick={onDismiss ?? onToggleCompact}
+                    aria-label={toggleLabel} title={toggleLabel} aria-expanded={onDismiss ? undefined : !compact}>
+                    <Icon name={onDismiss ? 'close' : 'chevronRight'} size={16} />
+                </button>}
+            </div>
+            <WorkspaceLink to="/settings/profile" onClick={onDismiss} className="orbit-rail-profile" aria-label="Profile settings" title={compact ? 'Profile settings' : undefined}>
+                <span className="orbit-avatar" aria-hidden="true">{initials}</span>
+                <span className="orbit-rail-account"><strong>{name}</strong><small>Personal workspace</small></span>
             </WorkspaceLink>
             <nav className="orbit-navigation" aria-label="Workspace navigation">
                 {groups.map(group => {
@@ -52,9 +63,8 @@ export default function Sidebar({ compact = false, onDismiss }: { compact?: bool
                 })}
             </nav>
             <footer className="orbit-rail-footer">
-                <WorkspaceLink to="/settings/profile" onClick={onDismiss} className="orbit-rail-profile" aria-label="Profile settings" title={compact ? 'Profile settings' : undefined}>
-                    <span className="orbit-avatar" aria-hidden="true">{initials}</span>
-                    <span className="orbit-rail-account"><strong>{name}</strong><small>Profile settings</small></span>
+                <WorkspaceLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
+                    <Icon name="plus" size={19} /><span className="orbit-nav-label">New task</span>
                 </WorkspaceLink>
                 <button className="orbit-icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={signOut}><IconLogout className="h-4 w-4" /></button>
             </footer>

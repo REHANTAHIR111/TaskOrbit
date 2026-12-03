@@ -1,6 +1,6 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from '../pages/dashboard/DashboardIcons';
+import { post } from '../pages/api/ApiCalls';
 
 type Page = { path: string; title: string; description: string; icon: IconName };
 
@@ -20,18 +20,19 @@ export const taskCreatedEvent = 'taskorbit:task-created';
 export const taskOrderPreferencePrefix = 'taskorbit.task-order.';
 
 export function useWorkspaceAccount() {
-    const navigate = useNavigate();
     const name = localStorage.getItem('username') || 'My account';
     const email = localStorage.getItem('email') || '';
     const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-    const signOut = () => {
+    const signOut = async () => {
+        const result: any = await post('account/logout', {});
+        if (!result?.success) return;
         const theme = localStorage.getItem('theme');
         const taskOrders = Object.keys(localStorage).filter(key => key.startsWith(taskOrderPreferencePrefix))
             .map(key => [key, localStorage.getItem(key) ?? '[]'] as const);
         localStorage.clear();
         if (theme) localStorage.setItem('theme', theme);
         for (const [key, order] of taskOrders) localStorage.setItem(key, order);
-        navigate('/auth/login');
+        window.location.assign('/auth/login');
     };
     return { name, email, initials, signOut };
 }

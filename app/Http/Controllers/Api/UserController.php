@@ -109,9 +109,12 @@ class UserController extends Controller
         ];
 
        
+        $token = $user->createToken('taskorbit-web', ['tasks:read', 'tasks:write'])->plainTextToken;
+
         return response()->json([
             'success' => true,
             'user_data' => $userData,
+            'token' => $token,
             'message' => 'You Are Successfully Logged In!',
         ]);
     }

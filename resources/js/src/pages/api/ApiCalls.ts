@@ -1,10 +1,11 @@
 import { Api } from "./Api";
 
 
-const authHeaders = () => ({\n  Accept: 'application/json',\n  'Content-Type': 'application/json',\n  ...(localStorage.getItem('auth_token') ? { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } : {}),\n});\n\nconst get = async (url: any) => {
+const get = async (url: any) => {
   var data;
   let header = {
-    ...authHeaders(),
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
   };
   //console.log('test data',Api + 'dashboard')
   await fetch(Api + url, {
@@ -47,7 +48,7 @@ const post = async <T = any>(url: string, formdata: unknown): Promise<T | undefi
     try {
         const response = await fetch(Api + url, {
             method: 'POST',
-            headers: authHeaders(),
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
             body: JSON.stringify(formdata),
         });
         return await response.json() as T;
@@ -64,7 +65,7 @@ const fetchData = async (url: any, formdata: any) => {
   };
   await fetch(Api + url, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: header,
     body: JSON.stringify(formdata)
   })
     .then((response) => response.blob())
@@ -84,7 +85,7 @@ const postimage = async (url: any, formdata: any) => {
   };
   await fetch(Api + url, {
     method: 'POST',
-    headers: { ...(localStorage.getItem('auth_token') ? { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } : {}) },
+    headers: header,
     body: formdata,
   })
     .then((response) => response.json())

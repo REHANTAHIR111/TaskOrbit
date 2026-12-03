@@ -136,11 +136,9 @@ class SocialAuthController extends Controller
 
             $request->session()->regenerate();
             $nonce = base64_encode(random_bytes(24));
-            $token = $user->createToken('taskorbit-web', ['tasks:read', 'tasks:write'])->plainTextToken;
 
             // Match the existing password login's browser state. OAuth credentials never reach it.
             return response()->view('auth.social-complete', [
-                'authToken' => $token,
                 'userData' => [
                     'user_id' => (string) $user->id,
                     'username' => trim($user->first_name.' '.$user->last_name),

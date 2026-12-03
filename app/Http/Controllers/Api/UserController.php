@@ -109,12 +109,9 @@ class UserController extends Controller
         ];
 
        
-        $token = $user->createToken('taskorbit-web', ['tasks:read', 'tasks:write'])->plainTextToken;
-
         return response()->json([
             'success' => true,
             'user_data' => $userData,
-            'token' => $token,
             'message' => 'You Are Successfully Logged In!',
         ]);
     }
@@ -209,18 +206,39 @@ class UserController extends Controller
 
     public function customLogout(Request $request)
     {
-        $user = $request->user();
+        $userId = $request->user_id;
+        $tokenId = $request->token_id;
+        $user = User::where('id', $userId)->first();
+
         if (!$user) {
-            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+            return response()->json([
+                'success' => false,
+                'message' => 'User is not authenticated.'
+            ]);
         }
 
-        // Revoke only the credential used for this request. Never trust a
-        // client-supplied user ID or token ID for logout.
-        $user->currentAccessToken()?->delete();
+        // Revoke only current token
+        PersonalAccessToken::where('id', $tokenId)
+                            ->where('tokenable_id', $userId)
+                            ->delete();
+        // Clear token and session info
+        $user->update([
+            'token' => null,
+            'token_expiry' => null,
+            'online_status' => 0,
+            'notification_token' => null,
+        ]);
+
+        // Log history
+        $this->userHistoryService->StoreUserHistory(
+            $user->id,
+            null,
+            'User logged out'
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'User logged out successfully',
+            'message' => 'User logged out successfully'
         ]);
     }
 

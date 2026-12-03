@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Icon } from '../../pages/dashboard/DashboardIcons';
-import IconLogout from '../Icon/IconLogout';
 import TaskOrbitMark from '../TaskOrbitMark';
+import SidebarIcon, { sidebarIconForPath } from './SidebarIcon';
 import WorkspaceLink, { activePanel, panels } from '../WorkspaceLink';
 import { settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
@@ -19,14 +19,14 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
     const link = (item: (typeof workspaceLinks)[number]) => (
         <NavLink key={item.path} to={item.path} end={item.path === '/'} aria-current={currentPanel ? false : undefined} title={compact ? item.title : undefined} onClick={onDismiss} className="orbit-nav-link">
-            <span className="orbit-nav-icon"><Icon name={item.icon} size={19} /></span>
+            <span className="orbit-nav-icon"><SidebarIcon name={sidebarIconForPath(item.path)} /></span>
             <span className="orbit-nav-label">{item.title}</span>
         </NavLink>
     );
     const settingsLink = (item: (typeof settingsLinks)[number]) => (
         <WorkspaceLink key={item.path} to={item.path as '/slotsetting' | '/settings/profile'} title={compact ? item.title : undefined}
             aria-current={currentPanel === panels[item.path as keyof typeof panels] ? 'page' : undefined}
-            onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><Icon name={item.icon} size={19} /></span><span className="orbit-nav-label">{item.title}</span></WorkspaceLink>
+            onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><SidebarIcon name={sidebarIconForPath(item.path)} /></span><span className="orbit-nav-label">{item.title}</span></WorkspaceLink>
     );
 
     const toggleLabel = onDismiss ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar';
@@ -64,9 +64,9 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             </nav>
             <footer className="orbit-rail-footer">
                 <WorkspaceLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
-                    <Icon name="plus" size={19} /><span className="orbit-nav-label">New task</span>
+                    <SidebarIcon name="create" size={19} /><span className="orbit-nav-label">New task</span>
                 </WorkspaceLink>
-                <button className="orbit-icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={signOut}><IconLogout className="h-4 w-4" /></button>
+                <button className="orbit-icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={signOut}><SidebarIcon name="signout" size={18} /></button>
             </footer>
         </aside>
     );

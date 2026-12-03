@@ -9,6 +9,7 @@ import { post } from '../api/ApiCalls';
 type LoginResponse = {
     success: true;
     user_data: { id: number | string; name: string; email: string; phone_number?: string | null };
+    token: string;
 } | { success?: false };
 
 export default function NewLoginCover() {
@@ -29,7 +30,8 @@ export default function NewLoginCover() {
         setFailure('');
         try {
             const response = await post<LoginResponse>('account/login', { email: String(data.get('email')).trim(), password: data.get('password') });
-            if (response?.success === true) {
+            if (response?.success === true && response.token) {
+                localStorage.setItem('auth_token', response.token);
                 localStorage.setItem('user_id', String(response.user_data.id));
                 localStorage.setItem('username', response.user_data.name);
                 localStorage.setItem('email', response.user_data.email);

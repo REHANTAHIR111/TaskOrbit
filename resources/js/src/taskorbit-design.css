@@ -1,93 +1,98 @@
 /* Shared surfaces, typography, and controls, including content rendered in portals. */
+
+
 :root {
     color-scheme: light;
-    --to-bg: #f3ded5;
-    --to-canvas: radial-gradient(ellipse at 0% 4%, #efa678 0%, transparent 48%),
-        radial-gradient(ellipse at 97% 2%, #f7c299 0%, transparent 50%),
-        linear-gradient(148deg, #f0c8b0 18%, #f8e4d7 48%, #e4b8b0 49%, #fae9de 81%);
-    --to-panel: #fff4ed;
-    --to-panel-2: #9d573011;
-    --to-panel-3: #f2dbcf;
-    --to-glass: #fff6efb8;
-    --to-sidebar: #fbe8d9ad;
-    --to-overlay: #fff3ebf5;
-    --to-input: #fff9f4ba;
-    --to-glass-edge: #fffaf3bf;
-    --to-glass-shine: #fff8f366;
-    --to-veil: #39201c73;
-    --to-ink: #31201d;
-    --to-text: #49312b;
-    --to-muted: #6b4d44;
-    --to-faint: #77594f;
-    --to-line: #8b4b3226;
-    --to-line-strong: #a57963;
-    --to-brand: #963a19;
-    --to-brand-hover: #74290f;
-    --to-brand-soft: #e4a38542;
-    --to-green: #235940;
-    --to-green-soft: #e2eee1;
-    --to-amber: #79430e;
-    --to-amber-soft: #fae6c9;
-    --to-red: #942e3d;
-    --to-red-soft: #f8e2df;
-    --to-violet: #80506d;
-    --to-violet-soft: #efdee8;
-    --to-cyan: #2e5b63;
-    --to-cyan-soft: #dfebe9;
-    --to-signal: #ae481f;
-    --to-signal-ink: #fffaf4;
-    --to-signal-hover: #933613;
-    --to-action: linear-gradient(135deg, #bd531f, #9a3519);
+    --to-bg: #eaf4fc;
+    --to-canvas: radial-gradient(ellipse at 0% 4%, #b9def5 0%, transparent 48%),
+        radial-gradient(ellipse at 97% 2%, #cce8fa 0%, transparent 50%),
+        linear-gradient(148deg, #d5eafa 18%, #f0f7fc 48%, #e3f0fa 49%, #f8fbfe 81%);
+    --to-panel: #ffffff;
+    --to-panel-2: #247db510;
+    --to-panel-3: #e4eff8;
+    --to-glass: #ffffffb8;
+    --to-sidebar: #eaf4fcad;
+    --to-overlay: #f5fafff5;
+    --to-input: #f8fbffba;
+    --to-glass-edge: #ffffffbf;
+    --to-glass-shine: #ffffff66;
+    --to-veil: #172d4273;
+    --to-ink: #172d42;
+    --to-text: #304b62;
+    --to-muted: #607b91;
+    --to-faint: #7892a6;
+    --to-line: #247db51c;
+    --to-line-strong: #a4c4dc;
+    --to-brand: #247db5;
+    --to-brand-hover: #195f8d;
+    --to-brand-soft: #8cc9f542;
+    --to-green: #216747;
+    --to-green-soft: #e0f2e7;
+    --to-amber: #865411;
+    --to-amber-soft: #fff0d6;
+    --to-red: #a33243;
+    --to-red-soft: #fbe5e8;
+    --to-violet: #74518f;
+    --to-violet-soft: #eee5f6;
+    --to-cyan: #246b7c;
+    --to-cyan-soft: #dff1f5;
+    --to-signal: #247db5;
+    --to-signal-ink: #ffffff;
+    --to-signal-hover: #195f8d;
+    --to-action: linear-gradient(135deg, #3897d0, #2473ad);
     --to-radius: 10px;
     --to-radius-lg: 18px;
-    --to-shadow-pop: 0 18px 52px #55251e28, inset 0 1px #fff8f65c;
-    --to-shadow: 0 7px 24px #692e2510;
+    --to-shadow-pop: 0 18px 52px #173e5b18, inset 0 1px #ffffff80;
+    --to-shadow: 0 7px 24px #234f7010;
     --orbit-gap: clamp(16px, 2.6vw, 32px);
     --orbit-font: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
     --orbit-mono: 'IBM Plex Mono', 'Cascadia Mono', ui-monospace, monospace;
 }
+
 :root.dark {
     color-scheme: dark;
-    --to-bg: #271719;
-    --to-canvas: radial-gradient(ellipse at 0% 0%, #944527 0%, transparent 49%),
-        radial-gradient(ellipse at 99% 2%, #713820 0%, transparent 47%),
-        linear-gradient(150deg, #512b21 24%, #322026 53%, #4c222b 54%, #22161b 88%);
-    --to-panel: #332321;
-    --to-panel-2: #ffd5be10;
-    --to-panel-3: #4b3330;
-    --to-glass: #2a1b1cbb;
-    --to-sidebar: #281718bc;
-    --to-overlay: #352422f5;
-    --to-input: #24171994;
-    --to-glass-edge: #ffcab346;
-    --to-glass-shine: #ffbb9715;
-    --to-veil: #1c0d10a3;
-    --to-ink: #fff3eb;
-    --to-text: #f0ddd3;
-    --to-muted: #d1b4a8;
-    --to-faint: #c2a295;
-    --to-line: #ffd3bb26;
-    --to-line-strong: #967162;
-    --to-brand: #ffc098;
-    --to-brand-hover: #ffdbbc;
-    --to-brand-soft: #fcad8530;
-    --to-green: #b6e2bd;
-    --to-green-soft: #2e4031;
-    --to-amber: #f7ce9a;
-    --to-amber-soft: #503727;
-    --to-red: #ffb7bb;
-    --to-red-soft: #542d33;
-    --to-violet: #ebc1df;
-    --to-violet-soft: #503648;
-    --to-cyan: #b5dfe2;
-    --to-cyan-soft: #304044;
-    --to-signal: #f6a56d;
-    --to-signal-hover: #ffb986;
-    --to-signal-ink: #361c15;
-    --to-action: linear-gradient(135deg, #ffbd84, #ee9359);
-    --to-shadow-pop: 0 18px 56px #16080970, inset 0 1px #ffd6be21;
-    --to-shadow: 0 9px 28px #1a090a39;
+    --to-bg: #142333;
+    --to-canvas: radial-gradient(ellipse at 0% 0%, #244d70 0%, transparent 49%),
+        radial-gradient(ellipse at 99% 2%, #1c405e 0%, transparent 47%),
+        linear-gradient(150deg, #203e56 24%, #192b3c 53%, #1d354c 54%, #101c2a 88%);
+    --to-panel: #1d3042;
+    --to-panel-2: #b9dfff10;
+    --to-panel-3: #293f52;
+    --to-glass: #192b3bbb;
+    --to-sidebar: #152636bc;
+    --to-overlay: #1c3042f5;
+    --to-input: #14253694;
+    --to-glass-edge: #b9dfff36;
+    --to-glass-shine: #b9dfff12;
+    --to-veil: #081521a3;
+    --to-ink: #f0f7ff;
+    --to-text: #d5e5f2;
+    --to-muted: #a8c0d3;
+    --to-faint: #8da9bf;
+    --to-line: #b9dfff20;
+    --to-line-strong: #526f87;
+    --to-brand: #82c8f5;
+    --to-brand-hover: #b2e0ff;
+    --to-brand-soft: #82c8f530;
+    --to-green: #a8dfbd;
+    --to-green-soft: #263f34;
+    --to-amber: #f3ca8c;
+    --to-amber-soft: #493825;
+    --to-red: #ffabb5;
+    --to-red-soft: #482a34;
+    --to-violet: #d9b8f0;
+    --to-violet-soft: #40334d;
+    --to-cyan: #9cdae8;
+    --to-cyan-soft: #293f47;
+    --to-signal: #82c8f5;
+    --to-signal-hover: #b2e0ff;
+    --to-signal-ink: #122a3b;
+    --to-action: linear-gradient(135deg, #82c8f5, #4c9dd4);
+    --to-shadow-pop: 0 18px 56px #07111d70, inset 0 1px #c8e8ff18;
+    --to-shadow: 0 9px 28px #07111d39;
 }
+
+
 
 body { margin: 0; background-color: var(--to-bg); background-image: var(--to-canvas); background-attachment: fixed; color: var(--to-text); font: 14px/1.55 var(--orbit-font); }
 #root { min-height: 100dvh; }

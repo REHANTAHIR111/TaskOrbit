@@ -180,7 +180,7 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 .orbit-nav-icon {
     display: grid; place-items: center; flex: none; width: 32px; height: 32px;
     border: 1px solid transparent; border-radius: 10px;
-    background: var(--to-glass-shine); color: var(--to-muted);
+    background: transparent; color: var(--to-muted);
     transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
 }
 .orbit-sidebar-glyph { display: block; overflow: visible; transition: transform 260ms cubic-bezier(.2, .7, .2, 1), stroke-width 220ms ease; }

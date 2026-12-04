@@ -1,10 +1,9 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCompass, faRectangleList, faCircleUser, faClock, faTrashCan, faSquarePlus } from '@fortawesome/free-regular-svg-icons';
-import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
 type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 'create' | 'signout';
 
-const icons: Record<Exclude<SidebarIconName, 'signout'>, IconDefinition> = {
+const icons: Record<Exclude<SidebarIconName, 'signout'>, typeof faCompass> = {
     overview: faCompass,
     tasks: faRectangleList,
     profile: faCircleUser,

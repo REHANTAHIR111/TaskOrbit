@@ -1,4 +1,4 @@
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import FontIcon from '../components/FontIcon';
 import { faFloppyDisk } from '@fortawesome/free-regular-svg-icons';
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
@@ -83,7 +83,7 @@ export default function ProfileSettings() {
                             required value={password} onChange={event => setPassword(event.target.value)} />
                     </fieldset>
                     <div className="orbit-editor-actions">
-                        <button type="submit" className="btn btn-primary" disabled={saving || !changed}>{!saving && <FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />}{saving ? 'Saving…' : 'Save mobile number'}</button>
+                        <button type="submit" className="btn btn-primary" disabled={saving || !changed}>{!saving && <FontIcon icon={faFloppyDisk} />}{saving ? 'Saving…' : 'Save mobile number'}</button>
                     </div>
                 </form>
             </FormSection>

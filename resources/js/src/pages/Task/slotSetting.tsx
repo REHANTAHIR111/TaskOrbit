@@ -1,6 +1,6 @@
 import { FormSection, LoadError, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import FontIcon from '../../components/FontIcon';
 import { faSquarePlus, faSquareMinus, faFloppyDisk } from '@fortawesome/free-regular-svg-icons';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '../api/ApiCalls';
@@ -388,7 +388,7 @@ const SlotSetting = () => {
                         </div>
                     </FormSection>
                     <FormSection title="Holidays" description="Exclude specific dates from automatic scheduling." action={
-                        <button type="button" className="btn btn-outline-secondary" onClick={addHoliday}><FontAwesomeIcon icon={faSquarePlus} aria-hidden="true" /> Add holiday</button>
+                        <button type="button" className="btn btn-outline-secondary" onClick={addHoliday}><FontIcon icon={faSquarePlus} /> Add holiday</button>
                     }>
                         {holidays.map((item, index) => (
                             <div
@@ -461,7 +461,7 @@ const SlotSetting = () => {
                                                 aria-label={`Remove holiday ${index + 1}`} className="btn btn-danger"
                                                 onClick={() => removeHoliday(index)}
                                             >
-                                                <FontAwesomeIcon icon={faSquareMinus} aria-hidden="true" />
+                                                <FontIcon icon={faSquareMinus} />
                                             </button>
                                         )}
                                     </div>
@@ -471,7 +471,7 @@ const SlotSetting = () => {
                     </FormSection>
                     <footer className="drawer-form-footer">
                         {saveFeedback && <p className="availability-feedback" role={saveFeedback.success ? 'status' : 'alert'}>{saveFeedback.message}</p>}
-                        <button type="submit" className="btn btn-primary" disabled={saving}>{!saving && <FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />}{saving ? 'Saving…' : 'Save working hours'}</button>
+                        <button type="submit" className="btn btn-primary" disabled={saving}>{!saving && <FontIcon icon={faFloppyDisk} />}{saving ? 'Saving…' : 'Save working hours'}</button>
                     </footer>
                 </form>
                 )}

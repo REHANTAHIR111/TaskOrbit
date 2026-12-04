@@ -1,4 +1,4 @@
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import FontIcon from '../FontIcon';
 import { faCompass, faRectangleList, faCircleUser, faClock, faTrashCan, faSquarePlus } from '@fortawesome/free-regular-svg-icons';
 
 type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 'create' | 'signout';
@@ -29,5 +29,5 @@ export default function SidebarIcon({ name, size = 20 }: { name: SidebarIconName
     if (name === 'signout') {
         return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M10 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M14 8l4 4-4 4M8 12h10" /></svg>;
     }
-    return <FontAwesomeIcon className={className} icon={icons[name]} style={{ width: size, height: size }} aria-hidden="true" />;
+    return <FontIcon className={className} icon={icons[name]} size={size} />;
 }

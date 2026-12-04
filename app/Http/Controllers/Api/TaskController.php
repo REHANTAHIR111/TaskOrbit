@@ -998,6 +998,53 @@ class TaskController extends Controller
         }
     }
 
+    /** Move every segment by the same wall-clock offset, preserving duration and gaps. */
+    public function moveCalendarTask(Request $request, $id)
+    {
+        $data = $request->validate([
+            'segment_id' => 'required|integer|min:1',
+            'target_date' => 'required|date_format:Y-m-d',
+            'target_time' => 'required|date_format:H:i',
+            'expected_segments' => 'required|array|min:1',
+            'expected_segments.*.id' => 'required|integer|min:1',
+            'expected_segments.*.date' => 'required|date_format:Y-m-d',
+            'expected_segments.*.start' => 'required|date_format:H:i:s',
+            'expected_segments.*.end' => 'required|date_format:H:i:s',
+        ]);
+        $userId = (int) $request->user()->getAuthIdentifier();
+        $task = Task::where('user_id', $userId)->whereKey($id)->lockForUpdate()->firstOrFail();
+        if ($task->completed_at) return response()->json(['success' => false, 'message' => 'Reopen this task before rescheduling it.'], 422);
+        $segments = $task->segments()->lockForUpdate()->get();
+        $current = $segments->map(fn ($segment) => [
+            'id' => (int) $segment->id, 'date' => $segment->segment_date->format('Y-m-d'),
+            'start' => Carbon::parse($segment->start_time)->format('H:i:s'),
+            'end' => Carbon::parse($segment->end_time)->format('H:i:s'),
+        ])->values()->all();
+        if ($current !== $data['expected_segments']) return response()->json(['success' => false, 'message' => 'The schedule changed. Refresh and try again.'], 409);
+        $anchor = $segments->firstWhere('id', (int) $data['segment_id']);
+        if (!$anchor) return response()->json(['success' => false, 'message' => 'The selected segment no longer exists.'], 409);
+        $from = Carbon::parse($anchor->segment_date->format('Y-m-d') . ' ' . $anchor->start_time);
+        $to = Carbon::createFromFormat('!Y-m-d H:i', $data['target_date'] . ' ' . $data['target_time']);
+        $offset = $from->diffInMinutes($to, false);
+        $shifted = [];
+        foreach ($segments as $segment) {
+            $date = $segment->segment_date->format('Y-m-d');
+            $start = Carbon::parse($date . ' ' . $segment->start_time)->addMinutes($offset);
+            $end = Carbon::parse($date . ' ' . $segment->end_time)->addMinutes($offset);
+            if (!$start->isSameDay($end) || !$start->lt($end)) return response()->json(['success' => false, 'message' => 'A segment would cross midnight. Choose another time or edit the task.'], 422);
+            $shifted[] = ['segment_date' => $start->format('Y-m-d'), 'start_time' => $start->format('H:i:s'), 'end_time' => $end->format('H:i:s'), 'allocated_minutes' => (int) $segment->allocated_minutes, 'sequence' => (int) $segment->sequence];
+        }
+        $scheduler = new \App\Services\TaskSchedulingService();
+        $setting = SlotSetting::with('holidays')->where('user_id', $userId)->where('status', '1')->first();
+        $problem = $this->segmentsSchedulingProblem($shifted, $setting);
+        if ($problem) return response()->json(['success' => false, 'message' => $problem], 422);
+        if ($scheduler->hasInternalOverlap($shifted) || $scheduler->hasOverlap($userId, $shifted, (int) $task->id)) return response()->json(['success' => false, 'message' => 'The proposed schedule overlaps another task.'], 422);
+        $summary = $scheduler->summarize($shifted);
+        $task->fill(['start_date' => $summary['start_date'], 'end_date' => $summary['end_date'], 'start_time' => $summary['start_time'], 'end_time' => $summary['end_time']])->save();
+        foreach ($segments as $index => $segment) $segment->update($shifted[$index]);
+        return response()->json(['success' => true, 'message' => 'Task schedule updated.', 'data' => $task->load('segments')]);
+    }
+
     public function previewTaskSchedule(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [

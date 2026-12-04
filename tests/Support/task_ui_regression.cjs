@@ -43,6 +43,8 @@ const SelectField = require(source('components/SelectField.tsx')).default;
 const Sidebar = require(source('components/Layouts/Sidebar.tsx')).default;
 const CreateTask = require(source('pages/Task/createTask.tsx')).default;
 const EditTask = require(source('pages/Task/editTask.tsx')).default;
+const Calendar = require(source('pages/Calendar.tsx')).default;
+const { toYmd } = require(source('pages/dashboard/dashboardData.ts'));
 const container = document.getElementById('test-root');
 let root;
 let checks = 0;
@@ -171,6 +173,37 @@ async function select(id, label) {
     await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
     check(posts[0][0] === 'task/1/schedule-preview' && posts[0][1].auto_schedule === true, 'Automatic edit retains the preview API');
     check(popups.some(popup => popup.title === 'No schedule available'), 'Automatic availability feedback is unchanged');
+
+    // jsdom has no layout. Give the time grid a height so FullCalendar renders break blocks.
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        ...offsetHeight,
+        get() { return this.classList.contains('fc-timegrid-slots') ? 960 : offsetHeight.get.call(this); },
+    });
+    const today = toYmd(new Date());
+    getHandler = async url => url === 'getTask/7' ? {
+        data: [{ id: 42, task_name: 'Calendar task', segments: [{ id: 1, segment_date: today, start_time: '14:00:00', end_time: '15:00:00' }] }],
+    } : { success: true, data: {
+        status: 1, working_days: '1,2,3,4,5,6,7', start_work_time: '09:00:00', end_work_time: '17:00:00',
+        start_break_time: '13:00:00', end_break_time: '14:00:00', holidays: [{ holiday_date: today }],
+    } };
+    await render(React.createElement(MemoryRouter, { initialEntries: ['/calendar'] }, React.createElement(Routes, null,
+        React.createElement(Route, { path: '/calendar', element: React.createElement(Calendar) }),
+        React.createElement(Route, { path: '/tasks/edit/42', element: React.createElement('p', null, 'Editing calendar task 42') }),
+        React.createElement(Route, { path: '/tasks/edit/:id', element: React.createElement('p', null, 'Unexpected task editor') }))));
+    await event(container.querySelector('.calendar-break.fc-bg-event'), 'click');
+    check(container.querySelector('.task-calendar'), 'Clicking the shaded break keeps the calendar open');
+    await event(container.querySelector('.calendar-holiday.fc-bg-event'), 'click');
+    check(container.querySelector('.task-calendar'), 'Clicking the shaded holiday keeps the calendar open');
+    const taskEvent = [...container.querySelectorAll('.fc-timegrid-event')].find(node => node.textContent.includes('Calendar task'));
+    await event(taskEvent, 'click');
+    check(container.textContent === 'Editing calendar task 42', 'Clicking a scheduled task opens its correct editor');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
+
     await act(async () => root.unmount());
-    console.log(`PASS: ${checks} React UI checks for manual/automatic forms, dropdown, sidebar, selection and mouse/touch/keyboard reordering.`);
-})().catch(error => { console.error(error); process.exitCode = 1; });
+    console.log(`PASS: ${checks} React UI checks for forms, dropdown, sidebar, selection, reordering and calendar navigation.`);
+})().catch(async error => {
+    console.error(error);
+    process.exitCode = 1;
+    if (root) await act(async () => root.unmount());
+});

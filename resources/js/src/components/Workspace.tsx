@@ -12,6 +12,7 @@ export const settingsLinks: Page[] = [
 export const workspaceLinks: Page[] = [
     { path: '/', title: 'Overview', description: 'Plan your day and see what’s ahead', icon: 'layers' },
     { path: '/tasklist', title: 'All tasks', description: 'Find, organize and schedule your work', icon: 'list' },
+    { path: '/calendar', title: 'Calendar', description: 'View your schedule', icon: 'calendarCheck' },
     { path: '/recyclebin', title: 'Recycle bin', description: 'Review and recover deleted tasks', icon: 'trash' },
 ];
 

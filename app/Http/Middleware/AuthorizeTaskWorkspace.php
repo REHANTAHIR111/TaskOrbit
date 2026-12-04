@@ -29,7 +29,7 @@ class AuthorizeTaskWorkspace
             $request->merge(['user_id' => $userId]);
         }
 
-        $singleActions = ['edit', 'update', 'destroy', 'previewTaskSchedule', 'previewRestore', 'restoreData', 'taskDeletePermanant', 'setCompletion'];
+        $singleActions = ['edit', 'update', 'destroy', 'previewTaskSchedule', 'previewRestore', 'restoreData', 'taskDeletePermanant', 'setCompletion', 'moveCalendarTask'];
         if (in_array($action, $singleActions, true)) {
             $id = $request->route('task') ?? $request->route('id');
             if (!Task::withTrashed()->whereKey($id)->where('user_id', $userId)->exists()) {
@@ -51,7 +51,7 @@ class AuthorizeTaskWorkspace
             }
         }
 
-        $schedulingActions = ['store', 'update', 'destroy', 'multidelete', 'restoreData', 'restoreMultiData', 'taskDeletePermanant', 'taskMultiDeletePermanant'];
+        $schedulingActions = ['store', 'update', 'moveCalendarTask', 'destroy', 'multidelete', 'restoreData', 'restoreMultiData', 'taskDeletePermanant', 'taskMultiDeletePermanant'];
         if (!in_array($action, $schedulingActions, true)) {
             return $next($request);
         }

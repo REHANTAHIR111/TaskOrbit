@@ -18,6 +18,7 @@ Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->mi
 Route::middleware(['web', \App\Http\Middleware\AuthorizeTaskWorkspace::class])->group(function () {
 Route::post('/task/{id}/restore-preview', [TaskController::class, 'previewRestore'])->name('api.restorePreview');
 Route::post('/task/{id}/schedule-preview', [TaskController::class, 'previewTaskSchedule'])->name('api.taskSchedulePreview');
+Route::post('/task/{id}/calendar-move', [TaskController::class, 'moveCalendarTask'])->name('api.taskCalendarMove');
 Route::post('/task/{id}/completion', [TaskController::class, 'setCompletion'])->name('api.taskCompletion');
 Route::get('/task-activities', [TaskController::class, 'activities'])->name('api.taskActivities');
 Route::customResource('/task', TaskController::class, ['only' => ['create', 'store', 'edit', 'update', 'destroy']]);

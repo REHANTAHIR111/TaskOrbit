@@ -176,25 +176,15 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 .orbit-nav-group h2 button:hover { color: var(--to-ink); background: var(--to-panel-2); }
 .orbit-nav-group h2 button svg { transition: transform 150ms ease; }
 .orbit-nav-group h2 button[aria-expanded=true] svg { transform: rotate(90deg); }
-.orbit-nav-link { position: relative; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--to-text); font-size: 13px; font-weight: 550; white-space: nowrap; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
-.orbit-nav-icon {
-    display: grid; place-items: center; flex: none; width: 32px; height: 32px;
-    border: 1px solid transparent; border-radius: 10px;
-    background: transparent; color: var(--to-muted);
-    transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
-}
-.orbit-sidebar-glyph { display: block; overflow: visible; transition: transform 260ms cubic-bezier(.2, .7, .2, 1), stroke-width 220ms ease; }
-.orbit-nav-link:is(:hover, :focus-visible) .orbit-nav-icon { color: var(--to-brand); border-color: var(--to-glass-edge); background: var(--to-brand-soft); box-shadow: 0 3px 12px #7b32121a; }
-.orbit-nav-link:is(:hover, :focus-visible) .orbit-sidebar-glyph { transform: translateY(-2px) scale(1.06); }
-.orbit-nav-link:is(:hover, :focus-visible) .orbit-sidebar-glyph--hours { transform: rotate(-9deg) scale(1.06); }
-.orbit-nav-link:is(:hover, :focus-visible) .orbit-sidebar-glyph--recycle { transform: rotate(6deg) translateY(-1px); }
-.orbit-rail-create .orbit-sidebar-glyph, .orbit-sidebar .orbit-icon-button .orbit-sidebar-glyph { transition: transform 220ms ease; }
-.orbit-rail-create:is(:hover, :focus-visible) .orbit-sidebar-glyph { transform: rotate(90deg); }
-.orbit-sidebar .orbit-icon-button:is(:hover, :focus-visible) .orbit-sidebar-glyph { transform: translateX(2px); }
-.orbit-nav-link:hover { background: var(--to-panel-2); color: var(--to-ink); }
-.orbit-nav-link[aria-current=page] { border-color: var(--to-glass-edge); background: linear-gradient(110deg, var(--to-glass-shine), transparent), var(--to-brand-soft); color: var(--to-ink); font-weight: 650; }
-.orbit-nav-link[aria-current=page]::after { position: absolute; content: ''; inset-inline-end: 11px; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--to-brand); }
-.orbit-nav-link[aria-current=page] .orbit-nav-icon { color: var(--to-brand); border-color: var(--to-glass-edge); background: var(--to-brand-soft); box-shadow: inset 0 1px var(--to-glass-shine); }
+.orbit-nav-link { position: relative; display: flex; align-items: center; gap: 12px; min-height: 39px; padding: 7px 11px; border: 1px solid transparent; border-radius: 9px; color: var(--to-text); font-size: 13px; font-weight: 550; white-space: nowrap; transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
+.orbit-nav-icon { display: grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--to-muted); transition: color 160ms ease; }
+.orbit-sidebar-glyph { display: block; flex: none; transition: transform 180ms ease, color 180ms ease; }
+.orbit-nav-link:is(:hover, :focus-visible) .orbit-nav-icon, .orbit-nav-link[aria-current=page] .orbit-nav-icon { color: var(--to-brand); }
+.orbit-nav-link:is(:hover, :focus-visible) .orbit-sidebar-glyph { transform: translateX(1px); }
+.orbit-nav-link:is(:hover, :focus-visible) { background: var(--to-panel-2); color: var(--to-ink); }
+.orbit-nav-link[aria-current=page] { border-color: transparent; background: var(--to-brand-soft); color: var(--to-ink); font-weight: 650; }
+.orbit-nav-link[aria-current=page]::after { position: absolute; content: ''; inset-inline-end: 11px; top: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: var(--to-brand); }
+.orbit-sidebar .orbit-icon-button:is(:hover, :focus-visible) .orbit-sidebar-glyph { transform: translateX(1px); }
 .orbit-rail-footer { display: flex; align-items: center; gap: 5px; margin-top: auto; padding: 8px; border: 1px solid var(--to-glass-edge); border-radius: 14px; background: var(--to-panel-2); }
 .orbit-rail-create { display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; min-height: 40px; border-radius: 9px; background: var(--to-action); color: var(--to-signal-ink); font-size: 13px; font-weight: 700; box-shadow: 0 4px 12px #a94b2526; transition: filter 150ms ease; }
 .orbit-rail-create:hover { filter: brightness(1.08); }

@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react';
-import { Icon } from '../../pages/dashboard/DashboardIcons';
+import SidebarIcon, { sidebarIconForPath } from './SidebarIcon';
 import { settingsLinks } from '../Workspace';
 import WorkspaceLink, { panels } from '../WorkspaceLink';
 import './SettingsLayout.css';
@@ -11,7 +11,7 @@ export default function SettingsLayout({ selected, children }: PropsWithChildren
                 {settingsLinks.map(item => {
                     const path = item.path as '/slotsetting' | '/settings/profile';
                     return <WorkspaceLink key={path} to={path} aria-current={panels[path] === selected ? 'page' : undefined}>
-                        <Icon name={item.icon} size={17} />
+                        <SidebarIcon name={sidebarIconForPath(item.path)} size={17} />
                         {item.title}
                     </WorkspaceLink>;
                 })}

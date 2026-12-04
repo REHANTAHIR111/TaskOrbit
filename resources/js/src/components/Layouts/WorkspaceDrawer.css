@@ -2,6 +2,8 @@
 .workspace-drawer-backdrop { position: absolute; inset: 0; background: var(--to-veil); animation: drawer-fade 150ms ease-out; }
 .workspace-drawer-panel { position: absolute; inset: 12px 12px 12px auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(calc(100% - 24px), 610px); overflow: hidden; border: 1px solid var(--to-glass-edge); border-radius: var(--to-radius-lg); background: var(--to-overlay); color: var(--to-text); box-shadow: var(--to-shadow-pop); backdrop-filter: blur(22px) saturate(120%); animation: drawer-enter 200ms ease-out; }
 .workspace-drawer-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 21px; border-block-end: 1px solid var(--to-line); }
+.workspace-drawer-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.workspace-drawer-heading-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--to-glass-edge); border-radius: 11px; background: var(--to-brand-soft); color: var(--to-brand); }
 .workspace-drawer-header h2 { margin: 0; font-size: 20px; font-weight: 720; line-height: 1.15; letter-spacing: -.03em; }
 .workspace-drawer-header .orbit-icon-button { width: 34px; height: 34px; }
 .workspace-drawer-body { min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

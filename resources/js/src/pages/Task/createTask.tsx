@@ -1,3 +1,4 @@
+import SidebarIcon from '../../components/Layouts/SidebarIcon';
 import { FormSection, LoadError, taskCreatedEvent } from '../../components/Workspace';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { get, post } from '../api/ApiCalls';
@@ -223,7 +224,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             </FormSection>
             <footer className="drawer-form-footer">
                 <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={onClose}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={saving || !scheduleReady}>{saving ? 'Creating…' : 'Create task'}</button>
+                <button type="submit" className="btn btn-primary" disabled={saving || !scheduleReady}>{!saving && <SidebarIcon name="create" size={15} />}{saving ? 'Creating…' : 'Create task'}</button>
             </footer>
         </form>
     );

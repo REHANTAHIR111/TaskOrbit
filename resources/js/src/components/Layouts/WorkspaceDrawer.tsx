@@ -4,6 +4,8 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ScreenLoading } from '../Workspace';
 import { activePanel } from '../WorkspaceLink';
 import SettingsLayout from './SettingsLayout';
+import SidebarIcon from './SidebarIcon';
+import { Icon } from '../../pages/dashboard/DashboardIcons';
 import './WorkspaceDrawer.css';
 
 const CreateTask = lazy(() => import('../../pages/Task/createTask'));
@@ -31,9 +33,9 @@ export default function WorkspaceDrawer() {
             <div className="workspace-drawer-backdrop" aria-hidden="true" />
             <DialogPanel className="workspace-drawer-panel">
                 <header className="workspace-drawer-header">
-                    <DialogTitle>{panel === 'create' ? 'New task' : 'Settings'}</DialogTitle>
+                    <div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><SidebarIcon name={panel === 'create' ? 'create' : panel === 'hours' ? 'hours' : 'profile'} size={18} /></span><DialogTitle>{panel === 'create' ? 'New task' : 'Settings'}</DialogTitle></div>
                     <button type="button" autoFocus className="orbit-icon-button" aria-label="Close panel" onClick={close}>
-                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+                        <Icon name="close" size={19} />
                     </button>
                 </header>
                 <div className="workspace-drawer-body">

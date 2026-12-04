@@ -123,6 +123,38 @@ class TaskSegmentationTest extends TestCase
         return $task;
     }
 
+    public function test_calendar_move_preserves_segments_rejects_conflicts_and_stale_requests(): void
+    {
+        Schema::table('task', fn (Blueprint $table) => $table->timestamp('completed_at')->nullable());
+        Schema::create('task_activities', function (Blueprint $table) {
+            $table->id(); $table->integer('task_id')->nullable(); $table->integer('owner_id'); $table->integer('actor_id');
+            $table->string('action'); $table->text('changes')->nullable(); $table->timestamp('created_at')->nullable();
+        });
+        $actor = new \App\Models\User(); $actor->id = 7; $this->actingAs($actor);
+        $this->setting();
+        $task = $this->createTask('Multi-day', 120, [
+            ['segment_date' => '2030-01-07', 'start_time' => '09:00:00', 'end_time' => '10:00:00', 'allocated_minutes' => 60],
+            ['segment_date' => '2030-01-08', 'start_time' => '09:00:00', 'end_time' => '10:00:00', 'allocated_minutes' => 60],
+        ]);
+        $expected = $task->segments->map(fn ($segment) => ['id' => $segment->id, 'date' => $segment->segment_date->format('Y-m-d'), 'start' => $segment->start_time, 'end' => $segment->end_time])->all();
+        $user = new \App\Models\User(); $user->id = 7;
+        $body = ['segment_id' => $expected[0]['id'], 'target_date' => '2030-01-07', 'target_time' => '10:00', 'expected_segments' => $expected];
+        $this->actingAs($user)->postJson("/api/task/{$task->id}/calendar-move", $body)->assertOk()->assertJson(['success' => true]);
+        $this->assertSame(['10:00:00', '10:00:00'], $task->fresh()->segments->pluck('start_time')->all());
+        $this->assertDatabaseHas('task_activities', ['task_id' => $task->id, 'actor_id' => 7, 'action' => 'schedule_updated']);
+        $this->actingAs($user)->postJson("/api/task/{$task->id}/calendar-move", $body)->assertStatus(409);
+        $new = $task->fresh()->segments->map(fn ($segment) => ['id' => $segment->id, 'date' => $segment->segment_date->format('Y-m-d'), 'start' => $segment->start_time, 'end' => $segment->end_time])->all();
+        $this->createTask('Conflict', 60, [['segment_date' => '2030-01-08', 'start_time' => '11:00:00', 'end_time' => '12:00:00', 'allocated_minutes' => 60]]);
+        $body['expected_segments'] = $new; $body['target_time'] = '11:00';
+        $this->actingAs($user)->postJson("/api/task/{$task->id}/calendar-move", $body)->assertStatus(422);
+        $this->assertSame(['10:00:00', '10:00:00'], $task->fresh()->segments->pluck('start_time')->all());
+        $body['target_time'] = '13:00';
+        $this->actingAs($user)->postJson("/api/task/{$task->id}/calendar-move", $body)->assertStatus(422);
+        $other = new \App\Models\User(); $other->id = 8;
+        $this->actingAs($other)->postJson("/api/task/{$task->id}/calendar-move", $body)->assertNotFound();
+        Schema::drop('task_activities');
+    }
+
     public function test_allocates_56_minutes_today_and_64_next_working_day_without_crossing_break(): void
     {
         $this->setting();

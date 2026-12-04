@@ -1,15 +1,14 @@
 import { useId, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Icon } from '../../pages/dashboard/DashboardIcons';
 import TaskOrbitMark from '../TaskOrbitMark';
 import SidebarIcon, { sidebarIconForPath } from './SidebarIcon';
 import WorkspaceLink, { activePanel, panels } from '../WorkspaceLink';
 import { settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
 const groups = [
-    { title: 'Workspace', id: 'work', items: workspaceLinks.slice(0, 2) },
+    { title: 'Workspace', id: 'work', items: workspaceLinks.slice(0, 3) },
     { title: 'Settings', id: 'settings', items: settingsLinks },
-    { title: 'Archive', id: 'archive', items: workspaceLinks.slice(2) },
+    { title: 'Archive', id: 'archive', items: workspaceLinks.slice(3) },
 ];
 
 export default function Sidebar({ compact = false, onDismiss, onToggleCompact }: { compact?: boolean; onDismiss?: () => void; onToggleCompact?: () => void }) {
@@ -39,7 +38,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                 </NavLink>
                 {(onDismiss || onToggleCompact) && <button type="button" className="orbit-rail-toggle" onClick={onDismiss ?? onToggleCompact}
                     aria-label={toggleLabel} title={toggleLabel} aria-expanded={onDismiss ? undefined : !compact}>
-                    <Icon name={onDismiss ? 'close' : 'chevronRight'} size={16} />
+                    <SidebarIcon name={onDismiss ? 'close' : 'chevron'} size={16} />
                 </button>}
             </div>
             <WorkspaceLink to="/settings/profile" onClick={onDismiss} className="orbit-rail-profile" aria-label="Profile settings" title={compact ? 'Profile settings' : undefined}>
@@ -56,7 +55,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                                 const next = expanded ? closed.concat(group.id) : closed.filter(item => item !== group.id);
                                 setClosed(next);
                                 localStorage.setItem('sidebar-sections', next.join(','));
-                            }}>{group.title}<Icon name="chevronRight" size={14} /></button></h2>
+                            }}>{group.title}<SidebarIcon name="chevron" size={14} /></button></h2>
                             <div className="orbit-nav-items" id={id} hidden={!expanded}>{group.items.map(group.id === 'settings' ? settingsLink : link)}</div>
                         </section>
                     );
@@ -64,7 +63,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             </nav>
             <footer className="orbit-rail-footer">
                 <WorkspaceLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
-                    <SidebarIcon name="create" size={19} /><span className="orbit-nav-label">New task</span>
+                    <SidebarIcon name="create" size={18} /><span className="orbit-nav-label">New task</span>
                 </WorkspaceLink>
                 <button className="orbit-icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={signOut}><SidebarIcon name="signout" size={18} /></button>
             </footer>

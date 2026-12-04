@@ -1,20 +1,25 @@
-import FontIcon from '../FontIcon';
-import { faCompass, faRectangleList, faCircleUser, faClock, faTrashCan, faSquarePlus } from '@fortawesome/free-regular-svg-icons';
+import { CalendarDays, CheckSquare2, ChevronRight, CircleUserRound, Clock3, LayoutDashboard, LogOut, Plus, Trash2, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
-type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 'create' | 'signout';
+type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 'create' | 'signout' | 'calendar' | 'chevron' | 'close';
 
-const icons: Record<Exclude<SidebarIconName, 'signout'>, typeof faCompass> = {
-    overview: faCompass,
-    tasks: faRectangleList,
-    profile: faCircleUser,
-    hours: faClock,
-    recycle: faTrashCan,
-    create: faSquarePlus,
+const icons: Record<SidebarIconName, LucideIcon> = {
+    overview: LayoutDashboard,
+    tasks: CheckSquare2,
+    profile: CircleUserRound,
+    hours: Clock3,
+    recycle: Trash2,
+    create: Plus,
+    signout: LogOut,
+    calendar: CalendarDays,
+    chevron: ChevronRight,
+    close: X,
 };
 
 const paths: Record<string, SidebarIconName> = {
     '/': 'overview',
     '/tasklist': 'tasks',
+    '/calendar': 'calendar',
     '/settings/profile': 'profile',
     '/slotsetting': 'hours',
     '/recyclebin': 'recycle',
@@ -24,10 +29,7 @@ export function sidebarIconForPath(path: string): SidebarIconName {
     return paths[path] ?? 'tasks';
 }
 
-export default function SidebarIcon({ name, size = 20 }: { name: SidebarIconName; size?: number }) {
-    const className = `orbit-sidebar-glyph orbit-sidebar-glyph--${name}`;
-    if (name === 'signout') {
-        return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M10 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M14 8l4 4-4 4M8 12h10" /></svg>;
-    }
-    return <FontIcon className={className} icon={icons[name]} size={size} />;
+export default function SidebarIcon({ name, size = 18 }: { name: SidebarIconName; size?: number }) {
+    const Glyph = icons[name];
+    return <Glyph className={`orbit-sidebar-glyph orbit-sidebar-glyph--${name}`} size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 }

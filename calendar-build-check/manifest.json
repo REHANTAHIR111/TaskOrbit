@@ -1,0 +1,305 @@
+{
+  "AuthFrame.css": {
+    "file": "assets/AuthFrame-65377c05.css",
+    "src": "AuthFrame.css"
+  },
+  "PhoneField.css": {
+    "file": "assets/PhoneField-7a6960fb.css",
+    "src": "PhoneField.css"
+  },
+  "SelectField.css": {
+    "file": "assets/SelectField-1ff81b9b.css",
+    "src": "SelectField.css"
+  },
+  "_Alerts-6f4146cc.js": {
+    "file": "assets/Alerts-6f4146cc.js",
+    "imports": [
+      "_sweetalert2.esm.all-6ddcfacf.js"
+    ]
+  },
+  "_AuthFrame-c83bd112.js": {
+    "css": [
+      "assets/AuthFrame-65377c05.css"
+    ],
+    "file": "assets/AuthFrame-c83bd112.js",
+    "imports": [
+      "resources/js/src/main.tsx"
+    ]
+  },
+  "_PhoneField-df7190f7.js": {
+    "css": [
+      "assets/PhoneField-7a6960fb.css"
+    ],
+    "file": "assets/PhoneField-df7190f7.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-4af981da.js"
+    ]
+  },
+  "_SelectField-4af981da.js": {
+    "css": [
+      "assets/SelectField-1ff81b9b.css"
+    ],
+    "file": "assets/SelectField-4af981da.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_slicedToArray-eaedf7c9.js"
+    ]
+  },
+  "_SelectField-98fb8278.js": {
+    "file": "assets/SelectField-98fb8278.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-4af981da.js"
+    ]
+  },
+  "_SocialSignIn-351f5997.js": {
+    "file": "assets/SocialSignIn-351f5997.js",
+    "imports": [
+      "resources/js/src/main.tsx"
+    ]
+  },
+  "_dashboardData-4f9dddfe.js": {
+    "file": "assets/dashboardData-4f9dddfe.js"
+  },
+  "_react-select-creatable.esm-027dff68.js": {
+    "file": "assets/react-select-creatable.esm-027dff68.js",
+    "imports": [
+      "_SelectField-4af981da.js",
+      "resources/js/src/main.tsx"
+    ]
+  },
+  "_slicedToArray-eaedf7c9.js": {
+    "file": "assets/slicedToArray-eaedf7c9.js",
+    "imports": [
+      "resources/js/src/main.tsx"
+    ]
+  },
+  "_sweetalert2.esm.all-6ddcfacf.js": {
+    "file": "assets/sweetalert2.esm.all-6ddcfacf.js"
+  },
+  "_tippy-react.esm-a967357e.js": {
+    "css": [
+      "assets/tippy-react-3c27cfa8.css"
+    ],
+    "file": "assets/tippy-react.esm-a967357e.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-98fb8278.js"
+    ]
+  },
+  "_useTranslation-39cf6e95.js": {
+    "file": "assets/useTranslation-39cf6e95.js",
+    "imports": [
+      "_slicedToArray-eaedf7c9.js",
+      "resources/js/src/main.tsx"
+    ]
+  },
+  "resources/js/src/main.css": {
+    "file": "assets/main-eda7fe75.css",
+    "src": "resources/js/src/main.css"
+  },
+  "resources/js/src/main.tsx": {
+    "css": [
+      "assets/main-eda7fe75.css"
+    ],
+    "dynamicImports": [
+      "resources/js/src/pages/Task/createTask.tsx",
+      "resources/js/src/pages/Task/slotSetting.tsx",
+      "resources/js/src/pages/ProfileSettings.tsx",
+      "resources/js/src/pages/Index.tsx",
+      "resources/js/src/pages/Auth/NewLoginCover.tsx",
+      "resources/js/src/pages/Auth/NewRegisterCover.tsx",
+      "resources/js/src/pages/Auth/ForgotPassword.tsx",
+      "resources/js/src/pages/Auth/ResetPassword.tsx",
+      "resources/js/src/pages/Calendar.tsx",
+      "resources/js/src/pages/Task/tasklist.tsx",
+      "resources/js/src/pages/Task/recyleBin.tsx",
+      "resources/js/src/pages/Task/editTask.tsx"
+    ],
+    "file": "assets/main-41c24211.js",
+    "isEntry": true,
+    "src": "resources/js/src/main.tsx"
+  },
+  "resources/js/src/pages/Auth/ForgotPassword.tsx": {
+    "file": "assets/ForgotPassword-95464e43.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_Alerts-6f4146cc.js",
+      "_AuthFrame-c83bd112.js",
+      "_sweetalert2.esm.all-6ddcfacf.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Auth/ForgotPassword.tsx"
+  },
+  "resources/js/src/pages/Auth/NewLoginCover.tsx": {
+    "file": "assets/NewLoginCover-17f66140.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_AuthFrame-c83bd112.js",
+      "_SocialSignIn-351f5997.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Auth/NewLoginCover.tsx"
+  },
+  "resources/js/src/pages/Auth/NewRegisterCover.tsx": {
+    "file": "assets/NewRegisterCover-a70ea4ea.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_AuthFrame-c83bd112.js",
+      "_SocialSignIn-351f5997.js",
+      "_PhoneField-df7190f7.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Auth/NewRegisterCover.tsx"
+  },
+  "resources/js/src/pages/Auth/ResetPassword.tsx": {
+    "file": "assets/ResetPassword-a096e287.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_Alerts-6f4146cc.js",
+      "_AuthFrame-c83bd112.js",
+      "_sweetalert2.esm.all-6ddcfacf.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Auth/ResetPassword.tsx"
+  },
+  "resources/js/src/pages/Calendar.css": {
+    "file": "assets/Calendar-3476a0e2.css",
+    "src": "resources/js/src/pages/Calendar.css"
+  },
+  "resources/js/src/pages/Calendar.tsx": {
+    "css": [
+      "assets/Calendar-3476a0e2.css"
+    ],
+    "file": "assets/Calendar-916b320c.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_dashboardData-4f9dddfe.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Calendar.tsx"
+  },
+  "resources/js/src/pages/Index.css": {
+    "file": "assets/Index-7a53edc7.css",
+    "src": "resources/js/src/pages/Index.css"
+  },
+  "resources/js/src/pages/Index.tsx": {
+    "css": [
+      "assets/Index-7a53edc7.css"
+    ],
+    "file": "assets/Index-4dfe72a3.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_dashboardData-4f9dddfe.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Index.tsx"
+  },
+  "resources/js/src/pages/ProfileSettings.tsx": {
+    "file": "assets/ProfileSettings-0e2ef0ca.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_PhoneField-df7190f7.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/ProfileSettings.tsx"
+  },
+  "resources/js/src/pages/Task/createTask.tsx": {
+    "file": "assets/createTask-4e9c31ec.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_react-select-creatable.esm-027dff68.js",
+      "_Alerts-6f4146cc.js",
+      "_SelectField-98fb8278.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js",
+      "_sweetalert2.esm.all-6ddcfacf.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Task/createTask.tsx"
+  },
+  "resources/js/src/pages/Task/editTask.css": {
+    "file": "assets/editTask-aaf59ddd.css",
+    "src": "resources/js/src/pages/Task/editTask.css"
+  },
+  "resources/js/src/pages/Task/editTask.tsx": {
+    "css": [
+      "assets/editTask-aaf59ddd.css"
+    ],
+    "file": "assets/editTask-eeae3759.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-98fb8278.js",
+      "_react-select-creatable.esm-027dff68.js",
+      "_Alerts-6f4146cc.js",
+      "_sweetalert2.esm.all-6ddcfacf.js",
+      "_useTranslation-39cf6e95.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Task/editTask.tsx"
+  },
+  "resources/js/src/pages/Task/recyleBin.css": {
+    "file": "assets/recyleBin-a1ae07b3.css",
+    "src": "resources/js/src/pages/Task/recyleBin.css"
+  },
+  "resources/js/src/pages/Task/recyleBin.tsx": {
+    "css": [
+      "assets/recyleBin-a1ae07b3.css"
+    ],
+    "file": "assets/recyleBin-330025ff.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-98fb8278.js",
+      "_tippy-react.esm-a967357e.js",
+      "_sweetalert2.esm.all-6ddcfacf.js",
+      "_useTranslation-39cf6e95.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Task/recyleBin.tsx"
+  },
+  "resources/js/src/pages/Task/slotSetting.css": {
+    "file": "assets/slotSetting-daa0ed35.css",
+    "src": "resources/js/src/pages/Task/slotSetting.css"
+  },
+  "resources/js/src/pages/Task/slotSetting.tsx": {
+    "css": [
+      "assets/slotSetting-daa0ed35.css"
+    ],
+    "file": "assets/slotSetting-ff466671.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_useTranslation-39cf6e95.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Task/slotSetting.tsx"
+  },
+  "resources/js/src/pages/Task/tasklist.tsx": {
+    "file": "assets/tasklist-c2084bf5.js",
+    "imports": [
+      "resources/js/src/main.tsx",
+      "_SelectField-98fb8278.js",
+      "_tippy-react.esm-a967357e.js",
+      "_sweetalert2.esm.all-6ddcfacf.js",
+      "_dashboardData-4f9dddfe.js",
+      "_useTranslation-39cf6e95.js",
+      "_SelectField-4af981da.js",
+      "_slicedToArray-eaedf7c9.js"
+    ],
+    "isDynamicEntry": true,
+    "src": "resources/js/src/pages/Task/tasklist.tsx"
+  },
+  "tippy-react.css": {
+    "file": "assets/tippy-react-3c27cfa8.css",
+    "src": "tippy-react.css"
+  }
+}

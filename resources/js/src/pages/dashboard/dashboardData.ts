@@ -5,6 +5,7 @@
  */
 
 export type TaskSegment = {
+    id?: number;
     segment_date?: string;
     start_time?: string;
     end_time?: string;

@@ -1,0 +1,1 @@
+import{S as r}from"./sweetalert2.esm.all-6ddcfacf.js";const e=r.mixin({toast:!0,position:"top-end",showConfirmButton:!1,showCloseButton:!0,customClass:{popup:"workspace-toast"}}),n=(t,o,s)=>{e.fire({titleText:String(o??""),icon:t==="danger"?"error":t,timer:s||3200})};function a(){return{coloredToast:n}}export{a as A};

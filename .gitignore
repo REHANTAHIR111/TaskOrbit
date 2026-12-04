@@ -43,4 +43,5 @@ resources/views.zip
 config.bat
 
 # Environment files contain secrets; keep them out of Git.
+.env
 !.env.example

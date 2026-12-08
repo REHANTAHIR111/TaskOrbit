@@ -179,9 +179,7 @@ const TaskListing = () => {
     };
 
     const formatDuration = (minutes: number) => {
-        const hours = Math.floor((minutes || 0) / 60);
-        const remainder = (minutes || 0) % 60;
-        return `${hours ? `${hours}h` : ''}${remainder ? ` ${remainder}m` : ''}`.trim() || '0m';
+        return `${Number(((minutes || 0) / 60).toFixed(2))} h`;
     };
 
     const schedulePoint = (date: string, time: string) => (

@@ -1,0 +1,621 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Task;
+use App\Services\TaskSchedulingService;
+use App\Services\TeamSchedulePolicy;
+use App\Services\WorkspaceTaskAccess;
+use App\Services\LocalTimeResolver;
+use App\Services\ZonedTaskPlanner;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+
+class WorkspaceTaskController extends Controller
+{
+    private function validLocalManualRange(string $startDate, string $startTime, string $endDate, string $endTime, string $timezone): bool
+    {
+        $resolver = new LocalTimeResolver();
+        return $resolver->canRepresentRange($startDate, $startTime, $endDate, $endTime, $timezone);
+    }
+
+    private function requireUtcSchema(): void
+    {
+        if (!Schema::hasColumn('task_segments', 'starts_at_utc') || !Schema::hasColumn('task_segments', 'ends_at_utc') || !Schema::hasColumn('task_segments', 'source_timezone')) {
+            abort(503, 'Apply the task segment UTC migration before scheduling in another timezone.');
+        }
+    }
+
+    private function zonedSegments(int $assignee, array $schedule, array $policy, string $timezone, ?int $excludeTaskId = null): ?array
+    {
+        $this->requireUtcSchema();
+        if ($schedule['mode'] === 'automatic' && !isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => 'Set team working hours or choose manual scheduling.']);
+        }
+        if ($schedule['mode'] === 'manual' && (empty($schedule['start_time']) || empty($schedule['end_time']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => 'Enter a start and end time.']);
+        }
+        $planner = app(ZonedTaskPlanner::class);
+        try {
+            $intervals = $schedule['mode'] === 'automatic'
+                ? $planner->automatic($assignee, $schedule['start_date'], $schedule['end_date'], (int) $schedule['estimated_minutes'], $policy, $timezone, config('app.timezone'), $excludeTaskId)
+                : $planner->manual($assignee, $schedule['start_date'], $schedule['start_time'], $schedule['end_date'], $schedule['end_time'], (int) $schedule['estimated_minutes'], $timezone, config('app.timezone'), $excludeTaskId, $schedule['start_occurrence'] ?? null, $schedule['end_occurrence'] ?? null);
+            return $intervals ? $planner->storageSegments($intervals, config('app.timezone'), $timezone) : null;
+        } catch (\DomainException|\InvalidArgumentException $exception) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => $exception->getMessage()]);
+        }
+    }
+
+    private function zonedExistingFits(array $segments, int $assignee, int $taskId, array $policy, string $timezone): bool
+    {
+        $this->requireUtcSchema();
+        $planner = app(ZonedTaskPlanner::class);
+        try {
+            $intervals = $planner->utcIntervals($segments, config('app.timezone'));
+            return !$planner->overlaps($intervals, $planner->occupied($assignee, config('app.timezone'), $taskId)) && $planner->fitsPolicy($intervals, $policy, $timezone);
+        } catch (\DomainException|\InvalidArgumentException $exception) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => $exception->getMessage()]);
+        }
+    }
+    private function scheduleHash(Task $task): string
+    {
+        $columns = ['segment_date', 'start_time', 'end_time', 'allocated_minutes', 'sequence'];
+        $utcColumns = Schema::hasColumn('task_segments', 'starts_at_utc') ? ['starts_at_utc', 'ends_at_utc', 'source_timezone'] : [];
+        $segments = $task->segments()->orderBy('segment_date')->orderBy('sequence')->get(array_merge($columns, $utcColumns))->toArray();
+        $assignment = DB::table('workspace_task_assignments')->where('task_id', $task->id)->first(['workspace_id', 'department_id', 'team_id', 'assignee_id', 'estimated_minutes', 'schedule_mode', 'timezone', 'window_start_date', 'window_end_date']);
+        abort_unless($assignment, 404);
+        $policy = app(TeamSchedulePolicy::class)->resolve((int) $assignment->workspace_id, (int) $assignment->department_id, (int) $assignment->team_id, (int) $assignment->assignee_id)['settings'];
+        $occupied = DB::table('task_segments as s')->join('task as t', 't.id', '=', 's.task_id')->where('t.user_id', $assignment->assignee_id)->whereNull('t.deleted_at')->where('t.id', '<>', $task->id)->orderBy('t.id')->orderBy('s.segment_date')->orderBy('s.sequence')->get(array_merge(['t.id', 's.segment_date', 's.start_time', 's.end_time', 's.allocated_minutes', 's.sequence'], array_map(fn ($column) => 's.'.$column, $utcColumns)));
+        return hash_hmac('sha256', json_encode(['segments' => $segments, 'assignment' => $assignment, 'policy' => $policy, 'occupied' => $occupied, 'task_constraints' => ['due_date' => $task->due_date, 'completed_at' => $task->completed_at, 'priority' => $task->priority]], JSON_THROW_ON_ERROR), (string) config('app.key'));
+    }
+    private function scopedTask(int $workspace, int $team, int $taskId, int $actor, WorkspaceTaskAccess $access): Task
+    {
+        $scope = $access->team($workspace, $team, $actor);
+        $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->first();
+        abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+        return Task::with('segments')->whereKey($taskId)->firstOrFail();
+    }
+
+    /** Lock before any consistent read so MySQL's repeatable-read snapshot sees the last assignee write. */
+    private function lockTaskAssignee(int $workspace, int $team, int $taskId): object
+    {
+        $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->lockForUpdate()->first();
+        abort_unless($assignment, 404);
+        abort_unless(DB::table('users')->where('id', $assignment->assignee_id)->lockForUpdate()->first(), 404);
+        return $assignment;
+    }
+
+    public function edit(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access)
+    {
+        $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+        $scope = $access->team($workspace, $team, (int) $request->user()->id);
+        $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->first(['window_start_date', 'window_end_date', 'schedule_mode', 'timezone']);
+        $currentPolicy = app(TeamSchedulePolicy::class)->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
+        $currentTimezone = $currentPolicy['timezone'] ?? config('app.timezone');
+        $members = $scope->can_manage ? DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team)->get(['u.id', 'u.first_name', 'u.last_name', 'u.email']) : [];
+        $segments = app(ZonedTaskPlanner::class)->displaySegments($task->segments->toArray(), $assignment->timezone ?? config('app.timezone'));
+        $edit = $task->toArray();
+        if (!empty($segments[0]['display_start_time'])) {
+            $edit['start_time'] = $segments[0]['display_start_time'];
+            $edit['end_time'] = $segments[count($segments) - 1]['display_end_time'];
+        }
+        return response()->json(['success' => true, 'editdata' => $edit, 'segments' => $segments, 'schedule_timezone' => $currentTimezone, 'saved_timezone' => $assignment->timezone ?? config('app.timezone'), 'total_allocated_minutes' => $task->segments->sum('allocated_minutes'), 'schedule_hash' => $this->scheduleHash($task), 'schedule_window' => $assignment, 'can_manage' => $scope->can_manage, 'self_member_id' => $scope->is_member ? (int) $request->user()->id : null, 'team_members' => $members]);
+    }
+
+    public function update(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        $data = $request->validate(['task_name' => 'required|string|max:255', 'description' => 'nullable|string', 'priority' => 'nullable|string|max:100', 'due_date' => 'nullable|date_format:Y-m-d', 'schedule' => 'sometimes|array', 'schedule.mode' => 'required_with:schedule|in:automatic,manual', 'schedule.start_date' => 'required_with:schedule|date_format:Y-m-d', 'schedule.end_date' => 'required_with:schedule|date_format:Y-m-d|after_or_equal:schedule.start_date', 'schedule.start_time' => 'nullable|date_format:H:i', 'schedule.end_time' => 'nullable|date_format:H:i', 'schedule.estimated_minutes' => 'required_with:schedule|integer|min:1|max:10080', 'schedule.expected_hash' => 'required_with:schedule|string|size:64', 'schedule.start_occurrence' => 'nullable|in:first,second', 'schedule.end_occurrence' => 'nullable|in:first,second', 'schedule.timezone' => 'sometimes|timezone']);
+        return DB::transaction(function () use ($request, $workspace, $team, $taskId, $access, $data, $policies, $scheduler) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            if (isset($data['schedule'])) {
+                $schedule = $data['schedule'];
+                if ($task->completed_at) return response()->json(['success' => false, 'message' => 'Reopen this task before rescheduling it.'], 422);
+                if (!hash_equals($this->scheduleHash($task), $schedule['expected_hash'])) return response()->json(['success' => false, 'message' => 'The schedule changed. Reload the task before editing it.'], 409);
+                $deadline = array_key_exists('due_date', $data) ? $data['due_date'] : $task->due_date;
+                if ($deadline && $schedule['end_date'] > Carbon::parse($deadline)->format('Y-m-d')) return response()->json(['success' => false, 'message' => 'The scheduling window must end by the task deadline.'], 422);
+                $scope = $access->team($workspace, $team, (int) $request->user()->id);
+                $policy = $policies->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
+                $timezone = $policy['timezone'] ?? config('app.timezone');
+                $savedTimezone = DB::table('workspace_task_assignments')->where('task_id', $taskId)->value('timezone') ?? config('app.timezone');
+                if ($savedTimezone !== $timezone && ($schedule['timezone'] ?? null) !== $timezone) return response()->json(['success' => false, 'message' => 'The team timezone changed. Reload and confirm the timezone before rescheduling.'], 409);
+                if (isset($schedule['timezone']) && $schedule['timezone'] !== $timezone) return response()->json(['success' => false, 'message' => 'The team timezone changed. Reload before rescheduling.'], 409);
+                if ($timezone !== config('app.timezone')) {
+                    $segments = $this->zonedSegments((int) $task->user_id, $schedule, $policy, $timezone, $taskId);
+                } elseif ($schedule['mode'] === 'automatic') {
+                    if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) return response()->json(['success' => false, 'message' => 'Set team working hours or choose manual scheduling.'], 422);
+                    $breakStart = $policy['start_break_time'] ?? null; $breakEnd = $policy['end_break_time'] ?? null;
+                    if (!isset($policy['weekly_hours']) && ($policy['start_work_time'] >= $policy['end_work_time'] || (($breakStart === null) !== ($breakEnd === null)) || ($breakStart !== null && ($breakStart < $policy['start_work_time'] || $breakEnd > $policy['end_work_time'] || $breakStart >= $breakEnd)))) return response()->json(['success' => false, 'message' => 'Check the inherited team working hours and break.'], 422);
+                    $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+                    $segments = $scheduler->allocate((int) $task->user_id, Carbon::parse($schedule['start_date']), Carbon::parse($schedule['end_date']), $schedule['estimated_minutes'], $setting, $taskId);
+                } else {
+                    if (empty($schedule['start_time']) || empty($schedule['end_time'])) return response()->json(['success' => false, 'message' => 'Enter a start and end time.'], 422);
+                    if (!$this->validLocalManualRange($schedule['start_date'], $schedule['start_time'], $schedule['end_date'], $schedule['end_time'], config('app.timezone'))) return response()->json(['success' => false, 'message' => 'Choose unambiguous local times outside the daylight-saving transition.'], 422);
+                    $setting = (object) ['working_days' => '1,2,3,4,5,6,7', 'start_work_time' => '00:00:00', 'end_work_time' => '23:59:59', 'start_break_time' => null, 'end_break_time' => null, 'holidays' => collect()];
+                    $segments = $scheduler->allocateManual((int) $task->user_id, Carbon::parse($schedule['start_date'].' '.$schedule['start_time']), Carbon::parse($schedule['end_date'].' '.$schedule['end_time']), $schedule['estimated_minutes'], $setting, $taskId);
+                }
+                if (!$segments) return response()->json(['success' => false, 'message' => 'The full task does not fit or the assignee has a conflicting task.'], 422);
+                $summary = $scheduler->summarize($segments);
+                $task->segments()->delete();
+                $scheduler->writeSegments($task, $segments);
+                $task->fill(['hour' => (int) ceil($schedule['estimated_minutes'] / 60), 'start_date' => $summary['start_date'], 'end_date' => $summary['end_date'], 'start_time' => $summary['start_time'], 'end_time' => $summary['end_time']]);
+                DB::table('workspace_task_assignments')->where('task_id', $taskId)->update(['estimated_minutes' => $schedule['estimated_minutes'], 'schedule_mode' => $schedule['mode'], 'timezone' => $timezone, 'window_start_date' => $schedule['start_date'], 'window_end_date' => $schedule['end_date'], 'updated_at' => now()]);
+            }
+            $task->fill(collect($data)->only(['task_name', 'description', 'priority', 'due_date'])->all())->save();
+            return response()->json(['success' => true, 'message' => 'Task details saved.']);
+        });
+    }
+
+    /** Simulate the same locked update used by commit, then roll back every write. */
+    public function previewSchedule(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        $request->validate(['schedule' => 'required|array']);
+        DB::beginTransaction();
+        try {
+            $response = $this->update($request, $workspace, $team, $taskId, $access, $policies, $scheduler);
+            if ($response->getStatusCode() >= 400) return $response;
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            $timezone = DB::table('workspace_task_assignments')->where('task_id', $taskId)->value('timezone') ?? config('app.timezone');
+            return response()->json(['success' => true, 'segments' => app(ZonedTaskPlanner::class)->displaySegments($task->segments->toArray(), $timezone), 'schedule_timezone' => $timezone, 'message' => 'Other task schedules will remain unchanged.']);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    public function completion(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access)
+    {
+        $data = $request->validate(['completed' => 'required|boolean']);
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($workspace, $team, $taskId, $data, $actor, $access) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $scope = $access->team($workspace, $team, $actor);
+            $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->lockForUpdate()->first();
+            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            $task = Task::whereKey($taskId)->lockForUpdate()->firstOrFail();
+            if ((bool) $task->completed_at !== $data['completed']) {
+                $task->completed_at = $data['completed'] ? now() : null;
+                $task->save();
+                DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => $data['completed'] ? 'task_completed' : 'task_reopened', 'details' => json_encode(['task_id' => $taskId], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            }
+            return response()->json(['success' => true]);
+        });
+    }
+
+    public function trash(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access)
+    {
+        $actor = (int) $request->user()->id;
+        $scope = $access->team($workspace, $team, $actor);
+        abort_unless($scope->can_manage || $scope->is_member, 403);
+        $query = DB::table('workspace_task_assignments as assignment')->join('task', 'task.id', '=', 'assignment.task_id')->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)->whereNotNull('task.deleted_at');
+        if (!$scope->can_manage) $query->where('assignment.assignee_id', $actor);
+        return response()->json(['success' => true, 'data' => $query->orderByDesc('task.deleted_at')->get(['task.id', 'task.task_name', 'task.deleted_at', 'assignment.assignee_id'])]);
+    }
+
+    public function remove(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access)
+    {
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($workspace, $team, $taskId, $actor, $access) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
+            $task = $this->scopedTask($workspace, $team, $taskId, $actor, $access);
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            $task->delete();
+            DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_trashed', 'details' => json_encode(['task_id' => $taskId], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            return response()->json(['success' => true, 'message' => 'Task moved to the team recycle bin. Other schedules remain unchanged.']);
+        });
+    }
+
+    /** Called under the workspace and assignee locks; preview runs in an outer rollback transaction. */
+    private function zonedReflow(Request $request, Task $task, object $assignment, array $policy, string $timezone, bool $restore, bool $preview, array $data, TaskSchedulingService $scheduler)
+    {
+        $this->requireUtcSchema();
+        $planner = app(ZonedTaskPlanner::class);
+        $appTimezone = config('app.timezone');
+        $taskId = (int) $task->id; $assignee = (int) $task->user_id;
+        try {
+            $original = $planner->utcIntervals($task->segments->toArray(), $appTimezone);
+            if (!$original) throw new \DomainException('This task has no valid saved schedule to reflow.');
+            if ($restore && $assignment->schedule_mode === 'automatic' && !$planner->fitsPolicy($original, $policy, $timezone)) throw new \DomainException('The saved schedule is outside current availability.');
+            $occupied = $planner->occupiedByTask($assignee, $appTimezone, $taskId);
+            $rows = DB::table('workspace_task_assignments as a')->join('task as t', 't.id', '=', 'a.task_id')
+                ->where('a.workspace_id', $assignment->workspace_id)->where('a.team_id', $assignment->team_id)->where('a.assignee_id', $assignee)
+                ->where('a.schedule_mode', 'automatic')->where('a.timezone', $timezone)->whereNotNull('a.window_start_date')->whereNotNull('a.window_end_date')
+                ->whereNull('t.deleted_at')->whereNull('t.completed_at')->where('t.id', '<>', $taskId)->orderBy('t.id')
+                ->get(['t.id', 't.task_name', 't.due_date', 'a.estimated_minutes', 'a.window_start_date', 'a.window_end_date']);
+            $candidates = [];
+            foreach ($rows as $row) {
+                $candidate = Task::with('segments')->findOrFail($row->id);
+                $before = $candidate->segments->toArray();
+                $intervals = $planner->utcIntervals($before, $appTimezone);
+                if (!$intervals) continue;
+                if ((int) $row->estimated_minutes !== array_sum(array_column($before, 'allocated_minutes'))) throw new \DomainException('An eligible task has inconsistent duration information. No changes were made.');
+                $candidates[(int) $row->id] = ['row' => (array) $row, 'before' => $before, 'intervals' => $intervals, 'start' => min(array_column($intervals, 'start')), 'end' => max(array_column($intervals, 'end'))];
+            }
+            if ($restore) {
+                $conflicts = [];
+                foreach ($occupied as $id => $intervals) if ($planner->overlaps($original, $intervals)) $conflicts[] = (int) $id;
+                foreach ($conflicts as $id) if (!isset($candidates[$id])) throw new \DomainException('A conflicting personal, manual, completed, other timezone, or other team task cannot be moved.');
+                if ($conflicts) {
+                    $first = min(array_map(fn ($id) => $candidates[$id]['start'], $conflicts));
+                    $candidates = array_filter($candidates, fn ($candidate) => $candidate['start'] >= $first);
+                } else $candidates = [];
+            } else {
+                $anchor = min(array_column($original, 'start'));
+                $candidates = array_filter($candidates, fn ($candidate) => $candidate['start'] > $anchor);
+            }
+            uasort($candidates, fn ($a, $b) => [$a['start'], $a['row']['id']] <=> [$b['start'], $b['row']['id']]);
+            $now = Carbon::now()->startOfMinute()->addMinute()->timestamp;
+            $hash = hash_hmac('sha256', json_encode(['schedule' => $this->scheduleHash($task), 'candidates' => $candidates, 'minute' => $now], JSON_THROW_ON_ERROR), (string) config('app.key'));
+            if (!$preview && !hash_equals($hash, $data['expected_hash'])) return response()->json(['success' => false, 'message' => 'The schedule changed. Preview the changes again.'], 409);
+            if ($restore) {
+                foreach ($candidates as $id => $candidate) Task::findOrFail($id)->segments()->delete();
+                $task->restore();
+                $cursor = max($now, max(array_column($original, 'end')));
+            } else {
+                $task->delete();
+                $cursor = max($now, $anchor);
+            }
+            $moved = [];
+            foreach ($candidates as $id => $candidate) {
+                $row = $candidate['row'];
+                $model = Task::findOrFail($id);
+                if ($restore && $candidate['start'] >= $cursor && !$planner->overlaps($candidate['intervals'], $planner->occupied($assignee, $appTimezone, $id))) {
+                    foreach ($candidate['before'] as $segment) $model->segments()->create($segment);
+                    $cursor = $candidate['end'];
+                    continue;
+                }
+                if (!$restore && $candidate['start'] <= $cursor) { $cursor = max($cursor, $candidate['end']); continue; }
+                if ($restore) $cursor = max($cursor, $candidate['start']);
+                $limit = $row['window_end_date'];
+                if ($row['due_date'] && $row['due_date'] < $limit) $limit = $row['due_date'];
+                $intervals = $planner->automatic($assignee, $row['window_start_date'], $limit, (int) $row['estimated_minutes'], $policy, $timezone, $appTimezone, $id, $cursor);
+                if (!$intervals || (!$restore && $intervals[0]['start'] >= $candidate['start'])) {
+                    if ($restore) throw new \DomainException('Conflicting work cannot fit within its scheduling window. No changes were made.');
+                    $cursor = max($cursor, $candidate['end']);
+                    continue;
+                }
+                $segments = $planner->storageSegments($intervals, $appTimezone, $timezone);
+                $summary = $scheduler->summarize($segments);
+                if (!$restore) $model->segments()->delete();
+                $scheduler->writeSegments($model, $segments);
+                $model->fill(['start_date' => $summary['start_date'], 'start_time' => $summary['start_time'], 'end_date' => $summary['end_date'], 'end_time' => $summary['end_time']])->save();
+                $moved[] = ['id' => $id, 'task_name' => $model->task_name, 'before' => $planner->displaySegments($candidate['before'], $timezone), 'after' => $planner->displaySegments($segments, $timezone)];
+                $cursor = max(array_column($intervals, 'end'));
+            }
+            if (!$preview) DB::table('workspace_events')->insert(['workspace_id' => $assignment->workspace_id, 'actor_id' => (int) $request->user()->id, 'action' => $restore ? 'task_restored' : 'task_trashed', 'details' => json_encode(['task_id' => $taskId, 'reflowed_task_ids' => array_column($moved, 'id')], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            return response()->json(['success' => true, 'data' => ['expected_hash' => $hash, 'moved' => $moved, 'timezone' => $timezone]]);
+        } catch (\DomainException|\InvalidArgumentException $exception) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => $exception->getMessage()]);
+        }
+    }
+
+    private function deletionReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler, bool $preview)
+    {
+        $data = $request->validate($preview ? [] : ['expected_hash' => 'required|string|size:64']);
+        return DB::transaction(function () use ($request, $workspace, $team, $taskId, $access, $policies, $scheduler, $preview, $data) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            $scope = $access->team($workspace, $team, (int) $request->user()->id);
+            $policy = $policies->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
+            if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) return response()->json(['success' => false, 'message' => 'Set team working hours before using reflow.'], 422);
+            $timezone = $policy['timezone'] ?? config('app.timezone');
+            if ($timezone !== config('app.timezone')) {
+                return $this->zonedReflow($request, $task, $assignment, $policy, $timezone, false, $preview, $data, $scheduler);
+            }
+            $candidates = DB::table('workspace_task_assignments as a')->join('task as t', 't.id', '=', 'a.task_id')
+                ->where('a.workspace_id', $workspace)->where('a.team_id', $team)->where('a.assignee_id', $task->user_id)
+                ->where('a.schedule_mode', 'automatic')->where('a.timezone', config('app.timezone'))->whereNotNull('a.window_start_date')->whereNotNull('a.window_end_date')
+                ->whereNull('t.deleted_at')->whereNull('t.completed_at')->where('t.id', '<>', $taskId)
+                ->orderBy('t.id')->get(['t.id', 't.task_name', 't.start_date', 't.start_time', 't.end_date', 't.end_time', 't.due_date', 'a.estimated_minutes', 'a.window_start_date', 'a.window_end_date']);
+            // Schedule from the next whole minute so preview and commit never place work in the past.
+            $now = Carbon::now()->startOfMinute()->addMinute();
+            $hash = hash_hmac('sha256', json_encode(['schedule' => $this->scheduleHash($task), 'candidates' => $candidates, 'minute' => $now->toIso8601String()], JSON_THROW_ON_ERROR), (string) config('app.key'));
+            if (!$preview && !hash_equals($hash, $data['expected_hash'])) return response()->json(['success' => false, 'message' => 'The schedule changed. Preview the deletion again.'], 409);
+            $original = $task->segments()->orderBy('segment_date')->orderBy('start_time')->first();
+            $anchor = $original ? Carbon::parse(Carbon::parse($original->segment_date)->format('Y-m-d').' '.$original->start_time) : null;
+            $task->delete();
+            $moved = [];
+            if ($anchor) {
+                $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+                $ordered = $candidates->sortBy(fn ($row) => $row->start_date.' '.$row->start_time)->values();
+                $cursor = $anchor->greaterThan($now) ? $anchor : $now;
+                foreach ($ordered as $row) {
+                    $old = Carbon::parse($row->start_date.' '.$row->start_time);
+                    if ($old->lessThanOrEqualTo($anchor)) continue;
+                    $oldEnd = Carbon::parse($row->end_date.' '.$row->end_time);
+                    if ($old->lessThanOrEqualTo($cursor) || (int) $row->estimated_minutes < 1) { if ($oldEnd->gt($cursor)) $cursor = $oldEnd; continue; }
+                    $start = Carbon::parse($row->window_start_date)->startOfDay();
+                    if ($cursor->copy()->startOfDay()->gt($start)) $start = $cursor->copy()->startOfDay();
+                    $limit = Carbon::parse($row->window_end_date)->startOfDay();
+                    if ($row->due_date && Carbon::parse($row->due_date)->startOfDay()->lt($limit)) $limit = Carbon::parse($row->due_date)->startOfDay();
+                    $segments = $scheduler->allocate((int) $task->user_id, $start, $limit, (int) $row->estimated_minutes, $setting, (int) $row->id, $cursor);
+                    if (!$segments) { if ($oldEnd->gt($cursor)) $cursor = $oldEnd; continue; }
+                    $summary = $scheduler->summarize($segments);
+                    $newStart = Carbon::parse($summary['start_date'].' '.$summary['start_time']);
+                    if (!$newStart->lt($old)) { if ($oldEnd->gt($cursor)) $cursor = $oldEnd; continue; }
+                    $candidate = Task::with('segments')->findOrFail($row->id);
+                    $before = $candidate->segments->toArray();
+                    $candidate->segments()->delete();
+                    $scheduler->writeSegments($candidate, $segments);
+                    $candidate->fill(['start_date' => $summary['start_date'], 'start_time' => $summary['start_time'], 'end_date' => $summary['end_date'], 'end_time' => $summary['end_time']])->save();
+                    $moved[] = ['id' => (int) $row->id, 'task_name' => $candidate->task_name, 'before' => $before, 'after' => $segments];
+                    $cursor = Carbon::parse($summary['end_date'].' '.$summary['end_time']);
+                }
+            }
+            if (!$preview) DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => (int) $request->user()->id, 'action' => 'task_trashed', 'details' => json_encode(['task_id' => $taskId, 'reflowed_task_ids' => array_column($moved, 'id')], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            $response = response()->json(['success' => true, 'data' => ['expected_hash' => $hash, 'moved' => $moved]]);
+            return $response;
+        });
+    }
+
+    public function previewDeletionReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        DB::beginTransaction();
+        try {
+            return $this->deletionReflow($request, $workspace, $team, $taskId, $access, $policies, $scheduler, true);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    public function commitDeletionReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        return $this->deletionReflow($request, $workspace, $team, $taskId, $access, $policies, $scheduler, false);
+    }
+
+    public function restore(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($workspace, $team, $taskId, $actor, $access, $policies, $scheduler) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
+            $scope = $access->team($workspace, $team, $actor);
+            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
+            $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            $segments = $task->segments->map(fn ($segment) => $segment->toArray())->all();
+            if ($scheduler->hasOverlap((int) $task->user_id, $segments, $taskId)) return response()->json(['success' => false, 'message' => 'The saved time is no longer available. The task remains in the recycle bin.'], 422);
+            if ($assignment->schedule_mode === 'automatic' && $segments) {
+                $policy = $policies->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
+                if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) return response()->json(['success' => false, 'message' => 'Set team working hours before restoring this automatic task.'], 422);
+                $timezone = $policy['timezone'] ?? config('app.timezone');
+                if ($timezone !== config('app.timezone')) {
+                    $fits = $this->zonedExistingFits($segments, (int) $task->user_id, $taskId, $policy, $timezone);
+                } else {
+                    $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+                    $fits = $scheduler->fitsWorkingHours($segments, $setting);
+                }
+                if (!$fits) return response()->json(['success' => false, 'message' => 'The saved time is outside the member’s current availability. The task remains in the recycle bin.'], 422);
+            }
+            $task->restore();
+            DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_restored', 'details' => json_encode(['task_id' => $taskId], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            return response()->json(['success' => true, 'message' => 'Task restored at its saved times.']);
+        });
+    }
+
+    private function restoreWithReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler, bool $preview)
+    {
+        $data = $request->validate($preview ? [] : ['expected_hash' => 'required|string|size:64']);
+        return DB::transaction(function () use ($request, $workspace, $team, $taskId, $access, $policies, $scheduler, $preview, $data) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $actor = (int) $request->user()->id;
+            $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
+            $scope = $access->team($workspace, $team, $actor);
+            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
+            $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            $original = $task->segments->map(function ($segment) {
+                $data = $segment->toArray();
+                $data['segment_date'] = Carbon::parse($segment->segment_date)->format('Y-m-d');
+                return $data;
+            })->all();
+            if (!$original || $scheduler->hasInternalOverlap($original)) return response()->json(['success' => false, 'message' => 'The saved schedule cannot be restored with reflow.'], 422);
+            $policy = $policies->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
+            if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) return response()->json(['success' => false, 'message' => 'Set team working hours before using reflow.'], 422);
+            $timezone = $policy['timezone'] ?? config('app.timezone');
+            if ($timezone !== config('app.timezone')) return $this->zonedReflow($request, $task, $assignment, $policy, $timezone, true, $preview, $data, $scheduler);
+            $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+            if ($assignment->schedule_mode === 'automatic' && !$scheduler->fitsWorkingHours($original, $setting)) return response()->json(['success' => false, 'message' => 'The saved schedule is outside current availability.'], 422);
+            $conflictIds = [];
+            foreach ($original as $segment) {
+                $ids = DB::table('task_segments as s')->join('task as t', 't.id', '=', 's.task_id')->where('t.user_id', $task->user_id)->whereNull('t.deleted_at')->whereDate('s.segment_date', Carbon::parse($segment['segment_date'])->format('Y-m-d'))->where('s.start_time', '<', $segment['end_time'])->where('s.end_time', '>', $segment['start_time'])->pluck('t.id');
+                foreach ($ids as $id) $conflictIds[(int) $id] = (int) $id;
+            }
+            $rows = DB::table('workspace_task_assignments as a')->join('task as t', 't.id', '=', 'a.task_id')->whereIn('t.id', array_values($conflictIds))->where('a.workspace_id', $workspace)->where('a.team_id', $team)->where('a.assignee_id', $task->user_id)->where('a.schedule_mode', 'automatic')->where('a.timezone', config('app.timezone'))->whereNotNull('a.window_start_date')->whereNotNull('a.window_end_date')->whereNull('t.completed_at')->orderBy('t.id')->get(['t.id', 't.task_name', 't.start_date', 't.start_time', 't.end_date', 't.end_time', 't.due_date', 'a.estimated_minutes', 'a.window_start_date', 'a.window_end_date']);
+            if ($rows->count() !== count($conflictIds)) return response()->json(['success' => false, 'message' => 'A conflicting personal, manual, completed, or other team task cannot be moved.'], 422);
+            if ($rows->isNotEmpty()) {
+                $first = $rows->sortBy(fn ($row) => $row->start_date.' '.$row->start_time)->first();
+                $firstStart = $first->start_date.' '.$first->start_time;
+                $rows = DB::table('workspace_task_assignments as a')->join('task as t', 't.id', '=', 'a.task_id')
+                    ->where('a.workspace_id', $workspace)->where('a.team_id', $team)->where('a.assignee_id', $task->user_id)
+                    ->where('a.schedule_mode', 'automatic')->where('a.timezone', config('app.timezone'))->whereNotNull('a.window_start_date')->whereNotNull('a.window_end_date')
+                    ->whereNull('t.deleted_at')->whereNull('t.completed_at')->whereNotNull('t.start_date')->whereNotNull('t.start_time')
+                    ->orderBy('t.id')->get(['t.id', 't.task_name', 't.start_date', 't.start_time', 't.end_date', 't.end_time', 't.due_date', 'a.estimated_minutes', 'a.window_start_date', 'a.window_end_date'])
+                    ->filter(fn ($row) => $row->start_date.' '.$row->start_time >= $firstStart)->values();
+            }
+            $now = Carbon::now()->startOfMinute()->addMinute();
+            $hash = hash_hmac('sha256', json_encode(['schedule' => $this->scheduleHash($task), 'conflicts' => $rows, 'minute' => $now->toIso8601String()], JSON_THROW_ON_ERROR), (string) config('app.key'));
+            if (!$preview && !hash_equals($hash, $data['expected_hash'])) return response()->json(['success' => false, 'message' => 'The schedule changed. Preview the restore again.'], 409);
+            $plans = [];
+            foreach ($rows as $row) {
+                $candidate = Task::with('segments')->findOrFail($row->id);
+                $plans[$row->id] = $candidate->segments->toArray();
+                $candidate->segments()->delete();
+            }
+            $task->restore();
+            $summary = $scheduler->summarize($original);
+            $cursor = Carbon::parse($summary['end_date'].' '.$summary['end_time']);
+            if ($now->gt($cursor)) $cursor = $now;
+            $moved = [];
+            foreach ($rows->sortBy(fn ($row) => $row->start_date.' '.$row->start_time)->values() as $row) {
+                $previous = array_map(function ($segment) {
+                    $segment['segment_date'] = Carbon::parse($segment['segment_date'])->format('Y-m-d');
+                    return array_intersect_key($segment, array_flip(['id', 'segment_date', 'start_time', 'end_time', 'allocated_minutes', 'sequence', 'created_at', 'updated_at']));
+                }, $plans[$row->id]);
+                $oldStart = Carbon::parse($row->start_date.' '.$row->start_time);
+                if ($previous && $oldStart->greaterThanOrEqualTo($cursor) && !$scheduler->hasOverlap((int) $task->user_id, $previous, (int) $row->id)) {
+                    $candidate = Task::findOrFail($row->id);
+                    $scheduler->writeSegments($candidate, $previous);
+                    $oldSummary = $scheduler->summarize($previous);
+                    $cursor = Carbon::parse($oldSummary['end_date'].' '.$oldSummary['end_time']);
+                    continue;
+                }
+                if ($oldStart->gt($cursor)) $cursor = $oldStart;
+                $start = Carbon::parse($row->window_start_date)->startOfDay();
+                if ($cursor->copy()->startOfDay()->gt($start)) $start = $cursor->copy()->startOfDay();
+                $limit = Carbon::parse($row->window_end_date)->startOfDay();
+                if ($row->due_date && Carbon::parse($row->due_date)->startOfDay()->lt($limit)) $limit = Carbon::parse($row->due_date)->startOfDay();
+                $segments = $scheduler->allocate((int) $task->user_id, $start, $limit, (int) $row->estimated_minutes, $setting, (int) $row->id, $cursor);
+                if (!$segments) throw \Illuminate\Validation\ValidationException::withMessages(['schedule' => 'Conflicting work cannot fit within its scheduling window. No changes were made.']);
+                $candidate = Task::findOrFail($row->id);
+                $new = $scheduler->summarize($segments);
+                $scheduler->writeSegments($candidate, $segments);
+                $candidate->fill(['start_date' => $new['start_date'], 'start_time' => $new['start_time'], 'end_date' => $new['end_date'], 'end_time' => $new['end_time']])->save();
+                $moved[] = ['id' => (int) $row->id, 'task_name' => $candidate->task_name, 'before' => $plans[$row->id], 'after' => $segments];
+                $cursor = Carbon::parse($new['end_date'].' '.$new['end_time']);
+            }
+            if (!$preview) DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_restored', 'details' => json_encode(['task_id' => $taskId, 'reflowed_task_ids' => array_column($moved, 'id')], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            return response()->json(['success' => true, 'data' => ['expected_hash' => $hash, 'moved' => $moved]]);
+        });
+    }
+
+    public function previewRestoreReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        DB::beginTransaction();
+        try { return $this->restoreWithReflow($request, $workspace, $team, $taskId, $access, $policies, $scheduler, true); }
+        finally { DB::rollBack(); }
+    }
+
+    public function commitRestoreReflow(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        return $this->restoreWithReflow($request, $workspace, $team, $taskId, $access, $policies, $scheduler, false);
+    }
+
+    public function reassign(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TaskSchedulingService $scheduler, TeamSchedulePolicy $policies)
+    {
+        $data = $request->validate(['assignee_id' => 'required|integer|min:1', 'expected_assignee_id' => 'required|integer|min:1']);
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($workspace, $team, $taskId, $data, $actor, $access, $scheduler, $policies) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->lockForUpdate()->first();
+            abort_unless($assignment, 404);
+            $assignee = (int) $data['assignee_id'];
+            DB::table('users')->whereIn('id', array_unique([(int) $assignment->assignee_id, $assignee]))->orderBy('id')->lockForUpdate()->get();
+            $teamScope = $access->team($workspace, $team, $actor);
+            abort_unless($teamScope->can_manage, 403);
+            if ((int) $assignment->assignee_id !== (int) $data['expected_assignee_id']) {
+                return response()->json(['success' => false, 'message' => 'The assignment changed. Refresh and try again.'], 409);
+            }
+            $access->requireEligibleAssignee($workspace, $team, $assignee);
+            $task = Task::whereKey($taskId)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            $segments = DB::table('task_segments')->where('task_id', $taskId)->get()->map(fn ($segment) => (array) $segment)->all();
+            if ($scheduler->hasOverlap($assignee, $segments, $taskId)) {
+                return response()->json(['success' => false, 'message' => 'The selected member is unavailable during this task.'], 422);
+            }
+            if ($assignment->schedule_mode === 'automatic' && $assignee !== (int) $assignment->assignee_id) {
+                $policy = $policies->resolve($workspace, $teamScope->department_id, $team, $assignee)['settings'];
+                if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) return response()->json(['success' => false, 'message' => 'The selected member has no working hours.'], 422);
+                $timezone = $policy['timezone'] ?? config('app.timezone');
+                if ($timezone !== config('app.timezone')) {
+                    $fits = $this->zonedExistingFits($segments, $assignee, $taskId, $policy, $timezone);
+                } else {
+                    $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+                    $fits = $scheduler->fitsWorkingHours($segments, $setting);
+                }
+                if (!$fits) return response()->json(['success' => false, 'message' => 'The task does not fit the selected member’s working hours.'], 422);
+            }
+            if ($assignee !== (int) $assignment->assignee_id) {
+                $task->user_id = $assignee;
+                $task->save();
+                DB::table('workspace_task_assignments')->where('task_id', $taskId)->update(['assignee_id' => $assignee, 'updated_at' => now()]);
+                DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_reassigned', 'details' => json_encode(['task_id' => $taskId, 'before_assignee_id' => (int) $assignment->assignee_id, 'assignee_id' => $assignee], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            }
+            return response()->json(['success' => true]);
+        });
+    }
+
+    public function index(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access)
+    {
+        $actor = (int) $request->user()->id;
+        $teamScope = $access->team($workspace, $team, $actor);
+        abort_unless($teamScope->can_manage || $teamScope->is_member, 403);
+        $query = DB::table('workspace_task_assignments as assignment')
+            ->join('task', 'task.id', '=', 'assignment.task_id')
+            ->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)
+            ->whereNull('task.deleted_at');
+        if (!$teamScope->can_manage) $query->where('assignment.assignee_id', $actor);
+        $tasks = $query->orderByDesc('task.id')->get(['task.id', 'task.task_name', 'task.description', 'task.priority', 'task.due_date', 'task.completed_at', 'assignment.assignee_id', 'assignment.estimated_minutes', 'assignment.schedule_mode', 'assignment.timezone']);
+        $segments = DB::table('task_segments')->whereIn('task_id', $tasks->pluck('id'))->orderBy('segment_date')->orderBy('sequence')->get()->groupBy('task_id');
+        $tasks->each(fn ($task) => $task->segments = app(ZonedTaskPlanner::class)->displaySegments($segments->get($task->id, collect())->values(), $task->timezone ?? config('app.timezone')));
+        return response()->json(['success' => true, 'data' => $tasks]);
+    }
+
+    public function store(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        $data = $request->validate([
+            'task_name' => 'required|string|max:255', 'description' => 'nullable|string', 'assignee_id' => 'required|integer|min:1',
+            'estimated_minutes' => 'required|integer|min:1|max:10080', 'priority' => 'nullable|string|max:100', 'due_date' => 'nullable|date_format:Y-m-d',
+            'schedule_mode' => ['required', Rule::in(['automatic', 'manual'])], 'start_date' => 'required|date_format:Y-m-d',
+            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date', 'start_time' => 'nullable|date_format:H:i', 'end_time' => 'nullable|date_format:H:i', 'expected_timezone' => 'sometimes|timezone', 'start_occurrence' => 'nullable|in:first,second', 'end_occurrence' => 'nullable|in:first,second',
+        ]);
+        if (!empty($data['due_date']) && $data['end_date'] > $data['due_date']) {
+            return response()->json(['success' => false, 'message' => 'The scheduling window must end by the task deadline.'], 422);
+        }
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($data, $workspace, $team, $actor, $access, $policies, $scheduler) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $assignee = (int) $data['assignee_id'];
+            abort_unless(DB::table('users')->where('id', $assignee)->lockForUpdate()->first(), 422);
+            $teamScope = $access->team($workspace, $team, $actor);
+            abort_unless($teamScope->can_manage || ($teamScope->is_member && $assignee === $actor), 403);
+            $access->requireEligibleAssignee($workspace, $team, $assignee);
+            $policy = $policies->resolve($workspace, $teamScope->department_id, $team, $assignee)['settings'];
+            $timezone = $policy['timezone'] ?? config('app.timezone');
+            if (isset($data['expected_timezone']) && $data['expected_timezone'] !== $timezone) return response()->json(['success' => false, 'message' => 'The assignee timezone changed. Review the updated timezone and try again.'], 409);
+            if ($timezone !== config('app.timezone')) {
+                $schedule = ['mode' => $data['schedule_mode'], 'start_date' => $data['start_date'], 'end_date' => $data['end_date'], 'start_time' => $data['start_time'] ?? null, 'end_time' => $data['end_time'] ?? null, 'estimated_minutes' => $data['estimated_minutes'], 'start_occurrence' => $data['start_occurrence'] ?? null, 'end_occurrence' => $data['end_occurrence'] ?? null];
+                $segments = $this->zonedSegments($assignee, $schedule, $policy, $timezone);
+            } elseif ($data['schedule_mode'] === 'automatic') {
+                if (!isset($policy['weekly_hours']) && (empty($policy['working_days']) || empty($policy['start_work_time']) || empty($policy['end_work_time']))) {
+                    return response()->json(['success' => false, 'message' => 'Set team working hours or choose manual scheduling.'], 422);
+                }
+                $breakStart = $policy['start_break_time'] ?? null;
+                $breakEnd = $policy['end_break_time'] ?? null;
+                if (!isset($policy['weekly_hours']) && ($policy['start_work_time'] >= $policy['end_work_time'] || (($breakStart === null) !== ($breakEnd === null))
+                    || ($breakStart !== null && ($breakStart < $policy['start_work_time'] || $breakEnd > $policy['end_work_time'] || $breakStart >= $breakEnd)))) {
+                    return response()->json(['success' => false, 'message' => 'Check the inherited team working hours and break.'], 422);
+                }
+                $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null,
+                    'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null,
+                    'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
+                $segments = $scheduler->allocate($assignee, Carbon::parse($data['start_date']), Carbon::parse($data['end_date']), $data['estimated_minutes'], $setting);
+            } else {
+                if (empty($data['start_time']) || empty($data['end_time'])) return response()->json(['success' => false, 'message' => 'Enter a start and end time.'], 422);
+                if (!$this->validLocalManualRange($data['start_date'], $data['start_time'], $data['end_date'], $data['end_time'], config('app.timezone'))) return response()->json(['success' => false, 'message' => 'Choose unambiguous local times outside the daylight-saving transition.'], 422);
+                $setting = (object) ['working_days' => '1,2,3,4,5,6,7', 'start_work_time' => '00:00:00', 'end_work_time' => '23:59:59', 'start_break_time' => null, 'end_break_time' => null, 'holidays' => collect()];
+                $segments = $scheduler->allocateManual($assignee, Carbon::parse($data['start_date'].' '.$data['start_time']), Carbon::parse($data['end_date'].' '.$data['end_time']), $data['estimated_minutes'], $setting);
+            }
+            if (!$segments) return response()->json(['success' => false, 'message' => 'The full task does not fit or the assignee has a conflicting task.'], 422);
+            $summary = $scheduler->summarize($segments);
+            $task = Task::create(['user_id' => $assignee, 'task_name' => $data['task_name'], 'description' => $data['description'] ?? null,
+                'hour' => (int) ceil($data['estimated_minutes'] / 60), 'priority' => $data['priority'] ?? null, 'due_date' => $data['due_date'] ?? null, 'status' => 1,
+                'start_date' => $summary['start_date'], 'end_date' => $summary['end_date'], 'start_time' => $summary['start_time'], 'end_time' => $summary['end_time']]);
+            DB::table('workspace_task_assignments')->insert(['task_id' => $task->id, 'workspace_id' => $workspace, 'department_id' => $teamScope->department_id, 'team_id' => $team,
+                'assignee_id' => $assignee, 'created_by' => $actor, 'estimated_minutes' => $data['estimated_minutes'], 'schedule_mode' => $data['schedule_mode'], 'timezone' => $timezone, 'window_start_date' => $data['start_date'], 'window_end_date' => $data['end_date'], 'created_at' => now(), 'updated_at' => now()]);
+            $scheduler->writeSegments($task, $segments);
+            DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_assigned', 'details' => json_encode(['task_id' => $task->id, 'assignee_id' => $assignee], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            return response()->json(['success' => true, 'data' => ['id' => $task->id]], 201);
+        });
+    }
+}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Models\Task;
 use App\Models\SlotSetting;
 use App\Models\Holiday;
@@ -28,9 +29,13 @@ class TaskController extends Controller
 
     public function activities(Request $request)
     {
-        $activities = DB::table('task_activities as activity')
+        $query = DB::table('task_activities as activity')
             ->leftJoin('users as actor', 'actor.id', '=', 'activity.actor_id')
-            ->where('activity.owner_id', $request->user()->id)
+            ->where('activity.owner_id', $request->user()->id);
+        if (Schema::hasTable('workspace_task_assignments')) {
+            $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('workspace_task_assignments as assignment')->whereColumn('assignment.task_id', 'activity.task_id'));
+        }
+        $activities = $query
             ->orderByDesc('activity.id')
             ->limit(50)
             ->get(['activity.task_id', 'activity.action', 'activity.changes', 'activity.created_at', 'actor.first_name', 'actor.last_name']);
@@ -73,7 +78,7 @@ class TaskController extends Controller
 
     public function getTask(Request $request) {
         $userID = $request->id;
-        $data = Task::with('segments')->where('user_id', $userID)->orderByDesc('id')->get();
+        $data = Task::personal()->with('segments')->where('user_id', $userID)->orderByDesc('id')->get();
         $data->each(fn ($task) => $task->setAttribute('total_allocated_minutes', (int) $task->segments->sum('allocated_minutes')));
 
         return response()->json([
@@ -379,7 +384,7 @@ class TaskController extends Controller
     {
         $userID = $request->user_id;
         
-        $lastTask = Task::where('user_id', $userID)
+        $lastTask = Task::personal()->where('user_id', $userID)
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->first();
@@ -2023,7 +2028,7 @@ class TaskController extends Controller
     private function restoreReflowCandidates(Task $restoreTask, array $originalSegments, array $excludedTaskIds = [])
     {
         $anchor = $this->taskScheduleAnchor($restoreTask);
-        return Task::with('segments')->where('user_id', $restoreTask->user_id)
+        return Task::personal()->with('segments')->where('user_id', $restoreTask->user_id)
             ->whereNull('deleted_at')->whereNotIn('id', array_merge([$restoreTask->id], $excludedTaskIds))
             ->orderBy('id')->lockForUpdate()->get()
             ->filter(function ($candidate) use ($anchor, $originalSegments) {
@@ -2114,7 +2119,7 @@ class TaskController extends Controller
 
     private function getLaterScheduledTasks(int $userId, Carbon $anchor, array $excludedIds)
     {
-        return Task::with('segments')->where('user_id', $userId)->whereNull('deleted_at')
+        return Task::personal()->with('segments')->where('user_id', $userId)->whereNull('deleted_at')
             ->whereNotIn('id', $excludedIds)->orderBy('id')->lockForUpdate()->get()
             ->filter(fn ($task) => $task->segments->isNotEmpty() && $this->taskScheduleAnchor($task)->gt($anchor))
             ->sortBy(fn ($task) => $this->taskScheduleAnchor($task)->format('Y-m-d H:i:s') . '|' . str_pad((string) $task->id, 12, '0', STR_PAD_LEFT))
@@ -2126,7 +2131,7 @@ class TaskController extends Controller
     {
         $date = $anchor->format('Y-m-d');
         $time = $anchor->format('H:i:s');
-        return Task::with('segments')->where('user_id', $userId)->whereNull('deleted_at')
+        return Task::personal()->with('segments')->where('user_id', $userId)->whereNull('deleted_at')
             ->whereNotIn('id', $excludedIds)
             ->whereHas('segments', fn ($query) => $query->whereDate('segment_date', '>', $date)
                 ->orWhere(fn ($sameDay) => $sameDay->whereDate('segment_date', $date)->where('end_time', '>', $time)))
@@ -2239,7 +2244,7 @@ class TaskController extends Controller
     }
 
     public function getDeletedData(Request $request) {
-        $data = Task::onlyTrashed()->with('segments')->where('user_id', $request->id)->get();
+        $data = Task::onlyTrashed()->personal()->with('segments')->where('user_id', $request->id)->get();
         $data->each(fn ($task) => $task->setAttribute('total_allocated_minutes', (int) $task->segments->sum('allocated_minutes')));
 
         return response()->json([

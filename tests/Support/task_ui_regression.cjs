@@ -5,7 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body><div id="test-root"></div></body></html>', { url: 'http://127.0.0.1:8108' });
-for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
+for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'FormData', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
 global.IS_REACT_ACT_ENVIRONMENT = true;
 global.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
@@ -37,6 +37,7 @@ let getHandler = async () => ({});
 let postHandler = async () => ({ success: true });
 require.cache[source('pages/api/ApiCalls.ts')] = { exports: { get: (...args) => getHandler(...args), post: async (...args) => { posts.push(args); return postHandler(...args); } } };
 require.cache[source('components/Alerts.tsx')] = { exports: { __esModule: true, default: () => ({ coloredToast: (...args) => toasts.push(args) }) } };
+require.cache[source('components/TaskAttachments.tsx')] = { exports: { __esModule: true, default: () => null } };
 require.cache[require.resolve('sweetalert2')] = { exports: { __esModule: true, default: { fire: async options => { popups.push(options); return { isConfirmed: false }; } } } };
 const TaskTable = require(source('components/TaskTable.tsx')).default;
 const SelectField = require(source('components/SelectField.tsx')).default;
@@ -44,6 +45,10 @@ const Sidebar = require(source('components/Layouts/Sidebar.tsx')).default;
 const CreateTask = require(source('pages/Task/createTask.tsx')).default;
 const EditTask = require(source('pages/Task/editTask.tsx')).default;
 const Calendar = require(source('pages/Calendar.tsx')).default;
+const Workspaces = require(source('pages/Workspaces.tsx')).default;
+const WeeklyHours = require(source('pages/WeeklyHours.tsx')).default;
+const TeamTasks = require(source('pages/TeamTasks.tsx')).default;
+const RepeatedHourFields = require(source('components/RepeatedHourFields.tsx')).default;
 const { toYmd } = require(source('pages/dashboard/dashboardData.ts'));
 const container = document.getElementById('test-root');
 let root;
@@ -72,12 +77,27 @@ async function input(id, value) {
 }
 async function select(id, label) {
     await event(document.getElementById(id), 'keydown', { key: 'ArrowDown', code: 'ArrowDown' });
-    const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === label);
+    const option = [...document.querySelectorAll('[role="option"]')].find(node => node.textContent === label || node.querySelector('.assignee-name')?.textContent === label);
     assert.ok(option, `Missing option ${label}`);
     await event(option, 'click');
 }
 
 (async () => {
+    await render(React.createElement('form', { id: 'dst-form' }, React.createElement(RepeatedHourFields)));
+    check(new FormData(document.getElementById('dst-form')).get('start_occurrence') === '', 'Repeated-hour form requires unique times initially');
+    await event(container.querySelector('summary'), 'click');
+    container.querySelector('details').open = true;
+    await select('dst-start-occurrence', 'First occurrence (earlier)');
+    await select('dst-end-occurrence', 'Second occurrence (later)');
+    check(new FormData(document.getElementById('dst-form')).get('start_occurrence') === 'first', 'Create form submits the selected start occurrence');
+    check(new FormData(document.getElementById('dst-form')).get('end_occurrence') === 'second', 'Create form independently submits the selected end occurrence');
+    function ControlledOccurrences() {
+        const [start, setStart] = React.useState('first');
+        return React.createElement(RepeatedHourFields, { start, onStart: setStart });
+    }
+    await render(React.createElement(ControlledOccurrences));
+    await select('dst-start-occurrence', 'Second occurrence (later)');
+    check(container.querySelector('input[name="start_occurrence"]').value === 'second', 'Edit form propagates controlled occurrence changes');
     localStorage.setItem('username', 'QA Workspace');
     localStorage.setItem('user_id', '7');
     function TableFixture() {
@@ -126,6 +146,7 @@ async function select(id, label) {
         return React.createElement(Sidebar, { compact, onToggleCompact: () => setCompact(value => !value) });
     }
     await render(React.createElement(MemoryRouter, { initialEntries: ['/tasklist'] }, React.createElement(SidebarFixture)));
+    check(Boolean(container.querySelector('a[href="/workspaces?section=tasks"]')) && Boolean(container.querySelector('a[href="/workspaces?section=hours"]')), 'Workspace sidebar exposes separate task and working-hours pages');
     check(container.querySelector('a[href="/tasklist"]').getAttribute('aria-current') === 'page', 'Task navigation active state preserved');
     await event(container.querySelector('.orbit-nav-group h2 button'), 'click');
     check(container.querySelector('.orbit-nav-items').hidden && localStorage.getItem('sidebar-sections').includes('work'), 'Collapsible group preference persists');
@@ -155,6 +176,10 @@ async function select(id, label) {
     const editor = key => React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { key, initialEntries: ['/tasks/edit/1'] }, React.createElement(Routes, null,
         React.createElement(Route, { path: '/tasks/edit/:id', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/tasklist', element: React.createElement('p', null, 'Saved') })))));
     await render(editor('manual'));
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Pending · Complete task')), 'click');
+    check(posts.some(([path, data]) => path === 'task/1/completion' && data.completed === true) && container.textContent.includes('Completed · Reopen task'), 'Edit task can mark progress complete');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Completed · Reopen task')), 'click');
+    check(posts.some(([path, data]) => path === 'task/1/completion' && data.completed === false), 'Edit task can reopen completed work');
     await input('hours', '2');
     check(!document.getElementById('endTime').disabled, 'Manual duration change leaves end time editable');
     await input('startTime', '21:00');
@@ -200,6 +225,185 @@ async function select(id, label) {
     check(container.textContent === 'Editing calendar task 42', 'Clicking a scheduled task opens its correct editor');
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
 
+    const organizations = [{ id: 8, name: 'Review workspace', role: 'member', status: 'pending' }];
+    getHandler = async url => url === 'workspaces' ? { success: true, data: organizations } : url.includes('/schedule/') ? { success: true, data: { settings: {}, sources: {} } } : {
+        success: true, data: { workspace: { id: 9, name: 'TaskOrbit QA' }, role: 'owner', departments: [], members: [] },
+    };
+    postHandler = async url => {
+        if (url === 'workspaces') {
+            organizations.push({ id: 9, name: 'TaskOrbit QA', role: 'owner', status: 'active' });
+            return { success: true, data: { id: 9 } };
+        }
+        if (url === 'workspaces/9/invitations') return { success: true, data: { code: 'sample-invitation-code' } };
+        return { success: false, message: 'Unexpected request.' };
+    };
+    await render(React.createElement(MemoryRouter, { initialEntries: ['/workspaces'] }, React.createElement(Workspaces)));
+    check(container.textContent.includes('Awaiting approval') && ![...container.querySelectorAll('button')].some(button => button.textContent === 'Open'), 'Pending workspace cannot be opened');
+    const workspaceName = container.querySelector('input[name="name"]');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(workspaceName, 'TaskOrbit QA');
+        workspaceName.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    posts.length = 0;
+    await event(workspaceName.form, 'submit');
+    check(posts.length === 1 && posts[0][0] === 'workspaces' && posts[0][1].name === 'TaskOrbit QA', 'Workspace form sends its name');
+    check(container.textContent.includes('Members and roles') && Boolean(container.querySelector('a[href="/"]')), 'Created workspace opens with Personal navigation');
+    check(container.textContent.includes('How people join') && container.textContent.includes('Approve their request'), 'Invitation and approval flow is explained');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Create invitation code'), 'click');
+    check(container.querySelector('input[readonly]')?.value === 'sample-invitation-code', 'Created invitation code is shown for sharing');
+    check(!container.textContent.includes('New department name'), 'Only the current setup step is shown');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
+    check(container.textContent.includes('New department name') && !container.textContent.includes('How people join'), 'Department setup opens as a separate step');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
+    check(container.textContent.includes('No team selected'), 'Task step explains why a team is required');
+    getHandler = async url => url.includes('/members/') ? { success: true, data: { resolved_timezone: url.includes('/members/5/') ? 'Asia/Karachi' : 'America/New_York' } } : { success: true, data: [] };
+    let openedMembers = false;
+    const teamFixture = { id: 3, name: 'Design', can_manage: true, members: [] };
+    await render(React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 1, onManageMembers: () => { openedMembers = true; } }));
+    check(container.textContent.includes('Add people to this team first'), 'Empty team explains why assignees are unavailable');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Manage team members'), 'click');
+    check(openedMembers, 'Empty team provides a direct route to member management');
+    teamFixture.members = [{ id: 4, first_name: 'Alex', last_name: 'Medy', email: 'alex@example.test' }, { id: 5, first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test' }];
+    let assignment;
+    await render(React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async (path, data) => { assignment = { path, data }; return 22; }, onManageMembers: () => {} }));
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
+    await input('team-task-assignee', 'alex@example.test');
+    await select('team-task-assignee', 'Alex Medy');
+    check(document.body.textContent.includes('Alex Medy') && !document.querySelector('.team-create-form select'), 'Team assignee is available in the themed selector');
+    check(document.body.textContent.includes('Dates and times use America/New_York'), 'Task creation displays the selected member timezone');
+    await select('team-task-assignee', 'Sam Lee');
+    check(document.body.textContent.includes('Dates and times use Asia/Karachi'), 'Changing assignee refreshes the timezone');
+    await select('team-task-assignee', 'Alex Medy');
+    for (const [name, value] of [['task_name', 'Assigned work'], ['duration_hours', '1.5'], ['start_date', '2030-01-07'], ['end_date', '2030-01-07']]) {
+        const field = document.querySelector(`.team-create-form [name="${name}"]`);
+        await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    }
+    await event(document.querySelector('.team-create-form'), 'submit');
+    check(assignment.data.assignee_id === 4 && assignment.data.schedule_mode === 'automatic' && assignment.data.estimated_minutes === 90 && assignment.data.expected_timezone === 'America/New_York' && !('duration_hours' in assignment.data), 'Team hours and the displayed assignee timezone are submitted together');
+    await render(React.createElement(TeamTasks, { workspace: 9, team: { ...teamFixture, can_manage: false, self_member_id: 4 }, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} }));
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
+    check(Boolean(document.querySelector('.team-create-panel')) && document.body.textContent.includes('Alex Medy'), 'A team member can create a task for themselves in the drawer');
+    getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, timezone: 'America/New_York', segments: [{ segment_date: '2031-11-02', start_time: '11:30', end_time: '12:00', display_start_date: '2031-11-02', display_start_time: '01:30', display_end_date: '2031-11-02', display_end_time: '02:00', display_start_offset: '-05:00', display_end_offset: '-05:00' }] }] });
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
+    check(Boolean(container.querySelector('.team-task-link')) && container.textContent.includes('Design review'), 'Team tasks appear in a list row');
+    const originalTeamFire = require('sweetalert2').default.fire;
+    check(container.textContent.includes('01:30') && container.textContent.includes('America/New_York') && container.textContent.includes('UTC-05:00'), 'Team listing displays source timezone schedule and UTC offset');
+    const teamDialogs = [];
+    require('sweetalert2').default.fire = async options => { teamDialogs.push(options); return { isConfirmed: true }; };
+    const zonedPreviewSegment = { segment_date: '2030-11-03', start_time: '10:00', end_time: '11:00', display_start_date: '2030-11-03', display_start_time: '01:00', display_end_time: '01:00', display_start_offset: '-04:00', display_end_offset: '-05:00' };
+    postHandler = async url => url.endsWith('/delete-reflow-preview') ? { success: true, data: { expected_hash: 'c'.repeat(64), moved: [{ task_name: 'Design review', before: [zonedPreviewSegment], after: [zonedPreviewSegment] }] } } : { success: true };
+    let teamDelete;
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async (path, data) => { teamDelete = [path, data]; return true; }, create: async () => 22, onManageMembers: () => {} })));
+    posts.length = 0;
+    await event(container.querySelector('[aria-label="Move Design review to recycle bin"]'), 'click');
+    check(posts[0][0].endsWith('/delete-reflow-preview') && teamDelete[0].endsWith('/delete-reflow') && teamDelete[1].expected_hash === 'c'.repeat(64), 'Team deletion previews reflow before guarded commit');
+    check(teamDialogs[1].text.includes('01:00–01:00 (UTC-04:00 → UTC-05:00)') && !teamDialogs[1].text.includes('10:00–11:00'), 'Reflow preview shows source timezone and DST offsets');
+    getHandler = async url => url.endsWith('/trash') ? { success: true, data: [{ id: 43, task_name: 'Deleted work', assignee_id: 4, deleted_at: '2030-01-07' }] } : { success: true, data: [] };
+    postHandler = async url => url.endsWith('/restore-reflow-preview') ? { success: true, data: { expected_hash: 'd'.repeat(64), moved: [] } } : { success: true };
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Team recycle bin')), 'click');
+    posts.length = 0; teamDelete = undefined;
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Restore')), 'click');
+    check(posts[0][0].endsWith('/restore-reflow-preview') && teamDelete[0].endsWith('/restore-reflow') && teamDelete[1].expected_hash === 'd'.repeat(64), 'Team restore previews reflow before guarded commit');
+    require('sweetalert2').default.fire = originalTeamFire;
+    getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, segments: [] }] });
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
+    const teamSearch = container.querySelector('[aria-label="Search team tasks"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(teamSearch, 'not found'); teamSearch.dispatchEvent(new Event('input', { bubbles: true })); });
+    check(container.textContent.includes('No tasks match these filters.'), 'Team task search filters the list');
+    let teamScheduleHash = 'a'.repeat(64);
+    let teamScheduleMode = 'manual';
+    let teamSavedTimezone = ''; let teamCurrentTimezone = '';
+    getHandler = async url => url === 'workspaces/9/teams/3/tasks/42/edit' ? { ...fixture, editdata: { ...fixture.editdata, id: 42, user_id: 4, task_name: 'Team work' }, schedule_window: { window_start_date: '2030-01-07', window_end_date: '2030-01-09', schedule_mode: teamScheduleMode }, saved_timezone: teamSavedTimezone, schedule_timezone: teamCurrentTimezone, schedule_hash: teamScheduleHash, self_member_id: 4, team_members: [{ id: 4, first_name: 'Alex', last_name: 'Medy' }, { id: 5, first_name: 'Sam', last_name: 'Lee' }] } : {};
+    postHandler = async () => ({ success: true, message: 'Saved' });
+    await render(React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { initialEntries: ['/workspaces/9/teams/3/tasks/42/edit'] }, React.createElement(Routes, null, React.createElement(Route, { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/workspaces', element: React.createElement('p', null, 'Team list') }))))));
+    check(container.textContent.includes('Team scheduling checks availability') && !document.getElementById('hours').disabled, 'Team edit allows schedule changes with conflict checks');
+    check(document.getElementById('startDate').value === '2030-01-07' && document.getElementById('endDate').value === '2030-01-09', 'Team editor preserves the allowed date window');
+    postHandler = async () => ({ success: false, message: 'Schedule conflict' });
+    posts.length = 0; toasts.length = 0;
+    await select('team-edit-assignee', 'Sam Lee');
+    check(posts[0][0] === 'workspaces/9/teams/3/tasks/42/reassign' && posts[0][1].expected_assignee_id === 4 && posts[0][1].assignee_id === 5 && container.textContent.includes('Alex Medy') && toasts.some(item => item[0] === 'danger'), 'Failed automatic reassignment restores the previous member and shows an error');
+    postHandler = async () => ({ success: true, message: 'Saved' });
+    posts.length = 0; toasts.length = 0;
+    teamScheduleHash = 'b'.repeat(64);
+    await select('team-edit-assignee', 'Sam Lee');
+    check(posts.length === 1 && posts[0][1].assignee_id === 5 && container.textContent.includes('Sam Lee') && toasts.some(item => item[0] === 'success') && !container.textContent.includes('Save assignee'), 'Changing assignee saves immediately and shows a success alert');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Assign to me'), 'click');
+    check(posts[1][1].assignee_id === 4 && posts[1][1].expected_assignee_id === 5, 'Assign to me uses authenticated team membership and saves immediately');
+    await input('hours', '2');
+    await input('endTime', '11:00');
+
+    postHandler = async () => ({ success: false, message: 'Preview stopped for test' });
+    posts.length = 0;
+    await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
+    check(posts[0][0].endsWith('/schedule-preview') && posts[0][1].schedule.expected_hash === teamScheduleHash, 'Reassignment refreshes the schedule token before preview');
+    postHandler = async () => ({ success: true, message: 'Saved' });
+    await render(React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { initialEntries: ['/workspaces/9/teams/3/tasks/42/edit'] }, React.createElement(Routes, null, React.createElement(Route, { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/workspaces', element: React.createElement('p', null, 'Team list') }))))));
+    await input('name', 'Updated team work');
+    posts.length = 0;
+    await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
+    check(posts[0][0] === 'workspaces/9/teams/3/tasks/42/update' && posts[0][1].task_name === 'Updated team work' && !('hour' in posts[0][1]), 'Team edit saves only scoped task details');
+    await render(React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { initialEntries: ['/workspaces/9/teams/3/tasks/42/edit'] }, React.createElement(Routes, null, React.createElement(Route, { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/workspaces', element: React.createElement('p', null, 'Team list') }))))));
+    await input('hours', '2');
+    await input('endTime', '11:00');
+    const manualStart = document.getElementById('startTime');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(manualStart, '09:30');
+        manualStart.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    postHandler = async url => url.endsWith('/schedule-preview') ? { success: true, segments: [{ segment_date: '2030-01-07', start_time: '09:00', end_time: '11:00' }] } : { success: true, message: 'Saved' };
+    const originalFire = require('sweetalert2').default.fire;
+    require('sweetalert2').default.fire = async () => ({ isConfirmed: false });
+    posts.length = 0;
+    await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
+    check(posts.length === 1 && posts[0][0].endsWith('/schedule-preview'), 'Cancelling a team schedule preview does not save');
+    check(posts[0][1].schedule.start_time === '09:30', 'Manual native time input is reflected in the preview without a change event');
+    require('sweetalert2').default.fire = async () => ({ isConfirmed: true });
+    posts.length = 0;
+    await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
+    check(posts.length === 2 && posts[1][0].endsWith('/update') && posts[1][1].schedule.estimated_minutes === 120 && posts[1][1].schedule.expected_hash === teamScheduleHash, 'Confirmed team schedule sends duration and refreshed concurrency token');
+    require('sweetalert2').default.fire = originalFire;
+    teamScheduleMode = 'automatic';
+    postHandler = async () => ({ success: true, message: 'Saved' });
+    await render(React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { initialEntries: ['/workspaces/9/teams/3/tasks/42/edit'] }, React.createElement(Routes, null, React.createElement(Route, { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/workspaces', element: React.createElement('p', null, 'Team list') }))))));
+    await input('name', 'Metadata only');
+    posts.length = 0;
+    await event(container.querySelector('.task-editor-footer .btn-primary'), 'click');
+    check(posts.length === 1 && posts[0][0].endsWith('/update') && !posts[0][1].schedule, 'Editing metadata on an automatic task does not reschedule it');
+    teamScheduleMode = 'manual'; teamSavedTimezone = 'America/New_York'; teamCurrentTimezone = 'Asia/Karachi';
+    await render(React.createElement(Provider, { store: createStore((state = {}) => state) }, React.createElement(I18nextProvider, { i18n }, React.createElement(MemoryRouter, { initialEntries: ['/workspaces/9/teams/3/tasks/42/edit'] }, React.createElement(Routes, null, React.createElement(Route, { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: React.createElement(EditTask) }), React.createElement(Route, { path: '/workspaces', element: React.createElement('p', null, 'Team list') }))))));
+    check(container.textContent.includes('The saved schedule uses America/New_York') && document.getElementById('startDate').value === '' && document.getElementById('endDate').value === '' && document.getElementById('startTime').value === '' && document.getElementById('endTime').value === '', 'Timezone changes do not prefill old wall-clock dates or times as current values');
+    getHandler = async () => ({ success: true, data: { settings: { working_days: [1, 2, 3, 4, 5], start_work_time: '09:00', end_work_time: '18:00' } } });
+    let savedHours;
+    await render(React.createElement(WeeklyHours, { title: 'Team hours', path: 'schedule/test', canManage: true, busy: false, save: async (path, payload) => { savedHours = payload; return true; } }));
+    await event(container.querySelector('.weekly-switch'), 'click');
+    const fridayEnd = container.querySelectorAll('.weekly-day')[4].querySelectorAll('input[type=time]')[1];
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(fridayEnd, '14:00'); fridayEnd.dispatchEvent(new Event('input', { bubbles: true })); fridayEnd.dispatchEvent(new Event('change', { bubbles: true })); });
+    await event(container.querySelector('.weekly-panel form'), 'submit');
+    check(savedHours.settings.weekly_hours[4].end === '14:00' && savedHours.settings.weekly_hours[0].end === '18:00', 'Weekly editor saves Friday hours independently');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Add exception'), 'click');
+    const exceptionDate = container.querySelector('.weekly-exception input[type=date]');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(exceptionDate, '2030-03-01'); exceptionDate.dispatchEvent(new Event('input', { bubbles: true })); exceptionDate.dispatchEvent(new Event('change', { bubbles: true })); });
+    await event(container.querySelector('.weekly-panel form'), 'submit');
+    check(savedHours.settings.unavailable_periods[0].date === '2030-03-01' && savedHours.settings.unavailable_periods[0].start === null, 'Full-day member exception is saved');
+    await select('weekly-timezone', 'America/New York');
+    await event(container.querySelector('.weekly-panel form'), 'submit');
+    check(savedHours.settings.timezone === 'America/New_York', 'Individual working hours save a timezone override');
+    getHandler = async () => ({ success: true, data: { settings: { timezone: 'America/New_York' }, effective: { settings: { timezone: 'America/New_York', working_days: [1], start_work_time: '09:00', end_work_time: '17:00' } }, resolved_timezone: 'America/New_York' } });
+    await render(React.createElement(WeeklyHours, { title: 'Member hours', path: 'schedule/member', canManage: true, busy: false, save: async (path, payload) => { savedHours = payload; return true; } }));
+    await select('weekly-timezone', 'Use inherited timezone');
+    await event(container.querySelector('.weekly-panel form'), 'submit');
+    check(!('timezone' in savedHours.settings), 'Individual timezone override can be cleared to inherit');
+    getHandler = async () => ({ success: true, data: { settings: { working_days: [1, 2, 3, 4, 5], start_work_time: '09:00', end_work_time: '18:00' } } });
+    await render(React.createElement(WeeklyHours, { title: 'Department hours', path: 'schedule/department', policySettings: true, canManage: true, busy: false, save: async (path, payload) => { savedHours = payload; return true; } }));
+    await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Add exception'), 'click');
+    const departmentDate = container.querySelector('.weekly-exception input[type=date]');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(departmentDate, '2030-03-04'); departmentDate.dispatchEvent(new Event('input', { bubbles: true })); departmentDate.dispatchEvent(new Event('change', { bubbles: true })); });
+    await event(container.querySelector('.weekly-panel form'), 'submit');
+    check(savedHours.settings.unavailable_periods[0].date === '2030-03-04' && container.textContent.includes('add to inherited unavailable periods'), 'Shared policy exceptions can be added and saved');
+    getHandler = async () => ({ success: true, data: { settings: {}, effective: { settings: { working_days: [1], start_work_time: '09:00', end_work_time: '17:00' }, unavailable_period_sources: [{ date: '2030-03-04', start: '10:00', end: '11:00', sources: ['workspace', 'team'] }] } } });
+    await render(React.createElement(WeeklyHours, { title: 'Team hours', path: 'schedule/team', policySettings: true, canManage: true, busy: false, save: async () => true }));
+    check(container.textContent.includes('1 saved effective exception') && container.textContent.includes('workspace + team') && container.textContent.includes('10:00–11:00'), 'Effective exception sources are visible');
     await act(async () => root.unmount());
     console.log(`PASS: ${checks} React UI checks for forms, dropdown, sidebar, selection, reordering and calendar navigation.`);
 })().catch(async error => {

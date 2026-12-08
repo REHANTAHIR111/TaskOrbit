@@ -5,6 +5,8 @@ import { get, post } from '../api/ApiCalls';
 import CreatableSelect from 'react-select/creatable';
 import Alerts from '../../components/Alerts';
 import SelectField from '../../components/SelectField';
+import { Api } from '../api/Api';
+import AttachmentPicker from '../../components/AttachmentPicker';
 
 const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const { coloredToast } = Alerts();
@@ -16,6 +18,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const mounted = useRef(true);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
+    const [files, setFiles] = useState<File[]>([]);
     const [dueDate, setDueDate] = useState('');
     const [hours, setHours] = useState<any>('');
     const [startDate, setStartDate] = useState<any>('');
@@ -121,9 +124,19 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         try {
             const response = await post('task', payload);
             if (response?.success) {
+                let failedFiles = 0;
+                const taskId = response?.data?.task?.id;
+                for (const file of files) {
+                    if (!taskId) { failedFiles++; continue; }
+                    try {
+                        const body = new FormData(); body.append('file', file);
+                        const upload = await fetch(`${Api}task/${taskId}/attachments`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '' }, body });
+                        if (!upload.ok) failedFiles++;
+                    } catch { failedFiles++; }
+                }
                 if (mounted.current) onClose();
                 window.dispatchEvent(new Event(taskCreatedEvent));
-                coloredToast('success', response.message || 'Task created.');
+                coloredToast(failedFiles ? 'warning' : 'success', failedFiles ? `Task created, but ${failedFiles} file(s) failed to upload. Open the task to retry.` : response.message || 'Task created.');
             } else {
                 setFailure(response?.message || 'Unable to create the task. Try again.');
             }
@@ -160,6 +173,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                     <textarea id="create-description" className="form-textarea" rows={3} value={description}
                         onChange={event => setDescription(event.target.value)} placeholder="Add details or instructions" />
                 </div>
+                <AttachmentPicker files={files} onChange={setFiles} disabled={saving} />
                 <div className="orbit-field-grid">
                     <div>
                         <label htmlFor="create-hours">Duration (hours) <span className="drawer-error">*</span></label>

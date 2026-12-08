@@ -1,4 +1,7 @@
+import RepeatedHourFields from '../../components/RepeatedHourFields';
 import SelectField from '../../components/SelectField';
+import TaskAttachments from '../../components/TaskAttachments';
+import AssigneePicker from '../../components/AssigneePicker';
 import './task-editor.css';
 import { FormSection, LoadError, PageHeading, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
@@ -18,11 +21,24 @@ const EditTask = (props: any) => {
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const { coloredToast } = Alerts();
-    const { id } = useParams();
+    const { id, workspace, team } = useParams();
+    const teamPath = workspace && team ? `workspaces/${workspace}/teams/${team}/tasks/${id}` : null;
+    const backPath = teamPath ? '/workspaces?section=tasks' : '/tasklist';
+    const [teamMembers, setTeamMembers] = useState<{ id: number; first_name: string; last_name: string }[]>([]);
+    const [selfMemberId, setSelfMemberId] = useState<number | null>(null);
+    const [assignee, setAssignee] = useState('');
+    const [originalAssignee, setOriginalAssignee] = useState('');
+    const [scheduleHash, setScheduleHash] = useState('');
+    const [scheduleTimezone, setScheduleTimezone] = useState('');
+    const [savedTimezone, setSavedTimezone] = useState('');
+    const [originalAutoSchedule, setOriginalAutoSchedule] = useState(false);
+    const [assigneeBusy, setAssigneeBusy] = useState(false);
 
     const [loadedId, setLoadedId] = useState<string>();
     const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [completed, setCompleted] = useState(false);
+    const [completionBusy, setCompletionBusy] = useState(false);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
     const [dueDate, setDueDate] = useState('');
@@ -34,6 +50,8 @@ const EditTask = (props: any) => {
     const [priority, setPriority] = useState<any>(null); // Changed to null for single select
     const [status, setStatus] = useState<any>(false);
     const [segments, setSegments] = useState<any[]>([]);
+    const [startOccurrence, setStartOccurrence] = useState('');
+    const [endOccurrence, setEndOccurrence] = useState('');
     const [originalSchedule, setOriginalSchedule] = useState<any>({ start_date: '', end_date: '', start_time: '', end_time: '' });
     const [autoSchedule, setAutoSchedule] = useState(false);
     const [reflowMode, setReflowMode] = useState<'keep' | 'backfill' | 'forward' | 'manual' | 'mixed'>('keep');
@@ -50,15 +68,16 @@ const EditTask = (props: any) => {
     const escapeHtml = (value: any) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
     }[character] as string));
+    const formatHours = (minutes: number) => `${Number((minutes / 60).toFixed(2))} h`;
     const durationChanged = Number(hours) !== Number(originalHours);
-    const scheduleChanged = durationChanged || startDate !== originalSchedule.start_date || endDate !== originalSchedule.end_date || startTime !== originalSchedule.start_time || endTime !== originalSchedule.end_time;
+    const scheduleChanged = Boolean(startOccurrence || endOccurrence) || durationChanged || startDate !== originalSchedule.start_date || endDate !== originalSchedule.end_date || startTime !== originalSchedule.start_time || endTime !== originalSchedule.end_time;
     const willAutoSchedule = autoSchedule;
     const needsSchedulePreview = autoSchedule || (scheduleChanged && reflowMode !== 'keep');
 
     useEffect(() => {
         dispatch(setPageTitle('Edit task'));
         getData()
-    }, [props, id]);
+    }, [props, id, workspace, team]);
 
     // Handle creating new priority
     const handleCreatePriority = (inputValue: string) => {
@@ -73,7 +92,7 @@ const EditTask = (props: any) => {
 
     const getData = () => {
         setLoadFailed(false);
-        get(`task/${id}/edit`).then((responseJson: any) => {
+        get(teamPath ? `${teamPath}/edit` : `task/${id}/edit`).then((responseJson: any) => {
             const edit = responseJson?.editdata;
             if (!edit) throw new Error('Task data unavailable');
             setLoadedId(id);
@@ -83,15 +102,27 @@ const EditTask = (props: any) => {
             setDescription(edit?.description)
             setDueDate(edit?.due_date ? String(edit.due_date).slice(0, 10) : '');
             setStatus(edit?.status == 1 ? true : false)
-            setStartDate(edit?.start_date)
-            setEndDate(edit?.end_date)
-            const loadedStartTime = edit?.start_time ? String(edit.start_time).slice(0, 5) : '';
-            const loadedEndTime = edit?.end_time ? String(edit.end_time).slice(0, 5) : '';
+            setCompleted(Boolean(edit?.completed_at));
+            setTeamMembers(responseJson?.team_members || []);
+            setSelfMemberId(responseJson?.self_member_id || null);
+            setScheduleHash(responseJson?.schedule_hash || '');
+            setScheduleTimezone(responseJson?.schedule_timezone || '');
+            setSavedTimezone(responseJson?.saved_timezone || responseJson?.schedule_timezone || '');
+            setAssignee(String(edit?.user_id || '')); setOriginalAssignee(String(edit?.user_id || ''));
+            const timezoneChanged = Boolean(teamPath && responseJson?.saved_timezone && responseJson?.schedule_timezone && responseJson.saved_timezone !== responseJson.schedule_timezone);
+            const loadedStartDate = timezoneChanged ? '' : teamPath ? responseJson?.schedule_window?.window_start_date || edit?.start_date : edit?.start_date;
+            const loadedEndDate = timezoneChanged ? '' : teamPath ? responseJson?.schedule_window?.window_end_date || edit?.end_date : edit?.end_date;
+            setStartDate(loadedStartDate)
+            setEndDate(loadedEndDate)
+            const loadedStartTime = !timezoneChanged && edit?.start_time ? String(edit.start_time).slice(0, 5) : '';
+            const loadedEndTime = !timezoneChanged && edit?.end_time ? String(edit.end_time).slice(0, 5) : '';
             setStartTime(loadedStartTime)
             setEndTime(loadedEndTime)
-            setOriginalSchedule({ start_date: edit?.start_date || '', end_date: edit?.end_date || '', start_time: loadedStartTime, end_time: loadedEndTime })
+            setOriginalSchedule({ start_date: loadedStartDate || '', end_date: loadedEndDate || '', start_time: loadedStartTime, end_time: loadedEndTime })
             setSegments(responseJson?.segments || edit?.segments || []);
-            setAutoSchedule(false);
+            const existingAutoSchedule = Boolean(teamPath && responseJson?.schedule_window?.schedule_mode === 'automatic');
+            setAutoSchedule(existingAutoSchedule);
+            setOriginalAutoSchedule(existingAutoSchedule);
             const allocatedMinutes = Number(responseJson?.total_allocated_minutes || 0);
             const loadedHours = allocatedMinutes ? String(allocatedMinutes / 60) : String(edit?.hour || '');
             setHours(loadedHours)
@@ -117,7 +148,54 @@ const EditTask = (props: any) => {
         }).catch(() => setLoadFailed(true));
     }
 
+    const changeAssignee = async (nextAssignee: string) => {
+        if (!teamPath || assigneeBusy || nextAssignee === originalAssignee) return;
+        setAssignee(nextAssignee);
+        setAssigneeBusy(true);
+        try {
+            const result: any = await post(`${teamPath}/reassign`, { assignee_id: Number(nextAssignee), expected_assignee_id: Number(originalAssignee) });
+            if (!result?.success) {
+                setAssignee(originalAssignee);
+                coloredToast('danger', result?.message || 'Unable to reassign task.');
+                return;
+            }
+            setOriginalAssignee(nextAssignee);
+            setScheduleHash('');
+            try {
+                const refreshed: any = await get(`${teamPath}/edit`);
+                if (refreshed?.schedule_hash) setScheduleHash(refreshed.schedule_hash);
+                else coloredToast('danger', 'Task reassigned, but its schedule could not be refreshed. Reload before rescheduling.');
+            } catch {
+                coloredToast('danger', 'Task reassigned, but its schedule could not be refreshed. Reload before rescheduling.');
+            }
+            coloredToast('success', 'Task reassigned.');
+        } catch {
+            setAssignee(originalAssignee);
+            coloredToast('danger', 'Unable to reassign task.');
+        } finally { setAssigneeBusy(false); }
+    };
+
     async function updateData(selectedReflowMode: 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed' = reflowMode): Promise<void> {
+        if (teamPath) {
+            if (!name.trim()) { coloredToast('danger', 'Enter a task name.'); return; }
+            const data: any = { task_name: name, description, priority: priority?.value || null, due_date: dueDate || null };
+            if (scheduleChanged || autoSchedule !== originalAutoSchedule) {
+                if (!scheduleHash || !Number.isFinite(Number(hours)) || Number(hours) <= 0) { coloredToast('danger', 'Enter a valid duration and reload if the schedule is unavailable.'); return; }
+                data.schedule = { start_occurrence: startOccurrence || null, end_occurrence: endOccurrence || null, mode: autoSchedule ? 'automatic' : 'manual', start_date: startDate, end_date: endDate, start_time: String(startTime || '').slice(0, 5) || null, end_time: String(endTime || '').slice(0, 5) || null, estimated_minutes: Math.round(Number(hours) * 60), expected_hash: scheduleHash, ...(scheduleTimezone ? { timezone: scheduleTimezone } : {}) };
+                const preview: any = await post(`${teamPath}/schedule-preview`, data);
+                if (!preview?.success || !Array.isArray(preview.segments) || !preview.segments.length) {
+                    coloredToast('danger', preview?.message || 'Unable to preview this schedule.');
+                    return;
+                }
+                const segments = preview.segments.map((segment: any) => `<li>${escapeHtml(segment.display_start_date || segment.segment_date)} · ${escapeHtml(String(segment.display_start_time || segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.display_end_time || segment.end_time).slice(0, 5))}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${escapeHtml(segment.display_end_date)})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${escapeHtml(segment.display_start_offset)} → UTC${escapeHtml(segment.display_end_offset)})` : ''}</li>`).join('');
+                const confirmation = await Swal.fire({ title: 'Review schedule', html: `<p>Other task schedules will remain unchanged.${preview.schedule_timezone ? ` Times use ${escapeHtml(preview.schedule_timezone)}.` : ''}</p><ul>${segments}</ul>`, showCancelButton: true, confirmButtonText: 'Save schedule', cancelButtonText: 'Go back' });
+                if (!confirmation.isConfirmed) return;
+            }
+            const result: any = await post(`${teamPath}/update`, data);
+            if (result?.success) { navigate(backPath); coloredToast('success', result.message || 'Task saved.'); }
+            else coloredToast('danger', result?.message || 'Unable to save task details.');
+            return;
+        }
         const shouldReschedule = willAutoSchedule;
         if (!name || !Number(hours) || Number(hours) <= 0) {
             coloredToast('danger', 'Enter a task name and a duration greater than zero.');
@@ -148,7 +226,7 @@ const EditTask = (props: any) => {
                 ).join('');
                 const choice = await Swal.fire({
                     title: 'Other tasks use this time',
-                    html: `<p>This task needs ${Number(preview.required_minutes || minutes)} minutes; ${Number(preview.available_minutes || 0)} minutes are currently free in the selected working periods.</p><ul class="list-disc pl-5 text-left">${blockers}</ul><p class="mt-2">Choose how to make room, or cancel and adjust the dates.</p>`,
+                    html: `<p>This task needs ${formatHours(Number(preview.required_minutes || minutes))}; ${formatHours(Number(preview.available_minutes || 0))} are currently free in the selected working periods.</p><ul class="list-disc pl-5 text-left">${blockers}</ul><p class="mt-2">Choose how to make room, or cancel and adjust the dates.</p>`,
                     icon: 'warning',
                     showDenyButton: true,
                     showCancelButton: true,
@@ -201,7 +279,7 @@ const EditTask = (props: any) => {
                 const after = (firstAffected.segments || []).map((segment: any) => `${segment.segment_date} ${String(segment.start_time).slice(0, 5)}–${String(segment.end_time).slice(0, 5)}`).join(', ');
                 const releasedMinutes = Math.round((Number(originalHours) - Number(hours)) * 60);
                 const decision = await Swal.fire({
-                    title: `${releasedMinutes} minutes freed`,
+                    title: `${formatHours(releasedMinutes)} freed`,
                     html: `<p>Keep later tasks where they are, or use this time to move them earlier?</p><p class="mt-2"><strong>Task #${firstAffected.id} ${escapeHtml(firstAffected.task_name)}</strong><br/>Was: ${escapeHtml(before)}<br/>Could move to: ${escapeHtml(after)}</p>`,
                     icon: 'question',
                     showDenyButton: true,
@@ -221,7 +299,7 @@ const EditTask = (props: any) => {
         if (needsSchedulePreview) {
             const planHtml = (plan: any, allowSelection: boolean) => {
                 const segmentList = plan.segments.map((segment: any) =>
-                    `<li>${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))} (${Number(segment.allocated_minutes)} min)</li>`
+                    `<li>${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))} (${formatHours(Number(segment.allocated_minutes))})</li>`
                 ).join('');
                 const affectedTaskList = (plan.affected_tasks || []).map((task: any) => {
                     const oldSchedule = (task.previous_segments || []).map((segment: any) => `${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))}`).join(', ');
@@ -255,9 +333,9 @@ const EditTask = (props: any) => {
                     : '';
                 const adjustment = plan.duration_adjustment;
                 const adjustmentMessage = adjustment
-                    ? `<p class="mb-2">${Number(adjustment.preserved_minutes || 0)} existing minutes kept${adjustment.added_minutes ? `; ${Number(adjustment.added_minutes)} minutes added` : ''}${adjustment.released_minutes ? `; ${Number(adjustment.released_minutes)} minutes released` : ''}.</p>`
+                    ? `<p class="mb-2">${formatHours(Number(adjustment.preserved_minutes || 0))} kept${adjustment.added_minutes ? `; ${formatHours(Number(adjustment.added_minutes))} added` : ''}${adjustment.released_minutes ? `; ${formatHours(Number(adjustment.released_minutes))} released` : ''}.</p>`
                     : '';
-                return `<div class="text-left">${fallbackMessage}<p class="mb-2">Original schedule: ${(segments || []).map((segment: any) => `${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))}`).join(', ') || 'Not available'}.</p><p class="mb-2">${durationChanged ? `Duration: ${originalHours}h → <strong>${hours}h</strong>.` : `Duration: <strong>${hours}h</strong>.`} Updated schedule:</p>${adjustmentMessage}<ol class="list-decimal pl-5">${segmentList}</ol><p class="mt-2">Total allocated: <strong>${minutes} minutes</strong></p>${affectedTaskList ? `<hr class="my-3"/><p>${moveDescription}${plan.mode === 'manual' ? ' Uncheck any task you want to keep as-is.' : ''}</p><ul class="list-none pl-0">${affectedTaskList}</ul>` : '<p class="mt-2">No other tasks will move.</p>'}</div>`;
+                return `<div class="text-left">${fallbackMessage}<p class="mb-2">Original schedule: ${(segments || []).map((segment: any) => `${escapeHtml(segment.segment_date)} ${escapeHtml(String(segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.end_time).slice(0, 5))}`).join(', ') || 'Not available'}.</p><p class="mb-2">${durationChanged ? `Duration: ${originalHours}h → <strong>${hours}h</strong>.` : `Duration: <strong>${hours}h</strong>.`} Updated schedule:</p>${adjustmentMessage}<ol class="list-decimal pl-5">${segmentList}</ol><p class="mt-2">Total allocated: <strong>${formatHours(minutes)}</strong></p>${affectedTaskList ? `<hr class="my-3"/><p>${moveDescription}${plan.mode === 'manual' ? ' Uncheck any task you want to keep as-is.' : ''}</p><ul class="list-none pl-0">${affectedTaskList}</ul>` : '<p class="mt-2">No other tasks will move.</p>'}</div>`;
             };
             const automaticFallback = Boolean(preview?.automatic_fallback);
             const fallbackNeedsChoices = Boolean(preview?.fallback_manual_required);
@@ -407,7 +485,7 @@ const EditTask = (props: any) => {
     return (
         <>
             <div className="orbit-editor task-editor task-editor-edit">
-                <Link className="editor-back" to="/tasklist"><Icon name="chevronRight" size={15} /> All tasks</Link>
+                <Link className="editor-back" to={backPath}><Icon name="chevronRight" size={15} /> {teamPath ? 'Team tasks' : 'All tasks'}</Link>
                 <PageHeading title="Edit task" description={loadedId === id && name ? name : 'Review task details and scheduling.'} />
                 {loadFailed && <LoadError message="Unable to load this task." retry={getData} />}
                 {!loadFailed && loadedId !== id && <ScreenLoading />}
@@ -415,6 +493,8 @@ const EditTask = (props: any) => {
                 <div className="orbit-editor-grid">
                     <div className="orbit-editor-main">
                     <FormSection title="Task details">
+                        <div className="task-progress-grid"><div className="task-progress-field"><label>Progress</label><button type="button" className="btn btn-outline-secondary task-progress-button" disabled={completionBusy} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(teamPath ? `${teamPath}/completion` : `task/${id}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update task progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Completed · Reopen task' : 'Pending · Complete task'}</button><small>Progress changes save immediately.</small></div>
+                        {teamPath && teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-edit-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>{assigneeBusy ? 'Saving assignee…' : 'Assignee changes save immediately.'}</small></div>}</div>
                         <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="name" className={`mb-1 ${error ? 'text-danger' : ''}`}>Task name</label>
@@ -457,6 +537,9 @@ const EditTask = (props: any) => {
                             <input id="dueDate" type="date" className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                         </div>
                     </FormSection>
+                    <FormSection title="Files"><TaskAttachments taskId={Number(id)} /></FormSection>
+                    {teamPath && <p className="orbit-notice">Team scheduling checks availability without moving other tasks.{scheduleTimezone && ` Times use ${scheduleTimezone}.`}</p>}
+                    {teamPath && savedTimezone && scheduleTimezone && savedTimezone !== scheduleTimezone && <p className="orbit-notice">The saved schedule uses {savedTimezone}. New scheduling uses {scheduleTimezone}; enter dates and times in the current timezone when changing the schedule.</p>}
                     <FormSection title="Scheduling window">
                         <div className="orbit-field-grid">
                             <div className="w-full">
@@ -492,6 +575,7 @@ const EditTask = (props: any) => {
                                     type="time"
                                     name="startTime"
                                     value={startTime}
+                                    onInput={(e) => setStartTime(e.currentTarget.value)}
                                     onChange={(e: any) => { setStartTime(e.target.value); }}
                                     className="form-input"
                                     placeholder='Enter Start Time'
@@ -505,6 +589,7 @@ const EditTask = (props: any) => {
                                     name="endTime"
                                     value={endTime}
                                     disabled={willAutoSchedule}
+                                    onInput={(e) => setEndTime(e.currentTarget.value)}
                                     onChange={(e: any) => { setEndTime(e.target.value); }}
                                     className="form-input"
                                     placeholder='Enter End Time'
@@ -512,22 +597,24 @@ const EditTask = (props: any) => {
                             </div>
                         </div>
 
+                        {teamPath && !willAutoSchedule && <RepeatedHourFields start={startOccurrence} end={endOccurrence} onStart={setStartOccurrence} onEnd={setEndOccurrence} />}
                     </FormSection>
                     </div>
                     <aside className="orbit-editor-aside">
-                        <FormSection title="Current schedule" description={`${segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0)} minutes allocated`}>
+                        <FormSection title="Current schedule" description={`${formatHours(segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0))} allocated`}>
                             {segments.length ? (
                                 <ol className="orbit-segment-list">
                                     {segments.map((segment, index) => (
                                         <li key={segment.id || `${segment.segment_date}-${index}`}>
-                                            <strong>{segment.segment_date}</strong> <time>{segment.start_time?.slice(0, 5)}–{segment.end_time?.slice(0, 5)}</time><span>{segment.allocated_minutes} min</span>
+                                            <strong>{segment.display_start_date || segment.segment_date}</strong> <time>{(segment.display_start_time || segment.start_time)?.slice(0, 5)}–{(segment.display_end_time || segment.end_time)?.slice(0, 5)}{segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${segment.display_end_date})` : ''}{segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${segment.display_start_offset} → UTC${segment.display_end_offset})` : ''}</time><span>{formatHours(Number(segment.allocated_minutes))}</span>
                                         </li>
                                     ))}
                                 </ol>
                             ) : <p className="editor-muted">This task has no saved schedule.</p>}
                         </FormSection>
                         <FormSection title="Scheduling and priority">
-                        <div className="orbit-setting-toggle">
+                        {teamPath && <div className="task-scheduling-mode"><label htmlFor="team-edit-schedule-mode">Scheduling mode</label><SelectField id="team-edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => setAutoSchedule(event.target.value === 'automatic')}><option value="manual">Manual scheduling</option><option value="automatic">Automatic scheduling</option></SelectField></div>}
+                        {!teamPath && <><div className="orbit-setting-toggle">
 
                                 <input
                                     type="checkbox"
@@ -558,7 +645,7 @@ const EditTask = (props: any) => {
                                 <small className="mt-1 block text-slate-500">You will review every proposed change before saving. No other task moves without your confirmation.</small>
                             </div>
                         )}
-                        <p className="mt-2 text-sm text-slate-500">{willAutoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Choose your dates and times directly. Working hours do not restrict manual scheduling. Your duration must fit within the selected time window.'} Other task schedules change only if you choose a reflow option.</p>
+                        <p className="mt-2 text-sm text-slate-500">{willAutoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Choose your dates and times directly. Working hours do not restrict manual scheduling. Your duration must fit within the selected time window.'} Other task schedules change only if you choose a reflow option.</p></>}
                         {/* Priority Field - Creatable */}
                         <div className="w-full">
                             <div className="w-full">
@@ -586,9 +673,9 @@ const EditTask = (props: any) => {
                     </aside>
                 </div>
                 <footer className="orbit-editor-actions task-editor-footer" aria-busy={saving}>
-                    <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => navigate('/tasklist')}>Cancel</button>
-                    <button type="button" className="btn btn-primary" disabled={saving} onClick={async () => {
-                        if (saving) return;
+                    <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => navigate(backPath)}>Cancel</button>
+                    <button type="button" className="btn btn-primary" disabled={saving || assigneeBusy} onClick={async () => {
+                        if (saving || assigneeBusy) return;
                         setSaving(true);
                         try {
                             await updateData();
@@ -599,7 +686,7 @@ const EditTask = (props: any) => {
                         }
                     }}>
                         <IconSave className="h-4 w-4" />
-                        {saving ? 'Reviewing changes…' : needsSchedulePreview ? 'Review schedule changes' : 'Save changes'}
+                        {saving ? 'Saving…' : (teamPath ? scheduleChanged || autoSchedule !== originalAutoSchedule : needsSchedulePreview) ? 'Review schedule changes' : 'Save changes'}
                     </button>
                 </footer>
                 </>}

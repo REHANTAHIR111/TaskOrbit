@@ -376,3 +376,21 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 
 .swal2-popup .manual-task-fields, .swal2-popup .task-deadline-fields { flex-wrap: wrap; }
 .swal2-popup .orbit-reflow-option { margin-block: 8px; padding: 10px 12px; border: 1px solid var(--to-line); border-radius: 8px; text-align: start; background: var(--to-panel-2); }
+.orbit-workspace-toggle { width: 100%; text-align: left; }
+.orbit-workspace-toggle > .orbit-sidebar-glyph--chevron { margin-left: auto; transition: transform .2s; }
+.orbit-workspace-toggle[aria-expanded='true'] > .orbit-sidebar-glyph--chevron { transform: rotate(90deg); }
+.orbit-workspace-subnav { display: grid; gap: 2px; margin: 2px 0 7px 26px; padding-left: 12px; border-left: 1px solid var(--to-line); }
+.orbit-workspace-sublink { display: block; padding: 8px 10px; border-radius: 8px; color: inherit; font-size: 12px; opacity: .72; }
+.orbit-workspace-sublink:hover, .orbit-workspace-sublink.is-active { 
+    /* background: rgba(125,180,235,.13);  */
+    opacity: 1; 
+}
+.orbit-workspace-sublink { position: relative; padding-left: 19px; }
+.orbit-workspace-sublink::before { content: ''; position: absolute; left: 5px; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .48; transform: translateY(-50%); }
+.orbit-workspace-sublink.is-active::before { color: #80c9f8; opacity: 1; box-shadow: 0 0 0 3px rgba(112, 190, 244, .15), 0 0 12px rgba(112, 190, 244, .8); animation: orbit-nav-pulse 2.5s ease-in-out infinite; }
+@keyframes orbit-nav-pulse { 50% { box-shadow: 0 0 0 5px rgba(112,190,244,.08), 0 0 15px rgba(112,190,244,.95); } }
+.orbit-navigation { scrollbar-width: thin; scrollbar-color: rgba(125,180,235,.45) transparent; }
+.orbit-navigation::-webkit-scrollbar, .workspace-drawer-body::-webkit-scrollbar, .team-create-form::-webkit-scrollbar { width: 6px; }
+.orbit-navigation::-webkit-scrollbar-track, .workspace-drawer-body::-webkit-scrollbar-track, .team-create-form::-webkit-scrollbar-track { background: transparent; }
+.orbit-navigation::-webkit-scrollbar-thumb, .workspace-drawer-body::-webkit-scrollbar-thumb, .team-create-form::-webkit-scrollbar-thumb { border-radius: 10px; background: rgba(125,180,235,.38); }
+@media (prefers-reduced-motion: reduce) { .orbit-workspace-sublink.is-active::before { animation: none; } }

@@ -32,7 +32,7 @@ class AuthorizeTaskWorkspace
         $singleActions = ['edit', 'update', 'destroy', 'previewTaskSchedule', 'previewRestore', 'restoreData', 'taskDeletePermanant', 'setCompletion', 'moveCalendarTask'];
         if (in_array($action, $singleActions, true)) {
             $id = $request->route('task') ?? $request->route('id');
-            if (!Task::withTrashed()->whereKey($id)->where('user_id', $userId)->exists()) {
+            if (!Task::withTrashed()->personal()->whereKey($id)->where('user_id', $userId)->exists()) {
                 abort(404);
             }
         }
@@ -46,12 +46,12 @@ class AuthorizeTaskWorkspace
                 }
             }
             $ids = array_values(array_unique(array_map('intval', $ids)));
-            if ($ids && Task::withTrashed()->where('user_id', $userId)->whereIn('id', $ids)->count() !== count($ids)) {
+            if ($ids && Task::withTrashed()->personal()->where('user_id', $userId)->whereIn('id', $ids)->count() !== count($ids)) {
                 abort(404);
             }
         }
 
-        $schedulingActions = ['store', 'update', 'moveCalendarTask', 'destroy', 'multidelete', 'restoreData', 'restoreMultiData', 'taskDeletePermanant', 'taskMultiDeletePermanant'];
+        $schedulingActions = ['store', 'update', 'moveCalendarTask', 'destroy', 'multidelete', 'restoreData', 'restoreMultiData', 'taskDeletePermanant', 'taskMultiDeletePermanant', 'saveSlotSetting'];
         if (!in_array($action, $schedulingActions, true)) {
             return $next($request);
         }

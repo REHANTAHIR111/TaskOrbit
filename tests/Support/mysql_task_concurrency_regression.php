@@ -16,7 +16,7 @@ config(['database.default' => 'mysql', 'database.connections.mysql.database' => 
 DB::purge('mysql');
 $db = DB::connection('mysql');
 $userId = random_int(100000, 1900000000);
-$db->table('users')->insert(['id' => $userId]);
+$db->table('users')->insert(['id' => $userId, 'first_name' => 'Concurrency', 'last_name' => 'Test', 'password' => password_hash('isolated-test-password', PASSWORD_BCRYPT)]);
 $now = now();
 $db->table('slot_setting')->insert([
     'user_id' => $userId, 'working_days' => '1,2,3,4,5,6,7',
@@ -34,9 +34,14 @@ foreach (['Concurrent A', 'Concurrent B'] as $label) {
     $pipes = [];
     $process = proc_open($command, $descriptors, $pipes, dirname(__DIR__, 2));
     if (!is_resource($process)) throw new RuntimeException('Could not start concurrent MySQL worker process.');
-    fclose($pipes[0]);
     $processes[] = [$process, $pipes];
 }
+
+foreach ($processes as [, $pipes]) {
+    stream_set_timeout($pipes[1], 15);
+    if (trim((string) fgets($pipes[1])) !== 'READY') throw new RuntimeException('Concurrent worker did not reach the start barrier.');
+}
+foreach ($processes as [, $pipes]) { fwrite($pipes[0], "START\n"); fclose($pipes[0]); }
 
 $results = [];
 foreach ($processes as [$process, $pipes]) {

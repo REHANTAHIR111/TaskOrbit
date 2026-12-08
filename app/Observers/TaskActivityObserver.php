@@ -4,9 +4,21 @@ namespace App\Observers;
 
 use App\Models\Task;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class TaskActivityObserver
 {
+    public function forceDeleting(Task $task): void
+    {
+        if (Schema::hasTable('task_attachments')) $task->setRelation('attachmentFilesToDelete', DB::table('task_attachments')->where('task_id', $task->id)->pluck('path')->all());
+    }
+
+    public function forceDeleted(Task $task): void
+    {
+        $paths = $task->relationLoaded('attachmentFilesToDelete') ? $task->getRelation('attachmentFilesToDelete') : [];
+        if ($paths) DB::afterCommit(fn () => Storage::disk('local')->delete($paths));
+    }
     private function record(Task $task, string $action, array $changes): void
     {
         $actor = auth()->id();

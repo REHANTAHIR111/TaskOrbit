@@ -4,6 +4,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\WorkspaceController;
+use App\Http\Controllers\Api\TeamScheduleController;
+use App\Http\Controllers\Api\WorkspaceTaskController;
+use App\Http\Controllers\Api\TaskAttachmentController;
 
 //authentication routes
 Route::post('account/registeration', [UserController::class, 'register'])->name('api.register');
@@ -13,6 +17,13 @@ Route::get('account/session', [UserController::class, 'session'])->middleware('w
 Route::post('account/forgot-password', [UserController::class, 'sendPasswordResetLink'])->name('api.password.email');
 Route::post('account/reset-password', [UserController::class, 'resetPassword'])->name('api.password.update');
 Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware('throttle:6,1')->name('api.profile.phone');
+
+Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class])->group(function () {
+    Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
+    Route::post('/task/{task}/attachments', [TaskAttachmentController::class, 'store'])->whereNumber('task');
+    Route::get('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'download'])->whereNumber('task')->whereNumber('attachment');
+    Route::delete('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->whereNumber('task')->whereNumber('attachment');
+});
 
 // Authenticated workspace routes share the browser session and CSRF protection.
 Route::middleware(['web', \App\Http\Middleware\AuthorizeTaskWorkspace::class])->group(function () {
@@ -31,4 +42,36 @@ Route::post('/task/force-multidelete', [TaskController::class, 'taskMultiDeleteP
 
 Route::get('/get_slot_setting/{id}', [TaskController::class, 'getSlotSetting'])->name('api.getSlotSetting');
 Route::post('/save_slot_setting/', [TaskController::class, 'saveSlotSetting'])->name('api.saveSlotSetting');
+});
+
+Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class])->prefix('workspaces')->group(function () {
+    Route::get('/timezones', [TeamScheduleController::class, 'timezones']);
+    Route::get('/', [WorkspaceController::class, 'index']);
+    Route::post('/', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/join', [WorkspaceController::class, 'join'])->middleware('throttle:10,1');
+    Route::get('/{workspace}', [WorkspaceController::class, 'show'])->whereNumber('workspace');
+    Route::post('/{workspace}/departments', [WorkspaceController::class, 'department'])->whereNumber('workspace');
+    Route::post('/{workspace}/departments/{department}/teams', [WorkspaceController::class, 'team'])->whereNumber('workspace')->whereNumber('department');
+    Route::post('/{workspace}/invitations', [WorkspaceController::class, 'invite'])->whereNumber('workspace')->middleware('throttle:15,1');
+    Route::post('/{workspace}/members/{user}', [WorkspaceController::class, 'member'])->whereNumber('workspace')->whereNumber('user');
+    Route::post('/{workspace}/grants/{scope}/{id}/{user}', [WorkspaceController::class, 'grant'])->whereNumber('workspace')->where('scope', 'department|team')->whereNumber('id')->whereNumber('user');
+    Route::get('/{workspace}/departments/{department}/teams/{team}/schedule', [TeamScheduleController::class, 'show'])->whereNumber('workspace')->whereNumber('department')->whereNumber('team');
+    Route::get('/{workspace}/schedule/{scope}/{id}', [TeamScheduleController::class, 'showPolicy'])->whereNumber('workspace')->where('scope', 'workspace|department|team')->whereNumber('id');
+    Route::post('/{workspace}/schedule/{scope}/{id}', [TeamScheduleController::class, 'save'])->whereNumber('workspace')->where('scope', 'workspace|department|team')->whereNumber('id');
+    Route::get('/{workspace}/teams/{team}/members/{member}/schedule', [TeamScheduleController::class, 'memberPolicy'])->whereNumber('workspace')->whereNumber('team')->whereNumber('member');
+    Route::post('/{workspace}/teams/{team}/members/{member}/schedule', [TeamScheduleController::class, 'saveMemberPolicy'])->whereNumber('workspace')->whereNumber('team')->whereNumber('member');
+    Route::get('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'index'])->whereNumber('workspace')->whereNumber('team');
+    Route::post('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'store'])->whereNumber('workspace')->whereNumber('team');
+    Route::get('/{workspace}/teams/{team}/trash', [WorkspaceTaskController::class, 'trash'])->whereNumber('workspace')->whereNumber('team');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete', [WorkspaceTaskController::class, 'remove'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete-reflow-preview', [WorkspaceTaskController::class, 'previewDeletionReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete-reflow', [WorkspaceTaskController::class, 'commitDeletionReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/restore', [WorkspaceTaskController::class, 'restore'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/restore-reflow-preview', [WorkspaceTaskController::class, 'previewRestoreReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/restore-reflow', [WorkspaceTaskController::class, 'commitRestoreReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/reassign', [WorkspaceTaskController::class, 'reassign'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/completion', [WorkspaceTaskController::class, 'completion'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::get('/{workspace}/teams/{team}/tasks/{taskId}/edit', [WorkspaceTaskController::class, 'edit'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/update', [WorkspaceTaskController::class, 'update'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+    Route::post('/{workspace}/teams/{team}/tasks/{taskId}/schedule-preview', [WorkspaceTaskController::class, 'previewSchedule'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
 });

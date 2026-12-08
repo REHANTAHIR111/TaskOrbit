@@ -1,0 +1,195 @@
+import RepeatedHourFields from '../components/RepeatedHourFields';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ClipboardList, UsersRound, Search, Plus, Trash2, RotateCcw } from 'lucide-react';
+import SelectField from '../components/SelectField';
+import { get, post } from './api/ApiCalls';
+import Swal from 'sweetalert2';
+import { Api } from './api/Api';
+import AttachmentPicker from '../components/AttachmentPicker';
+import { toYmd } from './dashboard/dashboardData';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import { Link } from 'react-router-dom';
+import { Pencil } from 'lucide-react';
+import '../components/Layouts/WorkspaceDrawer.css';
+import TaskTable, { type TaskSort } from '../components/TaskTable';
+import AssigneePicker from '../components/AssigneePicker';
+
+type Member = { id: number; first_name: string; last_name: string };
+type Team = { id: number; name: string; can_manage: boolean; self_member_id?: number | null; members: Member[] };
+type Task = { id: number; task_name: string; description?: string; priority?: string; due_date?: string; assignee_id: number; estimated_minutes: number; completed_at: string | null; timezone?: string; segments: { segment_date: string; start_time: string; end_time: string; display_start_date?: string; display_start_time?: string; display_end_date?: string; display_end_time?: string; display_start_offset?: string; display_end_offset?: string }[] };
+type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee_id: number };
+type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
+
+export default function TeamTasks({ workspace, team, busy, save, create, onManageMembers }: { workspace: number; team: Team; busy: boolean; save: Save; create: (path: string, data: Record<string, unknown>) => Promise<number | null>; onManageMembers: () => void }) {
+    const [tasks, setTasks] = useState<Task[] | null>(null);
+    const [error, setError] = useState('');
+    const [revision, setRevision] = useState(0);
+    const [assignee, setAssignee] = useState('');
+    const [mode, setMode] = useState('automatic');
+    const [priority, setPriority] = useState('');
+    const [search, setSearch] = useState('');
+    const [filter, setFilter] = useState('all');
+    const [creating, setCreating] = useState(false);
+    const [files, setFiles] = useState<File[]>([]);
+    const [fileNotice, setFileNotice] = useState('');
+    const [uploading, setUploading] = useState(false);
+    const [selectedTasks, setSelectedTasks] = useState<Task[]>([]);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+    const [sort, setSort] = useState<TaskSort>({ columnAccessor: 'task_name', direction: 'asc' });
+    const [showTrash, setShowTrash] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [trashed, setTrashed] = useState<TrashedTask[] | null>(null);
+    const [timezoneInfo, setTimezoneInfo] = useState<{ assignee: string; timezone: string } | null>(null);
+    const [timezoneError, setTimezoneError] = useState(false);
+    const [timezoneRevision, setTimezoneRevision] = useState(0);
+    const assigneeTimezone = timezoneInfo?.assignee === assignee ? timezoneInfo.timezone : '';
+    const path = `workspaces/${workspace}/teams/${team.id}/tasks`;
+    const refresh = () => setRevision(value => value + 1);
+    useEffect(() => {
+        let active = true;
+        setTimezoneInfo(null); setTimezoneError(false);
+        if (assignee) void (get(`workspaces/${workspace}/teams/${team.id}/members/${assignee}/schedule`) as Promise<any>).then(result => {
+            if (!active) return;
+            if (result?.success && typeof result.data?.resolved_timezone === 'string') setTimezoneInfo({ assignee, timezone: result.data.resolved_timezone });
+            else setTimezoneError(true);
+        });
+        return () => { active = false; };
+    }, [workspace, team.id, assignee, timezoneRevision]);
+    const removeTask = async (task: Task) => {
+        if (deleting || busy) return;
+        setDeleting(true);
+        try {
+            const choice = await Swal.fire({ title: 'Move task to recycle bin?', text: 'Keep other schedules as they are, or preview moving later automatic team tasks earlier.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Delete only' });
+            if (choice.isDenied) {
+                if (await save(`${path}/${task.id}/delete`, {})) { setSelectedTasks(items => items.filter(item => item.id !== task.id)); refresh(); }
+                return;
+            }
+            if (!choice.isConfirmed) return;
+            const preview: any = await post(`${path}/${task.id}/delete-reflow-preview`, {});
+            if (!preview?.success || !preview.data?.expected_hash || !Array.isArray(preview.data.moved)) { setError(preview?.message || 'Unable to preview reflow.'); return; }
+            const describe = (segments: any[]) => segments.map(segment => `${String(segment.display_start_date || segment.segment_date).slice(0, 10)} ${String(segment.display_start_time || segment.start_time).slice(0, 5)}–${String(segment.display_end_time || segment.end_time).slice(0, 5)}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${segment.display_end_date})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${segment.display_start_offset} → UTC${segment.display_end_offset})` : ''}`).join(', ');
+            const lines = preview.data.moved.map((item: any) => `${item.task_name}: ${describe(item.before)} → ${describe(item.after)}`);
+            const confirm = await Swal.fire({ title: 'Review schedule changes', text: lines.length ? lines.join('\n') : 'No eligible tasks can move earlier. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Delete and apply', cancelButtonText: 'Cancel' });
+            if (confirm.isConfirmed && await save(`${path}/${task.id}/delete-reflow`, { expected_hash: preview.data.expected_hash })) { setSelectedTasks(items => items.filter(item => item.id !== task.id)); refresh(); }
+        } catch {
+            setError('Unable to preview or apply the schedule changes. Try again.');
+        } finally { setDeleting(false); }
+    };
+    const restoreTask = async (task: TrashedTask) => {
+        if (deleting || busy) return;
+        setDeleting(true);
+        try {
+            const choice = await Swal.fire({ title: 'Restore task?', text: 'Restore the saved schedule, or preview moving eligible conflicting team tasks.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Restore saved times' });
+            if (choice.isDenied) {
+                if (await save(`${path}/${task.id}/restore`, {})) refresh();
+                return;
+            }
+            if (!choice.isConfirmed) return;
+            const preview: any = await post(`${path}/${task.id}/restore-reflow-preview`, {});
+            if (!preview?.success || !preview.data?.expected_hash || !Array.isArray(preview.data.moved)) { setError(preview?.message || 'Unable to preview restore.'); return; }
+            const describe = (segments: any[]) => segments.map(segment => `${String(segment.display_start_date || segment.segment_date).slice(0, 10)} ${String(segment.display_start_time || segment.start_time).slice(0, 5)}–${String(segment.display_end_time || segment.end_time).slice(0, 5)}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${segment.display_end_date})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${segment.display_start_offset} → UTC${segment.display_end_offset})` : ''}`).join(', ');
+            const lines = preview.data.moved.map((item: any) => `${item.task_name}: ${describe(item.before)} → ${describe(item.after)}`);
+            const confirm = await Swal.fire({ title: 'Review restore', text: lines.length ? lines.join('\n') : 'The saved schedule is available. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Restore and apply', cancelButtonText: 'Cancel' });
+            if (confirm.isConfirmed && await save(`${path}/${task.id}/restore-reflow`, { expected_hash: preview.data.expected_hash })) refresh();
+        } catch {
+            setError('Unable to preview or apply the restore. Try again.');
+        } finally { setDeleting(false); }
+    };
+    useEffect(() => {
+        let active = true;
+        setTasks(null); setAssignee(team.can_manage ? '' : String(team.self_member_id || ''));
+        void (get(path) as Promise<{ success: boolean; data?: Task[] } | undefined>).then(result => {
+            if (!active) return;
+            if (!result?.success || !result.data) { setError('Unable to load team tasks.'); return; }
+            setTasks(result.data); setError('');
+        });
+        return () => { active = false; };
+    }, [path, revision, team.can_manage, team.self_member_id]);
+    useEffect(() => {
+        if (!showTrash) return;
+        let active = true; setTrashed(null);
+        void (get(`workspaces/${workspace}/teams/${team.id}/trash`) as Promise<{ success: boolean; data?: TrashedTask[] } | undefined>).then(result => {
+            if (!active) return;
+            if (!result?.success || !result.data) { setError('Unable to load the team recycle bin.'); return; }
+            setTrashed(result.data); setError('');
+        });
+        return () => { active = false; };
+    }, [showTrash, workspace, team.id, revision]);
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (uploading || !assigneeTimezone || !team.members.some(member => String(member.id) === assignee)) return;
+        const form = event.currentTarget;
+        const payload: Record<string, unknown> = Object.fromEntries(new FormData(form).entries());
+        const minutes = Math.round(Number(payload.duration_hours) * 60);
+        if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) return;
+        delete payload.duration_hours;
+        payload.assignee_id = Number(assignee); payload.schedule_mode = mode; payload.estimated_minutes = minutes; payload.priority = priority || null; payload.expected_timezone = assigneeTimezone;
+        setUploading(true);
+        try { const taskId = await create(path, payload);
+        if (taskId) {
+            let failed = 0;
+            for (const file of files) {
+                try { const body = new FormData(); body.append('file', file); const result = await fetch(`${Api}task/${taskId}/attachments`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '' }, body }); if (!result.ok) failed++; } catch { failed++; }
+            }
+            setFileNotice(failed ? `Task created, but ${failed} file(s) failed to upload. Open its details to retry.` : '');
+            form.reset(); setFiles([]); setMode('automatic'); setPriority(''); setAssignee(''); setCreating(false); refresh();
+        } else setTimezoneRevision(value => value + 1); } finally { setUploading(false); }
+    };
+    const visible = (tasks || []).filter(task => {
+        const name = `${task.task_name} ${team.members.find(member => member.id === task.assignee_id)?.first_name || ''}`.toLowerCase();
+        const overdue = !task.completed_at && Boolean(task.due_date && String(task.due_date).slice(0, 10) < toYmd(new Date()));
+        return name.includes(search.trim().toLowerCase()) && (filter === 'all' || (filter === 'completed' ? Boolean(task.completed_at) : filter === 'overdue' ? overdue : !task.completed_at && !overdue));
+    });
+    const ordered = [...visible].sort((a, b) => {
+        const left = String(a[sort.columnAccessor as keyof Task] ?? '');
+        const right = String(b[sort.columnAccessor as keyof Task] ?? '');
+        return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * (sort.direction === 'asc' ? 1 : -1);
+    });
+    const currentPage = Math.min(page, Math.max(1, Math.ceil(ordered.length / pageSize)));
+    const bulkCompletion = async (completed: boolean) => {
+        for (const task of selectedTasks) {
+            if (Boolean(task.completed_at) !== completed && !await save(`${path}/${task.id}/completion`, { completed })) { refresh(); return; }
+        }
+        setSelectedTasks([]); refresh();
+    };
+    return <div className="team-tasks">
+        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(team.can_manage || team.self_member_id) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>}</div>
+        {fileNotice && <p role="alert">{fileNotice}</p>}
+        <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
+        {error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p> : showTrash ? <div className="team-trash"><h4>Team recycle bin</h4><p>Restore a task to its saved times, or review eligible scheduling changes.</p>{trashed === null ? <p role="status">Loading…</p> : trashed.length ? trashed.map(task => <div className="workspace-list-item" key={task.id}><span className="workspace-list-copy"><strong>{task.task_name}</strong><small>Deleted {task.deleted_at}</small></span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => void restoreTask(task)}><RotateCcw size={16} /> Restore</button></div>) : <p>No deleted team tasks.</p>}</div> : <>
+            {selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => void bulkCompletion(true)}>Complete selected</button><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => void bulkCompletion(false)}>Reopen selected</button><button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedTasks([])}>Clear</button></div>}
+            <TaskTable records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} selectedRecords={selectedTasks} onSelectedRecordsChange={setSelectedTasks} sortStatus={sort} onSortStatusChange={setSort} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
+                { accessor: 'task_name', title: 'Task', sortable: true, render: task => <Link className="team-task-link" to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`}>{task.task_name}</Link> },
+                { accessor: 'assignee_id', title: 'Assignee', render: task => team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}` },
+                { accessor: 'estimated_minutes', title: 'Duration', sortable: true, render: task => `${Number((task.estimated_minutes / 60).toFixed(2))} h` },
+                { accessor: 'schedule', title: 'Schedule', render: task => task.segments?.length ? <div>{task.segments.map((segment, index) => {
+                    const startDate = String(segment.display_start_date || segment.segment_date).slice(0, 10);
+                    const endDate = String(segment.display_end_date || startDate).slice(0, 10);
+                    const label = `${startDate} · ${String(segment.display_start_time || segment.start_time).slice(0, 5)}–${endDate !== startDate ? `${endDate} ` : ''}${String(segment.display_end_time || segment.end_time).slice(0, 5)}`;
+                    const content = <><span>{label}</span>{segment.display_start_offset && <small className="block editor-muted">UTC{segment.display_start_offset}{segment.display_end_offset && segment.display_end_offset !== segment.display_start_offset ? ` to UTC${segment.display_end_offset}` : ''}</small>}</>;
+                    return index === 0 ? <div key={index}>{content}<small className="block editor-muted">{task.timezone}</small></div> : <details key={index}><summary>Segment {index + 1}</summary>{content}</details>;
+                })}</div> : <span className="editor-muted">Unscheduled</span> },
+                { accessor: 'due_date', title: 'Due date', sortable: true, render: task => task.due_date ? String(task.due_date).slice(0, 10) : '—' },
+                { accessor: 'priority', title: 'Priority', sortable: true, render: task => task.priority || 'Not set' },
+                { accessor: 'progress', title: 'Progress', render: task => <button type="button" className="to-status-pill" disabled={busy} onClick={() => void save(`${path}/${task.id}/completion`, { completed: !task.completed_at }).then(ok => { if (ok) refresh(); })}>{task.completed_at ? 'Completed' : task.due_date && String(task.due_date).slice(0, 10) < toYmd(new Date()) ? 'Overdue' : 'Pending'}</button> },
+                { accessor: 'action', title: 'Actions', render: task => <div className="to-task-row-actions"><Link to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} aria-label={`Edit ${task.task_name}`} className="actionButton"><Pencil size={16} /></Link><button type="button" aria-label={`Move ${task.task_name} to recycle bin`} className="actionButton is-delete" disabled={busy || deleting} onClick={() => void removeTask(task)}><Trash2 size={16} /></button></div> },
+            ]} />
+        </>}
+        {team.can_manage && team.members.length === 0 && <div className="team-members-empty"><UsersRound size={20} /><div><strong>Add people to this team first</strong><p>Only active members of this team can be assigned tasks. Workspace or department membership alone does not add them to a team.</p><button type="button" className="btn btn-outline-secondary" onClick={onManageMembers}>Manage team members</button></div></div>}
+        <Dialog open={creating} onClose={() => { if (!uploading) setCreating(false); }} className="workspace-drawer team-create-drawer"><div className="workspace-drawer-backdrop" aria-hidden="true" /><DialogPanel className="workspace-drawer-panel team-create-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><Plus size={18} /></span><DialogTitle>New task</DialogTitle></div><button type="button" className="orbit-icon-button" aria-label="Close panel" disabled={uploading} onClick={() => setCreating(false)}>×</button></header><form onSubmit={submit} className="drawer-form team-create-form"><div className="workspace-drawer-body team-create-body">
+            <div className="team-create-intro"><h4>Task details</h4><p>Add the information your team needs to get started.</p></div>
+            <label>Task name<input className="form-input mt-1 w-full" name="task_name" required maxLength={255} disabled={busy} /></label>
+            <label>Description<textarea className="form-textarea mt-1 w-full" name="description" rows={3} placeholder="Add context or instructions" disabled={busy} /></label>
+            <AttachmentPicker files={files} onChange={setFiles} disabled={busy || uploading} />
+            <AssigneePicker id="team-task-assignee" members={team.members.filter(member => team.can_manage || member.id === team.self_member_id)} value={assignee} onChange={setAssignee} disabled={busy || !team.can_manage} selfId={team.self_member_id} />
+            <label>Priority<SelectField aria-label="Task priority" value={priority} onChange={event => setPriority(event.target.value)} disabled={busy}><option value="">No priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></SelectField></label>
+            <div className="team-form-grid"><label>Duration (hours)<input className="form-input mt-1 w-full" type="number" name="duration_hours" min="0.0166666667" max="168" step="any" placeholder="e.g. 1.5" required disabled={busy} /></label><label>Scheduling<SelectField aria-label="Scheduling mode" value={mode} onChange={event => setMode(event.target.value)} disabled={busy}><option value="automatic">Automatic</option><option value="manual">Manual</option></SelectField></label></div>
+            <p className="editor-muted">{assigneeTimezone ? `Dates and times use ${assigneeTimezone}.` : assignee ? (timezoneError ? 'Could not load the assignee timezone.' : 'Loading the assignee timezone…') : 'Choose an assignee to see their timezone.'} {timezoneError && <button type="button" className="text-primary" onClick={() => setTimezoneRevision(value => value + 1)}>Retry</button>}</p><div className="team-form-grid"><label>Start date<input className="form-input mt-1 w-full" type="date" name="start_date" required disabled={busy} /></label><label>End date<input className="form-input mt-1 w-full" type="date" name="end_date" required disabled={busy} /></label></div>
+            {mode === 'manual' && <div className="team-form-grid"><label>Start time<input className="form-input mt-1 w-full" type="time" name="start_time" required disabled={busy} /></label><label>End time<input className="form-input mt-1 w-full" type="time" name="end_time" required disabled={busy} /></label></div>}
+            {mode === 'manual' && <RepeatedHourFields disabled={busy} />}
+            <label>Deadline (optional)<input className="form-input mt-1 w-full" type="date" name="due_date" disabled={busy} /></label>
+            </div><div className="drawer-form-footer"><button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
+        </form></DialogPanel></Dialog>
+    </div>;
+}

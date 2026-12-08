@@ -7,6 +7,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { get, post } from './api/ApiCalls';
 import { LoadError, PageHeading, ScreenLoading, taskCreatedEvent } from '../components/Workspace';
+import SelectField from '../components/SelectField';
 import { PRIORITY_META, priorityKey, taskProgress, toYmd, type Task, type WorkingSettings } from './dashboard/dashboardData';
 import './calendar.css';
 
@@ -92,8 +93,8 @@ export default function Calendar() {
             <div className="calendar-toolbar">
                 <div className="calendar-views" role="group" aria-label="Calendar view">{([['dayGridMonth', 'Month'], ['timeGridWeek', 'Week'], ['timeGridDay', 'Day'], ['agenda', 'Agenda']] as const).map(([key, label]) => <button key={key} type="button" className={view === key ? 'is-active' : ''} aria-pressed={view === key} onClick={() => changeView(key)}>{label}</button>)}</div>
                 <input className="form-input" aria-label="Search calendar tasks" placeholder="Search tasks" value={search} onChange={event => setSearch(event.target.value)} />
-                <select className="form-select" aria-label="Filter task progress" value={status} onChange={event => setStatus(event.target.value)}><option value="all">All progress</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></select>
-                <select className="form-select" aria-label="Filter priority" value={priority} onChange={event => setPriority(event.target.value)}><option value="all">All priorities</option>{Object.entries(PRIORITY_META).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}</select>
+                <SelectField aria-label="Filter task progress" value={status} onChange={event => setStatus(event.target.value)}><option value="all">All progress</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField>
+                <SelectField aria-label="Filter priority" value={priority} onChange={event => setPriority(event.target.value)}><option value="all">All priorities</option>{Object.entries(PRIORITY_META).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}</SelectField>
             </div>
             {moveMessage && <p className="calendar-note" role="status">{moveMessage}</p>}
             <p className="calendar-note">Drag any task segment to move the whole task while preserving its duration and gaps.</p>

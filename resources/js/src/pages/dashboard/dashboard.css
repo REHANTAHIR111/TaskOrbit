@@ -256,4 +256,8 @@
 
 .tdb-insights { padding: 0 16px; border: 1px solid var(--to-glass-edge); border-radius: var(--to-radius-lg); background: var(--to-glass); backdrop-filter: blur(16px); }
 .tdb-insights summary { padding-block: 14px; color: var(--tdb-ink); font-weight: 700; cursor: pointer; }
+.tdb-insights summary, .tdb-list__main details summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
+.tdb-insights summary::-webkit-details-marker, .tdb-list__main details summary::-webkit-details-marker { display: none; }
+.tdb-insights summary::after, .tdb-list__main details summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .2s; }
+.tdb-insights[open] > summary::after, .tdb-list__main details[open] > summary::after { transform: rotate(225deg); }
 .tdb-insights .tdb-grid { margin-bottom: 16px; }

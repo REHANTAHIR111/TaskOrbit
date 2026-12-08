@@ -139,6 +139,21 @@ class TaskSchedulingService
         return false;
     }
 
+    public function fitsWorkingHours(array $segments, $setting): bool
+    {
+        foreach ($segments as $segment) {
+            $date = Carbon::parse($segment['segment_date']);
+            $start = Carbon::parse($segment['segment_date'].' '.$segment['start_time']);
+            $end = Carbon::parse($segment['segment_date'].' '.$segment['end_time']);
+            $fits = false;
+            foreach ($this->workingWindows($date, $setting, null, null) as $window) {
+                if ($start->greaterThanOrEqualTo($window['start']) && $end->lessThanOrEqualTo($window['end'])) { $fits = true; break; }
+            }
+            if (!$fits) return false;
+        }
+        return true;
+    }
+
     /** Explain available working capacity and the active segments occupying it. */
     public function availabilityReport(int $userId, Carbon $startDate, Carbon $endDate, $setting, ?int $excludeTaskId = null, ?Carbon $startAt = null, ?Carbon $rangeEnd = null): array
     {
@@ -213,9 +228,12 @@ class TaskSchedulingService
 
     private function workingWindows(Carbon $date, $setting, ?Carbon $rangeStart, ?Carbon $rangeEnd): array
     {
-        $workingDays = collect(explode(',', (string) $setting->working_days))
+        $weekly = $setting->weekly_hours ?? null;
+        $daySetting = $weekly === null ? null : collect($weekly)->first(fn ($item) => (int) $item['day'] === $date->dayOfWeekIso);
+        if ($weekly !== null && (!$daySetting || empty($daySetting['start']) || empty($daySetting['end']))) return [];
+        $workingDays = collect(explode(',', (string) ($setting->working_days ?? '')))
             ->map(fn ($day) => (int) trim($day))->filter(fn ($day) => $day >= 1 && $day <= 7)->all();
-        if (!in_array($date->dayOfWeekIso, $workingDays, true)) {
+        if ($weekly === null && !in_array($date->dayOfWeekIso, $workingDays, true)) {
             return [];
         }
 
@@ -224,10 +242,11 @@ class TaskSchedulingService
             return [];
         }
 
-        $workStart = Carbon::parse($setting->start_work_time);
-        $workEnd = Carbon::parse($setting->end_work_time);
+        $workStart = Carbon::parse($weekly === null ? $setting->start_work_time : $daySetting['start']);
+        $workEnd = Carbon::parse($weekly === null ? $setting->end_work_time : $daySetting['end']);
         $start = $date->copy()->setTime($workStart->hour, $workStart->minute, $workStart->second);
         $end = $date->copy()->setTime($workEnd->hour, $workEnd->minute, $workEnd->second);
+        if ($start->format('H:i:s') !== $workStart->format('H:i:s') || $end->format('H:i:s') !== $workEnd->format('H:i:s')) return [];
         if ($rangeStart && $date->isSameDay($rangeStart)) {
             $start = $start->max($rangeStart);
         }
@@ -238,13 +257,27 @@ class TaskSchedulingService
             return [];
         }
 
+        // Naive date/time segments cannot safely encode an offset change or repeated local time.
+        $resolver = new LocalTimeResolver();
+        if (!$resolver->canRepresentRange($start->format('Y-m-d'), $start->format('H:i'), $end->format('Y-m-d'), $end->format('H:i'), $date->getTimezone()->getName())) return [];
+
         $windows = [['start' => $start, 'end' => $end]];
-        if ($setting->start_break_time && $setting->end_break_time) {
-            $breakStartValue = Carbon::parse($setting->start_break_time);
-            $breakEndValue = Carbon::parse($setting->end_break_time);
+        $breakStartTime = $weekly === null ? $setting->start_break_time : ($daySetting['break_start'] ?? null);
+        $breakEndTime = $weekly === null ? $setting->end_break_time : ($daySetting['break_end'] ?? null);
+        if ($breakStartTime && $breakEndTime) {
+            $breakStartValue = Carbon::parse($breakStartTime);
+            $breakEndValue = Carbon::parse($breakEndTime);
             $breakStart = $date->copy()->setTime($breakStartValue->hour, $breakStartValue->minute, $breakStartValue->second);
             $breakEnd = $date->copy()->setTime($breakEndValue->hour, $breakEndValue->minute, $breakEndValue->second);
             $windows = $this->subtractWindow($windows, $breakStart, $breakEnd);
+        }
+
+        foreach ($setting->unavailable_periods ?? [] as $period) {
+            if (($period['date'] ?? '') !== $date->format('Y-m-d')) continue;
+            if (empty($period['start']) && empty($period['end'])) return [];
+            $blockedStart = $date->copy()->setTimeFromTimeString($period['start']);
+            $blockedEnd = $date->copy()->setTimeFromTimeString($period['end']);
+            $windows = $this->subtractWindow($windows, $blockedStart, $blockedEnd);
         }
 
         return $windows;

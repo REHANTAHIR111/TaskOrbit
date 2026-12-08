@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IRootState } from '../../store';
 import { toggleAnimation, toggleLayout, toggleMenu, toggleNavbar, toggleRTL, toggleTheme, toggleSemidark } from '../../store/themeConfigSlice';
+import SelectField from '../SelectField';
 
 const Setting = () => {
     const themeConfig = useSelector((state: IRootState) => state.themeConfig);
@@ -213,7 +214,7 @@ const Setting = () => {
                         <h5 className="mb-1 text-base dark:text-white leading-none">Router Transition</h5>
                         <p className="text-white-dark text-xs">Animation of main content.</p>
                         <div className="mt-3">
-                            <select className="form-select border-primary text-primary" value={themeConfig.animation} onChange={(e) => dispatch(toggleAnimation(e.target.value))}>
+                            <SelectField aria-label="Router transition" value={themeConfig.animation} onChange={(e) => dispatch(toggleAnimation(e.target.value))}>
                                 <option value=" ">None</option>
                                 <option value="animate__fadeIn">Fade</option>
                                 <option value="animate__fadeInDown">Fade Down</option>
@@ -224,7 +225,7 @@ const Setting = () => {
                                 <option value="animate__slideInLeft">Slide Left</option>
                                 <option value="animate__slideInRight">Slide Right</option>
                                 <option value="animate__zoomIn">Zoom In</option>
-                            </select>
+                            </SelectField>
                         </div>
                     </div>
                 </div>

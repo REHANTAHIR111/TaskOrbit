@@ -102,3 +102,10 @@ Tests use the environment in `phpunit.xml` and `.env`; check the configured data
 - Make minimal changes without unrelated refactoring.
 - Run only relevant tests; avoid unnecessary full builds.
 - Keep final responses short.
+
+## Required UI Theme Consistency
+- Every new or modified UI element must match TaskOrbit's existing theme, including components, buttons, forms, dropdowns, tables, recycle bins, dialogs, drawers, alerts and empty states.
+- Inspect and reuse the relevant shared components and design tokens before implementing UI. Match existing surfaces, glass effects, typography, spacing, borders, icons, hover/focus states and responsive behavior in both light and dark modes.
+- Do not ship bare HTML-looking controls, unstyled text layouts, browser-default widgets or basic placeholder interfaces as finished UI. Functional implementation alone is insufficient; the result must look cohesive with the rest of the application.
+- Treat the Team recycle bin's overly basic appearance as an example to avoid. Supporting screens and secondary flows need the same visual quality as the main task listing and editor.
+- Verify theme consistency and interaction states before reporting a UI feature complete.

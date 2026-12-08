@@ -227,7 +227,6 @@ async function select(id, label) {
 
     const organizations = [{ id: 8, name: 'Review workspace', role: 'member', status: 'pending' }];
     getHandler = async url => url === 'workspaces' ? { success: true, data: organizations } : url.includes('/schedule/') ? { success: true, data: { settings: {}, sources: {} } } : {
-        success: true, data: { workspace: { id: 9, name: 'TaskOrbit QA' }, role: 'owner', departments: [], members: [] },
     };
     postHandler = async url => {
         if (url === 'workspaces') {
@@ -405,8 +404,6 @@ async function select(id, label) {
     await render(React.createElement(WeeklyHours, { title: 'Team hours', path: 'schedule/team', policySettings: true, canManage: true, busy: false, save: async () => true }));
     check(container.textContent.includes('1 saved effective exception') && container.textContent.includes('workspace + team') && container.textContent.includes('10:00–11:00'), 'Effective exception sources are visible');
     await act(async () => root.unmount());
-    console.log(`PASS: ${checks} React UI checks for forms, dropdown, sidebar, selection, reordering and calendar navigation.`);
-})().catch(async error => {
     console.error(error);
     process.exitCode = 1;
     if (root) await act(async () => root.unmount());

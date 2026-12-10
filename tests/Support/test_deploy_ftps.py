@@ -8,6 +8,9 @@ import os
 from pathlib import Path
 import posixpath
 import ssl
+import shutil
+import subprocess
+import time
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -169,6 +172,7 @@ class DeploymentTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, 'GitHub Actions repository secrets'):
             deployment.settings_from_env()
         settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs/')))
+        settings['DEPLOY_URL'] = 'https://taskorbit.example.test'
         with patch.dict(os.environ, settings, clear=True):
             self.assertEqual(deployment.settings_from_env(), settings)
         for root in ('/', '../htdocs', '/site', 'htdocs/../../htdocs'):
@@ -180,8 +184,10 @@ class DeploymentTests(unittest.TestCase):
     def test_encrypted_deployment_preserves_live_data_and_clears_only_generated_caches(self):
         ftp = FakeFTP()
         settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs')))
-        with patch.object(deployment.ftplib, 'FTP_TLS', return_value=ftp) as factory, redirect_stdout(io.StringIO()):
+        settings['DEPLOY_URL'] = 'https://taskorbit.example.test'
+        with patch.object(deployment.ftplib, 'FTP_TLS', return_value=ftp) as factory, patch.object(deployment, 'run_live_migrations') as migrate, redirect_stdout(io.StringIO()):
             deployment.deploy(self.root, settings)
+        migrate.assert_called_once_with(ftp, ftp.root, settings['DEPLOY_URL'])
         context = factory.call_args.kwargs['context']
         self.assertTrue(context.check_hostname)
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
@@ -237,3 +243,126 @@ class DeploymentTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FakeMigrationResponse:
+    status = 200
+
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+    def read(self, limit):
+        return self.payload
+
+
+class MigrationTests(unittest.TestCase):
+    def test_migration_failure_prevents_successful_deployment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'public/build/assets').mkdir(parents=True)
+            (root / 'public/build/assets/main.js').write_text('asset', encoding='utf-8')
+            (root / 'public/build/manifest.json').write_text(json.dumps({'main': {'file': 'assets/main.js'}}), encoding='utf-8')
+            settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs')))
+            settings['DEPLOY_URL'] = 'https://site.test'
+            output = io.StringIO()
+            with patch.object(deployment.ftplib, 'FTP_TLS', return_value=FakeFTP()), patch.object(deployment, 'run_live_migrations', side_effect=deployment.MigrationError('Migration failed')), redirect_stdout(output):
+                with self.assertRaises(deployment.MigrationError):
+                    deployment.deploy(root, settings)
+            self.assertNotIn('deployment complete', output.getvalue())
+
+    def test_https_origin_validation(self):
+        for url in ('', 'http://site.test', 'https://user:pass@site.test', 'https://site.test/?token=x', 'https://site.test/#x'):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                deployment.migration_url(url)
+        self.assertEqual(deployment.migration_url('https://site.test/app/'), 'https://site.test/app')
+
+    def test_success_uses_token_hash_and_removes_both_runners(self):
+        ftp = FakeFTP()
+        class Opener:
+            def open(self, request, timeout):
+                self.request = request
+                release = request.full_url.rsplit('/', 1)[1].removeprefix('taskorbit-migrate-').removesuffix('.php')
+                token = json.loads(request.data)['token']
+                assert request.method == 'POST'
+                for name, content in ftp.files.items():
+                    if 'taskorbit-migrate-' in name:
+                        assert token.encode() not in content
+                        assert deployment.hashlib.sha256(token.encode()).hexdigest().encode() in content
+                        assert b"$kernel->call('migrate', ['--force' => true" in content
+                        assert b'migrate:fresh' not in content
+                return FakeMigrationResponse(json.dumps({'success': True, 'release': release}).encode())
+        with patch.object(deployment.urllib.request, 'build_opener', return_value=Opener()), redirect_stdout(io.StringIO()):
+            deployment.run_live_migrations(ftp, ftp.root, 'https://site.test')
+        self.assertEqual(len([name for name in ftp.deleted if 'taskorbit-migrate-' in name]), 2)
+        self.assertFalse(any('taskorbit-migrate-' in name for name in ftp.files))
+
+    def test_html_challenge_or_wrong_release_fails_and_cleans_up(self):
+        for payload in (b'<html>Enable JavaScript</html>', b'{"success":true,"release":"wrong"}', b'{"success":false}'):
+            ftp = FakeFTP()
+            class Opener:
+                def open(self, request, timeout):
+                    return FakeMigrationResponse(payload)
+            with patch.object(deployment.urllib.request, 'build_opener', return_value=Opener()), self.assertRaises(deployment.MigrationError):
+                deployment.run_live_migrations(ftp, ftp.root, 'https://site.test')
+            self.assertFalse(any('taskorbit-migrate-' in name for name in ftp.files))
+
+    def test_upload_failure_still_removes_partial_runners(self):
+        ftp = FakeFTP(); ftp.fail_transfer = True
+        with self.assertRaises(OSError):
+            deployment.run_live_migrations(ftp, ftp.root, 'https://site.test')
+        self.assertFalse(any('taskorbit-migrate-' in name for name in ftp.files))
+
+    def test_redirects_never_forward_deployment_token(self):
+        self.assertIsNone(deployment.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://elsewhere.test'))
+
+
+@unittest.skipUnless(shutil.which('php'), 'PHP CLI unavailable')
+class MigrationRunnerTests(unittest.TestCase):
+    def run_runner(self, authorized=True, expired=False, command_exit=0):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ('public', 'vendor', 'bootstrap', 'storage/framework'):
+                (root / folder).mkdir(parents=True, exist_ok=True)
+            (root / 'vendor/autoload.php').write_text('<?php', encoding='utf-8')
+            (root / 'bootstrap/app.php').write_text("<?php return new class { function make($class) { return new class { function bootstrap() {} function call($command, $args) { file_put_contents(__DIR__.'/../called.json', json_encode([$command, $args])); return " + str(command_exit) + "; } }; } };", encoding='utf-8')
+            token = 'isolated-test-token'
+            template = Path(deployment.__file__).with_name('deploy_migrate.php.template').read_text(encoding='utf-8')
+            template = template.replace('__RELEASE_ID__', 'test-release').replace('__TOKEN_HASH__', deployment.hashlib.sha256(token.encode()).hexdigest()).replace('__EXPIRES_AT__', str(int(time.time()) + (-60 if expired else 600)))
+            (root / 'public/runner.php').write_text(template, encoding='utf-8')
+            payload = json.dumps({'token': token if authorized else 'wrong'})
+            harness = """<?php
+class TestInput {
+    public $context; private $offset = 0;
+    function stream_open($path, $mode, $options, &$opened) { return true; }
+    function stream_read($length) { $data = substr(INPUT, $this->offset, $length); $this->offset += strlen($data); return $data; }
+    function stream_eof() { return $this->offset >= strlen(INPUT); }
+    function stream_stat() { return []; }
+}
+""" + 'define("INPUT", ' + json.dumps(payload) + ');' + "stream_wrapper_unregister('php'); stream_wrapper_register('php', TestInput::class); $_SERVER['REQUEST_METHOD'] = 'POST'; require __DIR__.'/public/runner.php';"
+            (root / 'harness.php').write_text(harness, encoding='utf-8')
+            result = subprocess.run(['php', str(root / 'harness.php')], capture_output=True, text=True, timeout=15, check=True)
+            reply = json.loads(result.stdout)
+            marker = root / 'called.json'
+            return reply, json.loads(marker.read_text()) if marker.exists() else None
+
+    def test_authorized_runner_executes_only_pending_migrate_command(self):
+        reply, command = self.run_runner()
+        self.assertTrue(reply['success'])
+        self.assertEqual(command, ['migrate', {'--force': True, '--no-interaction': True}])
+
+    def test_bad_token_and_expiry_never_boot_migrations(self):
+        for options in ({'authorized': False}, {'expired': True}):
+            reply, command = self.run_runner(**options)
+            self.assertFalse(reply['success'])
+            self.assertIsNone(command)
+
+    def test_nonzero_artisan_status_cannot_report_success(self):
+        reply, command = self.run_runner(command_exit=1)
+        self.assertFalse(reply['success'])
+        self.assertIsNotNone(command)

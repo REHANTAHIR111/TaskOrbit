@@ -84,6 +84,7 @@ is not atomic. Host-side image optimization does not block an acknowledged uploa
 
    | Secret | Value |
    | --- | --- |
+   | DEPLOY_URL | Exact HTTPS website base URL, e.g. https://your-domain.example (no trailing path to a page) |
    | FTP_SERVER | FTP hostname, e.g. ftpupload.net, with no ftp:// prefix |
    | FTP_USERNAME | Hosting FTP username |
    | FTP_PASSWORD | Hosting FTP password |
@@ -95,7 +96,7 @@ is not atomic. Host-side image optimization does not block an acknowledged uploa
 3. Keep production settings/credentials in the live .env, including
    PUBLIC_ASSET_PREFIX=/public. Enable Actions on the repository if needed.
 4. Commit and push the workflow and scripts to main. Watch Actions > TaskOrbit
-   Build and Deploy. A successful deploy job confirms upload/cache clearing.
+   Build and Deploy. A successful deploy job confirms upload, cache clearing and live migration execution.
    After activation, ordinary main pushes require no ZIP extraction. Run workflow
    on main is available for a manual retry.
 
@@ -105,13 +106,15 @@ After all files upload successfully, the workflow removes only generated Laravel
 config/route cache files, compiled Blade views and any stale public/hot pointer.
 It does not delete uploads, sessions, .env, services.php or packages.php caches.
 
-**Hosting limits:** this is file deployment, not remote command execution. New
-database migrations still need to be applied in phpMyAdmin before code requiring
-them is deployed. Composer dependency changes require the production vendor
-directory to be updated separately. Do not put database/FTP passwords in the
-repository or create a public URL that runs arbitrary Artisan commands.
-Live FTP delivery must be verified after adding credentials; local tests use fake
-FTPS and do not log in to your server.
+**Automatic database updates:** after upload/cache clearing, CI installs a randomly named temporary PHP runner in the hosting root and public directory, then invokes it over verified HTTPS with a fresh secret token. The runner boots the live Laravel application using the host's existing environment and runs only `migrate --force --no-interaction`. Laravel's migration ledger applies pending migrations once; it does not rerun already applied files. No local database credentials or data are uploaded, and there is no fresh/refresh/wipe/seed command.
+
+The runner accepts POST only, expires after ten minutes, validates a token hash, and serializes migration attempts with a server-side lock. CI deletes both temporary copies in a finally block. Redirects are refused so the token cannot be forwarded to another origin. Invalid/non-JSON responses, nonzero migration results, upload errors and cleanup failures fail the deploy job. If an interrupted CI runner leaves a temporary script, remove `taskorbit-migrate-*.php` from the root/public directories; its token expires automatically.
+
+Add `DEPLOY_URL` once under GitHub Settings > Secrets and variables > Actions > Repository secrets. Use the exact HTTPS site URL without a redirect. Push to main or rerun the workflow. Every future new table or column must be delivered as a new Laravel migration; editing an already applied migration or creating a table manually on local does not propagate it.
+
+**Hosting limits:** the host must allow PHP execution and the HTTPS callback from GitHub Actions. A host browser/JavaScript challenge is detected as a failure, not a successful migration. Check the live Laravel log for database permission or migration errors, then rerun after correcting the cause. Earlier migrations can have completed before a later one fails, so retry through Laravel's ledger; never reset the live database. Composer dependency changes still require updating the production vendor directory separately. File upload is not atomic, so a failed migration can leave new code uploaded. Maintain a recoverable hosting/database backup before releases.
+
+Local tests use fake FTPS/HTTPS and a stub Laravel kernel to verify authentication, expiry, exact command arguments, failures and cleanup. They do not connect to your live host or database.
 
 Local dry run and tests:
 

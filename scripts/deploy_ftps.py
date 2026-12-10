@@ -1,7 +1,7 @@
 """Deploy TaskOrbit to the existing project-root hosting layout using verified FTPS.
 
-Default is a local dry run. Uploads require --deploy and four environment secrets.
-Uses only Python's standard library; never reads .env or contacts the database.
+Default is a local dry run. Uploads require --deploy and five environment secrets.
+Uses Python's standard library. Live migrations run on the host with its own .env.
 """
 
 import argparse
@@ -14,6 +14,12 @@ import re
 import ssl
 import sys
 import uuid
+import hashlib
+import io
+import secrets
+import time
+import urllib.parse
+import urllib.request
 
 
 RUNTIME_FOLDERS = (
@@ -97,6 +103,7 @@ def settings_from_env():
             or '..' in PurePosixPath(directory).parts
             or PurePosixPath(directory).name not in ('htdocs', 'public_html')):
         raise ValueError('FTP_SERVER_DIR must name the existing htdocs or public_html project folder.')
+    settings['DEPLOY_URL'] = migration_url(os.environ.get('DEPLOY_URL', ''))
     return settings
 
 
@@ -169,8 +176,64 @@ def clear_generated_caches(ftp, root):
                 ftp.delete(posixpath.join(absolute, basename))
 
 
+class MigrationError(RuntimeError):
+    """Live migrations were not confirmed; never report this release as successful."""
+
+
+def migration_url(value):
+    parsed = urllib.parse.urlsplit(value or '')
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or any(char.isspace() for char in value)):
+        raise ValueError('Set the GitHub Actions DEPLOY_URL secret to the HTTPS website base URL, without credentials, query or fragment.')
+    return value.rstrip('/')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, url):
+        return None  # Never forward the deployment credential to a redirect target.
+
+
+def run_live_migrations(ftp, root, base_url):
+    base_url = migration_url(base_url)
+    token = secrets.token_urlsafe(48)
+    release = uuid.uuid4().hex
+    name = 'taskorbit-migrate-' + release + '.php'
+    runner = Path(__file__).with_name('deploy_migrate.php.template').read_text(encoding='utf-8')
+    runner = runner.replace('__RELEASE_ID__', release).replace('__TOKEN_HASH__', hashlib.sha256(token.encode()).hexdigest()).replace('__EXPIRES_AT__', str(int(time.time()) + 600))
+    targets = [posixpath.join(root, name), posixpath.join(root, 'public', name)]
+    attempted = []
+    try:
+        for target in targets:
+            attempted.append(target)
+            result = ftp.storbinary('STOR ' + target, io.BytesIO(runner.encode()))
+            if not result.startswith(('226', '250')):
+                raise MigrationError('Hosting did not confirm the temporary migration runner upload.')
+        request = urllib.request.Request(base_url + '/' + name, data=json.dumps({'token': token}).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json'}, method='POST')
+        opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+        try:
+            with opener.open(request, timeout=240) as response:
+                payload = json.loads(response.read(65536))
+                if response.status != 200 or payload.get('success') is not True or payload.get('release') != release:
+                    raise MigrationError('Live migrations were not confirmed.')
+        except MigrationError:
+            raise
+        except Exception:
+            raise MigrationError('Live migration request failed. Check the live Laravel log, DEPLOY_URL and host HTTP restrictions; do not assume the database was migrated.') from None
+    finally:
+        cleanup_failed = False
+        for target in attempted:
+            try:
+                ftp.delete(target)
+            except ftplib.all_errors:
+                cleanup_failed = True
+        if cleanup_failed:
+            raise MigrationError('Could not remove the temporary migration runner. Remove taskorbit-migrate-*.php from the hosting root/public folders and check FTP access.')
+    print('Pending Laravel migrations applied successfully on the live host.', flush=True)
+
+
 def deploy(root, settings):
     files = release_files(root)
+    base_url = migration_url(settings.get('DEPLOY_URL', ''))
     with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60) as ftp:
         ftp.connect(settings['FTP_SERVER'], 21)
         ftp.login(settings['FTP_USERNAME'], settings['FTP_PASSWORD'])
@@ -180,9 +243,10 @@ def deploy(root, settings):
         print('FTPS authenticated and target project verified. Uploading release.', flush=True)
         upload_release(ftp, remote_root, files)
         clear_generated_caches(ftp, remote_root)
+        run_live_migrations(ftp, remote_root, base_url)
     print(f'Deployed {len(files)} files. Generated Laravel caches cleared.')
     print('Live .env, credentials, vendor, database data, uploads, index.php and .htaccess preserved.')
-    print('Database migrations are not executed over FTP. Apply schema changes separately in phpMyAdmin.')
+    print('Live migration confirmation received; deployment complete.')
 
 
 def main():
@@ -200,7 +264,7 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, UploadVerificationError) as error:
+    except (ValueError, UploadVerificationError, MigrationError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)
     except Exception as error:

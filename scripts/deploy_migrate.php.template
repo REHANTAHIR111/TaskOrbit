@@ -1,0 +1,31 @@
+<?php
+// Temporary deployment runner; uploaded with a random filename and removed by CI.
+ini_set('display_errors', '0');
+header('Content-Type: application/json');
+header('Cache-Control: no-store');
+$respond = function (int $status, bool $success): never {
+    http_response_code($status);
+    echo json_encode(['success' => $success, 'release' => '__RELEASE_ID__']);
+    exit;
+};
+$input = json_decode(file_get_contents('php://input'), true);
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || time() > __EXPIRES_AT__ || !is_array($input) || !is_string($input['token'] ?? null) || !hash_equals('__TOKEN_HASH__', hash('sha256', $input['token']))) $respond(403, false);
+$root = is_file(__DIR__.'/vendor/autoload.php') ? __DIR__ : dirname(__DIR__);
+$lock = fopen($root.'/storage/framework/taskorbit-deploy-migrate.lock', 'c');
+if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) $respond(409, false);
+try {
+    require $root.'/vendor/autoload.php';
+    $app = require $root.'/bootstrap/app.php';
+    $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
+    $kernel->bootstrap();
+    $exitCode = $kernel->call('migrate', ['--force' => true, '--no-interaction' => true]);
+    if ($exitCode !== 0) throw new RuntimeException('Deployment migration command failed.');
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    $respond(200, true);
+} catch (Throwable $error) {
+    if (function_exists('report')) report($error);
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    $respond(500, false);
+}

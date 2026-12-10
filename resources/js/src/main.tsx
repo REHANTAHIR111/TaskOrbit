@@ -15,6 +15,8 @@ import './i18n';
 // Router
 import { RouterProvider } from 'react-router-dom';
 import router from './router/index';
+import SiteInteractions from './components/SiteInteractions';
+import './site-cursors.css';
 
 // Redux
 import { Provider } from 'react-redux';
@@ -27,6 +29,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
         <Suspense>
             <GlobalProvider>
                 <Provider store={store}>
+                    <SiteInteractions router={router} />
                     <RouterProvider router={router} />
                 </Provider>
             </GlobalProvider>

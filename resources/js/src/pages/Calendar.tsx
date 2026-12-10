@@ -103,7 +103,10 @@ export default function Calendar() {
             <section className="calendar-board" aria-label="Task calendar" hidden={view === 'agenda'}>
                 <FullCalendar ref={calendar} plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]} initialView="timeGridWeek" height="auto" nowIndicator headerToolbar={{ left: 'prev,next today', center: 'title', right: '' }}
                     events={[...scheduled, ...background]} businessHours={settings && Number(settings.status) === 1 && settings.start_work_time && settings.end_work_time ? { daysOfWeek: workdays, startTime: settings.start_work_time, endTime: settings.end_work_time } : false}
-                    eventDurationEditable={false} eventDrop={moveTask} eventClick={openCalendarTask} datesSet={info => setAnchor(toYmd(info.view.currentStart))} />
+                    eventDurationEditable={false} eventDrop={moveTask} eventClick={openCalendarTask} eventDidMount={({ event, el }) => {
+                        const id = event.extendedProps.taskId;
+                        if (event.display !== 'background' && event.display !== 'inverse-background' && /^[1-9]\d*$/.test(String(id))) el.dataset.contextTaskId = String(id);
+                    }} datesSet={info => setAnchor(toYmd(info.view.currentStart))} />
             </section>
             {view === 'agenda' && <section className="calendar-board calendar-agenda"><div className="calendar-agenda-nav"><button className="btn btn-outline-secondary" onClick={() => shiftAgenda(-7)}>Previous week</button><strong>{anchor} – {toYmd(new Date(agendaEnd.getTime() - 86400000))}</strong><button className="btn btn-outline-secondary" onClick={() => shiftAgenda(7)}>Next week</button></div>{agenda.length ? agenda.map(event => <Link key={event.id} to={`/tasks/edit/${event.extendedProps.taskId}`}><span>{event.start.slice(0, 10)} · {event.start.slice(11, 16)} – {event.end.slice(11, 16)}</span><strong>{event.title}</strong></Link>) : <p>No scheduled tasks in this week.</p>}</section>}
             <section className="calendar-unscheduled"><h2>Needs scheduling <span>{unscheduled.length}</span></h2>{unscheduled.length ? <div>{unscheduled.map(task => <Link key={task.id} to={`/tasks/edit/${task.id}`}>{task.task_name || 'Untitled task'} <span>Schedule task →</span></Link>)}</div> : <p>No unscheduled tasks match your filters.</p>}</section>

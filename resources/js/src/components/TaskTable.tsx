@@ -1,3 +1,5 @@
+import { useContextMenu, type ContextAction } from './ContextMenu';
+import { CheckSquare, Square } from 'lucide-react';
 import SelectField from './SelectField';
 import { useId, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '../pages/dashboard/DashboardIcons';
@@ -26,13 +28,15 @@ type TaskTableProps<T> = {
     noRecordsText: string;
     emptyAction?: ReactNode;
     group?: (record: T) => string;
+    contextActions?: (record: T) => ContextAction[];
     onMove?: (source: RowId, target: RowId, position: MovePosition) => void;
 };
 
 export default function TaskTable<T extends { id: number | string; task_name?: string }>({
     columns, records, selectedRecords, onSelectedRecordsChange, sortStatus, onSortStatusChange, page, recordsPerPage, totalRecords,
-    onPageChange, recordsPerPageOptions, onRecordsPerPageChange, fetching, noRecordsText, emptyAction, group, onMove,
+    onPageChange, recordsPerPageOptions, onRecordsPerPageChange, fetching, noRecordsText, emptyAction, group, onMove, contextActions,
 }: TaskTableProps<T>) {
+    const context = useContextMenu();
     const [dragged, setDragged] = useState<RowId>();
     const [drop, setDrop] = useState<{ id: RowId; position: MovePosition }>();
     const [announcement, setAnnouncement] = useState('');
@@ -68,6 +72,19 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
     const toggleRecord = (record: T) => onSelectedRecordsChange(selected.has(record.id)
         ? selectedRecords.filter(item => item.id !== record.id)
         : [...selectedRecords, record]);
+    const rowContext = (record: T) => ({
+        tabIndex: 0,
+        'aria-haspopup': 'menu' as const,
+        onContextMenu: (event: React.MouseEvent<HTMLElement>) => context.open(event, record.task_name || 'Task actions', [
+            ...(contextActions?.(record) || []),
+            { label: selected.has(record.id) ? 'Deselect task' : 'Select task', icon: selected.has(record.id) ? CheckSquare : Square, separator: Boolean(contextActions), run: () => toggleRecord(record) },
+        ]),
+        onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+            if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                context.open(event, record.task_name || 'Task actions', [...(contextActions?.(record) || []), { label: selected.has(record.id) ? 'Deselect task' : 'Select task', run: () => toggleRecord(record) }]);
+            }
+        },
+    });
     const togglePage = () => onSelectedRecordsChange(allSelected
         ? selectedRecords.filter(record => !pageIds.has(record.id))
         : [...selectedRecords, ...records.filter(record => !selected.has(record.id))]);
@@ -189,7 +206,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                         <tbody key={label}>
                             {label && <tr className="task-table-group"><th scope="rowgroup" colSpan={columnCount}>{label}</th></tr>}
                             {rows.map((record, index) => (
-                                <tr key={record.id} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
+                                <tr key={record.id} {...rowContext(record)} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
                                     ref={node => { if (node) rowElements.current.set('table:' + record.id, node); else rowElements.current.delete('table:' + record.id); }}
                                     data-drop={drop?.id === record.id ? drop.position : undefined}
                                     onDragOver={event => {
@@ -229,7 +246,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                     <div key={label}>
                         {label && <h2>{label}</h2>}
                         {rows.map((record, index) => (
-                            <article key={record.id} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
+                            <article key={record.id} {...rowContext(record)} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
                                 data-drop={drop?.id === record.id ? drop.position : undefined}
                                 onDragOver={event => {
                                     if (!onMove || dragged == null || dragged === record.id) return;
@@ -271,6 +288,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                     <button className="btn" type="button" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>Next</button>
                 </div>
             </nav>}
+        {context.view}
         </div>
     );
 }

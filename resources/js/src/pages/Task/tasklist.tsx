@@ -8,7 +8,8 @@ import { setPageTitle } from '../../store/themeConfigSlice';
 import IconPencil from '../../components/Icon/IconPencil';
 import IconTrashLines from '../../components/Icon/IconTrashLines';
 import Tippy from '@tippyjs/react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Pencil, CheckCircle2, RotateCcw, Trash2, Copy, ExternalLink } from 'lucide-react';
 import IconPlus from '../../components/Icon/IconPlus';
 import { get, post } from '../api/ApiCalls';
 import Swal from 'sweetalert2';
@@ -20,6 +21,7 @@ import { taskProgress, toYmd } from '../dashboard/dashboardData';
 
 const TaskListing = () => {
     const dispatch = useDispatch();
+    const navigate = useNavigate();
     const { t } = useTranslation();
     const { verifyAuth } = useContext(GlobalContext);
     const userId = localStorage.getItem('user_id');
@@ -363,6 +365,13 @@ const TaskListing = () => {
                     </div>
                 </div> : initialRecords.length > 1 && <p className="task-order-hint"><Icon name="sliders" size={13} />{manual ? 'Drag handles to arrange your tasks. Your order is saved in this browser.' : 'Choose Manual order to rearrange tasks. Scheduling is not affected.'}</p>}
                 {!loadError && <TaskTable
+                    contextActions={task => [
+                        { label: 'Edit task', icon: Pencil, run: () => navigate(`/tasks/edit/${task.id}`) },
+                        { label: task.completed_at ? 'Reopen task' : 'Complete task', icon: task.completed_at ? RotateCcw : CheckCircle2, disabled: completingId !== null, run: () => toggleCompletion(task) },
+                        { label: 'Open in new tab', icon: ExternalLink, run: () => window.open(`/tasks/edit/${task.id}`, '_blank', 'noopener,noreferrer') },
+                        { label: 'Copy task link', icon: Copy, run: () => navigator.clipboard.writeText(new URL(`/tasks/edit/${task.id}`, window.location.origin).href) },
+                        { label: 'Move to recycle bin', icon: Trash2, danger: true, separator: true, run: () => deleteRow(task.id) },
+                    ]}
                             noRecordsText={taskData.length ? 'No tasks match your filters.' : 'Your task list is empty.'}
                             emptyAction={taskData.length ? <button type="button" className="btn" onClick={resetFilters}>Reset filters</button>
                                 : <WorkspaceLink to="/tasks/create" className="btn btn-primary">Create your first task</WorkspaceLink>}

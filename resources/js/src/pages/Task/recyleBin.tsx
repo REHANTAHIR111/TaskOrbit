@@ -1,4 +1,5 @@
 import SelectField from '../../components/SelectField';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import TaskTable, { type TaskSort } from '../../components/TaskTable';
 import { LoadError, PageHeading } from '../../components/Workspace';
 import IconSearch from '../../components/Icon/IconSearch';
@@ -468,6 +469,10 @@ const RecycleBin = (props: any) => {
                     </div>
                 </div>
                 {!loadError && <TaskTable
+                    contextActions={task => [
+                        { label: 'Restore task', icon: RotateCcw, run: () => restoreTask(task.id) },
+                        { label: 'Delete permanently', icon: Trash2, danger: true, separator: true, run: () => deleteRow(task.id) },
+                    ]}
                         noRecordsText={search ? "No deleted tasks match your search." : "The recycle bin is empty."}
                         records={recordsData}
                         fetching={loader}

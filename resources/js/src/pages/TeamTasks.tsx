@@ -8,7 +8,9 @@ import { Api } from './api/Api';
 import AttachmentPicker from '../components/AttachmentPicker';
 import { toYmd } from './dashboard/dashboardData';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Copy, RefreshCw } from 'lucide-react';
+import { useContextMenu } from '../components/ContextMenu';
 import { Pencil } from 'lucide-react';
 import '../components/Layouts/WorkspaceDrawer.css';
 import TaskTable, { type TaskSort } from '../components/TaskTable';
@@ -21,6 +23,8 @@ type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
 export default function TeamTasks({ workspace, team, busy, save, create, onManageMembers }: { workspace: number; team: Team; busy: boolean; save: Save; create: (path: string, data: Record<string, unknown>) => Promise<number | null>; onManageMembers: () => void }) {
+    const navigate = useNavigate();
+    const context = useContextMenu();
     const [tasks, setTasks] = useState<Task[] | null>(null);
     const [error, setError] = useState('');
     const [revision, setRevision] = useState(0);
@@ -153,13 +157,25 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         }
         setSelectedTasks([]); refresh();
     };
-    return <div className="team-tasks">
+    return <div className="team-tasks" onContextMenu={event => {
+        if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
+        context.open(event, team.name, [
+            { label: 'New team task', icon: Plus, disabled: busy || !(team.can_manage || team.self_member_id) || !team.members.length, run: () => setCreating(true) },
+            { label: 'Refresh tasks', icon: RefreshCw, run: refresh },
+            { label: showTrash ? 'Back to tasks' : 'Team recycle bin', icon: Trash2, run: () => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); } },
+        ]);
+    }}>{context.view}
         <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(team.can_manage || team.self_member_id) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>}</div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
         <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
-        {error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p> : showTrash ? <div className="team-trash"><h4>Team recycle bin</h4><p>Restore a task to its saved times, or review eligible scheduling changes.</p>{trashed === null ? <p role="status">Loading…</p> : trashed.length ? trashed.map(task => <div className="workspace-list-item" key={task.id}><span className="workspace-list-copy"><strong>{task.task_name}</strong><small>Deleted {task.deleted_at}</small></span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => void restoreTask(task)}><RotateCcw size={16} /> Restore</button></div>) : <p>No deleted team tasks.</p>}</div> : <>
+        {error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p> : showTrash ? <div className="team-trash"><h4>Team recycle bin</h4><p>Restore a task to its saved times, or review eligible scheduling changes.</p>{trashed === null ? <p role="status">Loading…</p> : trashed.length ? trashed.map(task => <div className="workspace-list-item" key={task.id} onContextMenu={event => context.open(event, task.task_name, [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting, run: () => restoreTask(task) }])}><span className="workspace-list-copy"><strong>{task.task_name}</strong><small>Deleted {task.deleted_at}</small></span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => void restoreTask(task)}><RotateCcw size={16} /> Restore</button></div>) : <p>No deleted team tasks.</p>}</div> : <>
             {selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => void bulkCompletion(true)}>Complete selected</button><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => void bulkCompletion(false)}>Reopen selected</button><button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedTasks([])}>Clear</button></div>}
-            <TaskTable records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} selectedRecords={selectedTasks} onSelectedRecordsChange={setSelectedTasks} sortStatus={sort} onSortStatusChange={setSort} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
+            <TaskTable contextActions={task => [
+                { label: 'Edit task', icon: Pencil, run: () => navigate(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`) },
+                { label: task.completed_at ? 'Reopen task' : 'Complete task', icon: task.completed_at ? RotateCcw : CheckCircle2, disabled: busy, run: async () => { if (await save(`${path}/${task.id}/completion`, { completed: !task.completed_at })) refresh(); } },
+                { label: 'Copy task link', icon: Copy, run: () => navigator.clipboard.writeText(new URL(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`, window.location.origin).href) },
+                { label: 'Move to recycle bin', icon: Trash2, danger: true, separator: true, disabled: busy || deleting, run: () => removeTask(task) },
+            ]} records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} selectedRecords={selectedTasks} onSelectedRecordsChange={setSelectedTasks} sortStatus={sort} onSortStatusChange={setSort} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
                 { accessor: 'task_name', title: 'Task', sortable: true, render: task => <Link className="team-task-link" to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`}>{task.task_name}</Link> },
                 { accessor: 'assignee_id', title: 'Assignee', render: task => team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}` },
                 { accessor: 'estimated_minutes', title: 'Duration', sortable: true, render: task => `${Number((task.estimated_minutes / 60).toFixed(2))} h` },

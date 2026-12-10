@@ -4,10 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM('<!doctype html><html><body><div id="test-root"></div></body></html>', { url: 'http://127.0.0.1:8108' });
-for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'FormData', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
+const dom = new JSDOM('<!doctype html><html><body><div id="test-root"></div></body></html>', { url: 'http://127.0.0.1:8108', pretendToBeVisual: true });
+for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'FormData', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
 global.IS_REACT_ACT_ENVIRONMENT = true;
+global.requestAnimationFrame = window.requestAnimationFrame.bind(window);
+global.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
 global.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
 global.matchMedia = window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 window.scrollBy = () => {};
@@ -65,6 +67,7 @@ async function event(node, type, properties = {}) {
     const native = new EventClass(type, { bubbles: true, cancelable: true });
     for (const [key, value] of Object.entries(properties)) Object.defineProperty(native, key, { value });
     await act(async () => node.dispatchEvent(native));
+    return native;
 }
 async function input(id, value) {
     const node = document.getElementById(id);
@@ -114,6 +117,21 @@ async function select(id, label) {
         });
     }
     await render(React.createElement(TableFixture));
+    await event(container.querySelector('tr[data-task-id="1"]'), 'contextmenu', { clientX: 10000, clientY: 10000, shiftKey: false });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('Select task'), 'Right click opens a TaskOrbit task menu');
+    check(parseFloat(document.querySelector('[role="menu"]').style.left) < window.innerWidth, 'Context menu stays inside the viewport');
+    await event(document.querySelector('[role="menuitem"]'), 'click');
+    check(container.querySelector('tr[data-task-id="1"]').dataset.selected === 'true', 'Menu selection acts on the clicked task');
+    await event(container.querySelector('tr[data-task-id="1"]'), 'keydown', { key: 'F10', shiftKey: true });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('Deselect task'), 'Keyboard menu reflects current task selection');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    check(!document.querySelector('[role="menu"]') && document.activeElement.dataset.taskId === '1', 'Escape dismisses menu and restores row focus');
+    await event(container.querySelector('tr[data-task-id="1"]'), 'contextmenu', { clientX: 20, clientY: 20, shiftKey: true });
+    check(Boolean(document.querySelector('[role="menu"]')), 'Shift right click also opens the themed task menu');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    await event(container.querySelector('tr[data-task-id="1"]'), 'contextmenu', { clientX: 20, clientY: 20 });
+    await event(document.querySelector('[role="menuitem"]'), 'click');
+    check(container.querySelector('tr[data-task-id="1"]').dataset.selected === 'false', 'Task can be deselected through its menu');
     const order = () => [...container.querySelectorAll('tbody tr[data-task-id]')].map(node => node.dataset.taskId).join(',');
     await event(container.querySelector('.task-table-scroll input[aria-label="Select Bravo #2"]'), 'click');
     check(container.querySelector('thead input').indeterminate, 'Partial selection uses indeterminate state');
@@ -146,6 +164,8 @@ async function select(id, label) {
         return React.createElement(Sidebar, { compact, onToggleCompact: () => setCompact(value => !value) });
     }
     await render(React.createElement(MemoryRouter, { initialEntries: ['/tasklist'] }, React.createElement(SidebarFixture)));
+    check(!container.querySelector('.orbit-workspace-subnav'), 'Workspace submenu stays closed by default');
+    await event(container.querySelector('.orbit-workspace-toggle'), 'click');
     check(Boolean(container.querySelector('a[href="/workspaces?section=tasks"]')) && Boolean(container.querySelector('a[href="/workspaces?section=hours"]')), 'Workspace sidebar exposes separate task and working-hours pages');
     check(container.querySelector('a[href="/tasklist"]').getAttribute('aria-current') === 'page', 'Task navigation active state preserved');
     await event(container.querySelector('.orbit-nav-group h2 button'), 'click');
@@ -226,8 +246,7 @@ async function select(id, label) {
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
 
     const organizations = [{ id: 8, name: 'Review workspace', role: 'member', status: 'pending' }];
-    getHandler = async url => url === 'workspaces' ? { success: true, data: organizations } : url.includes('/schedule/') ? { success: true, data: { settings: {}, sources: {} } } : {
-    };
+    getHandler = async url => url === 'workspaces' ? { success: true, data: organizations } : url.includes('/schedule/') ? { success: true, data: { settings: {}, sources: {} } } : { success: true, data: { workspace: organizations.find(item => item.id === 9), role: 'owner', members: [], departments: [], activity: [] } };
     postHandler = async url => {
         if (url === 'workspaces') {
             organizations.push({ id: 9, name: 'TaskOrbit QA', role: 'owner', status: 'active' });
@@ -259,13 +278,13 @@ async function select(id, label) {
     getHandler = async url => url.includes('/members/') ? { success: true, data: { resolved_timezone: url.includes('/members/5/') ? 'Asia/Karachi' : 'America/New_York' } } : { success: true, data: [] };
     let openedMembers = false;
     const teamFixture = { id: 3, name: 'Design', can_manage: true, members: [] };
-    await render(React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 1, onManageMembers: () => { openedMembers = true; } }));
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 1, onManageMembers: () => { openedMembers = true; } })));
     check(container.textContent.includes('Add people to this team first'), 'Empty team explains why assignees are unavailable');
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Manage team members'), 'click');
     check(openedMembers, 'Empty team provides a direct route to member management');
     teamFixture.members = [{ id: 4, first_name: 'Alex', last_name: 'Medy', email: 'alex@example.test' }, { id: 5, first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test' }];
     let assignment;
-    await render(React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async (path, data) => { assignment = { path, data }; return 22; }, onManageMembers: () => {} }));
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async (path, data) => { assignment = { path, data }; return 22; }, onManageMembers: () => {} })));
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
     await input('team-task-assignee', 'alex@example.test');
     await select('team-task-assignee', 'Alex Medy');
@@ -280,7 +299,7 @@ async function select(id, label) {
     }
     await event(document.querySelector('.team-create-form'), 'submit');
     check(assignment.data.assignee_id === 4 && assignment.data.schedule_mode === 'automatic' && assignment.data.estimated_minutes === 90 && assignment.data.expected_timezone === 'America/New_York' && !('duration_hours' in assignment.data), 'Team hours and the displayed assignee timezone are submitted together');
-    await render(React.createElement(TeamTasks, { workspace: 9, team: { ...teamFixture, can_manage: false, self_member_id: 4 }, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} }));
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: { ...teamFixture, can_manage: false, self_member_id: 4 }, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
     check(Boolean(document.querySelector('.team-create-panel')) && document.body.textContent.includes('Alex Medy'), 'A team member can create a task for themselves in the drawer');
     getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, timezone: 'America/New_York', segments: [{ segment_date: '2031-11-02', start_time: '11:30', end_time: '12:00', display_start_date: '2031-11-02', display_start_time: '01:30', display_end_date: '2031-11-02', display_end_time: '02:00', display_start_offset: '-05:00', display_end_offset: '-05:00' }] }] });
@@ -307,6 +326,15 @@ async function select(id, label) {
     require('sweetalert2').default.fire = originalTeamFire;
     getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, segments: [] }] });
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
+    await event(container.querySelector('tr[data-task-id="42"]'), 'contextmenu', { clientX: 30, clientY: 60 });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('Edit task') && document.querySelector('[role="menu"]')?.textContent.includes('Move to recycle bin'), 'Team row menu exposes real task actions');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'ArrowDown' });
+    check(document.activeElement.textContent === 'Complete task', 'Arrow keys move through context menu actions');
+    await event(document.body, 'pointerdown');
+    check(!document.querySelector('[role="menu"]'), 'Clicking outside dismisses the context menu');
+    await event(container.querySelector('.team-tasks-heading'), 'contextmenu', { clientX: 30, clientY: 60 });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('New team task'), 'Team page menu provides contextual team creation');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
     const teamSearch = container.querySelector('[aria-label="Search team tasks"]');
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(teamSearch, 'not found'); teamSearch.dispatchEvent(new Event('input', { bubbles: true })); });
     check(container.textContent.includes('No tasks match these filters.'), 'Team task search filters the list');
@@ -403,7 +431,89 @@ async function select(id, label) {
     getHandler = async () => ({ success: true, data: { settings: {}, effective: { settings: { working_days: [1], start_work_time: '09:00', end_work_time: '17:00' }, unavailable_period_sources: [{ date: '2030-03-04', start: '10:00', end: '11:00', sources: ['workspace', 'team'] }] } } });
     await render(React.createElement(WeeklyHours, { title: 'Team hours', path: 'schedule/team', policySettings: true, canManage: true, busy: false, save: async () => true }));
     check(container.textContent.includes('1 saved effective exception') && container.textContent.includes('workspace + team') && container.textContent.includes('10:00–11:00'), 'Effective exception sources are visible');
+    // Verify page-level menus using the real authenticated layout and router.
+    for (const name of ['App.tsx', 'components/Layouts/Header.tsx', 'components/Layouts/Sidebar.tsx', 'components/Layouts/WorkspaceDrawer.tsx', 'components/Portals.tsx']) {
+        require.cache[source(name)] = { exports: { __esModule: true, default: ({ children }) => children || null } };
+    }
+    const DefaultLayout = require(source('components/Layouts/DefaultLayout.tsx')).default;
+    window.scrollTo = () => {};
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { copied = value; }, readText: async () => 'Pasted' } });
+    getHandler = async () => ({ success: true, user_data: { id: 7, name: 'QA' } });
+    function PageFixture() {
+        const location = require('react-router-dom').useLocation();
+        return React.createElement('section', { id: 'page-menu-target' }, React.createElement('output', { id: 'menu-route' }, location.pathname + location.search), React.createElement('input', { id: 'native-menu-input' }), React.createElement('a', { href: '/tasks/edit/42', id: 'task-link-menu' }, 'Task 42'), React.createElement('div', { 'data-context-task-id': '43', id: 'calendar-task-menu' }, 'Calendar task'));
+    }
+    const { createMemoryRouter, RouterProvider } = require('react-router-dom');
+    const SiteInteractions = require(source('components/SiteInteractions.tsx')).default;
+    const BlankLayout = require(source('components/Layouts/BlankLayout.tsx')).default;
+    const siteRouter = createMemoryRouter([
+        { path: '/auth', element: React.createElement(BlankLayout), children: [{ path: '*', element: React.createElement(PageFixture) }] },
+        { element: React.createElement(DefaultLayout), children: [{ path: '*', element: React.createElement(PageFixture) }] },
+    ], { initialEntries: ['/tasklist'] });
+    await render(React.createElement(React.Fragment, null, React.createElement(SiteInteractions, { router: siteRouter }), React.createElement(RouterProvider, { router: siteRouter })));
+    const menuClick = async label => event([...document.querySelectorAll('[role="menuitem"]')].find(button => button.textContent === label), 'click');
+    await event(document.getElementById('page-menu-target'), 'contextmenu', { clientX: 20, clientY: 20 });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('New task'), 'Page background opens the TaskOrbit page menu');
+    await menuClick('All tasks');
+    check(document.getElementById('menu-route').textContent === '/tasklist', 'All tasks action uses the existing route');
+    await event(document.getElementById('page-menu-target'), 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('New task');
+    check(document.getElementById('menu-route').textContent === '/tasklist?panel=create', 'Page creation action opens the existing right-side drawer route');
+    await event(document.getElementById('task-link-menu'), 'contextmenu', { clientX: 20, clientY: 20 });
+    check(document.querySelector('[role="menu"]')?.textContent.includes('Edit task') && !document.querySelector('[role="menu"]').textContent.includes('New task'), 'Task links receive task actions instead of page actions');
+    await menuClick('Copy task link');
+    check(copied === 'http://127.0.0.1:8108/tasks/edit/42', 'Copy task link uses the clicked task ID');
+    await event(document.getElementById('calendar-task-menu'), 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('Edit task');
+    check(document.getElementById('menu-route').textContent === '/tasks/edit/43', 'Calendar task context opens the correct editor');
+    const nativeMenu = await event(document.getElementById('native-menu-input'), 'contextmenu', { clientX: 20, clientY: 20 });
+    check(nativeMenu.defaultPrevented && document.querySelector('[role="menu"]')?.textContent.includes('Paste'), 'Inputs use the themed text editing menu');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    const textInput = document.getElementById('native-menu-input');
+    textInput.value = 'TaskOrbit'; textInput.setSelectionRange(0, 4);
+    await event(textInput, 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('Copy');
+    check(copied === 'Task', 'Custom Copy uses the original field selection');
+    textInput.setSelectionRange(0, 4);
+    await event(textInput, 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('Cut');
+    check(textInput.value === 'Orbit', 'Custom Cut removes only the selected text');
+    textInput.setSelectionRange(0, 0);
+    await event(textInput, 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('Paste');
+    check(textInput.value === 'PastedOrbit', 'Custom Paste inserts clipboard text at the saved caret');
+    await act(async () => siteRouter.navigate('/auth/login'));
+    const authMenu = await event(document.getElementById('page-menu-target'), 'contextmenu', { clientX: 20, clientY: 20, shiftKey: true });
+    check(authMenu.defaultPrevented && document.querySelector('[role="menu"]')?.textContent.includes('Create account'), 'Auth pages also suppress native menus, including Shift right click');
+    await menuClick('Create account');
+    check(document.getElementById('menu-route').textContent === '/auth/register', 'Auth menu opens the existing signup route');
+    await event(document.getElementById('page-menu-target'), 'contextmenu', { clientX: 20, clientY: 20 });
+    await menuClick('Reset password');
+    check(document.getElementById('menu-route').textContent === '/auth/forgot-password', 'Auth menu opens password recovery');
+    const portalTarget = document.createElement('div'); document.body.appendChild(portalTarget);
+    const portalMenu = await event(portalTarget, 'contextmenu', { clientX: 20, clientY: 20 });
+    check(portalMenu.defaultPrevented && Boolean(document.querySelector('[role="menu"]')), 'Document-level coverage includes portal content outside the application root');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    portalTarget.setAttribute('role', 'dialog'); portalTarget.setAttribute('aria-modal', 'true');
+    await event(portalTarget, 'contextmenu', { clientX: 20, clientY: 20 });
+    check(Boolean(portalTarget.querySelector('[role="menu"]')), 'Dialog menus remain inside the active dialog focus scope');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    portalTarget.removeAttribute('role');
+    portalTarget.addEventListener('contextmenu', event => event.stopPropagation());
+    await event(portalTarget, 'contextmenu', { clientX: 20, clientY: 20 });
+    check(Boolean(document.querySelector('[role="menu"]')), 'Fallback covers third-party widgets that stop context-menu bubbling');
+    await event(document.querySelector('[role="menu"]'), 'keydown', { key: 'Escape' });
+    portalTarget.remove();
+    const cursorCss = fs.readFileSync(source('site-cursors.css'), 'utf8');
+    check(cursorCss.includes(':root.dark') && cursorCss.includes('@media (pointer: fine)'), 'Custom cursors have light/dark palettes and do not override touch pointers');
+    for (const state of ['default', 'pointer', 'text', 'grab', 'grabbing', 'blocked', 'delete', 'move', 'ew', 'ns', 'diagonal', 'crosshair', 'busy']) {
+        check(cursorCss.includes(`--orbit-cursor-${state}: url("data:image/svg+xml,`), `Custom ${state} cursor is bundled inline without deployment asset paths`);
+    }
+    siteRouter.dispose();
     await act(async () => root.unmount());
+    console.log(`PASS: ${checks} UI regression checks`);
+})().catch(async error => {
     console.error(error);
     process.exitCode = 1;
     if (root) await act(async () => root.unmount());

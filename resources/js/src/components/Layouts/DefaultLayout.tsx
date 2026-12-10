@@ -16,7 +16,8 @@ declare global {
 }
 
 export default function DefaultLayout() {
-    const { pathname } = useLocation();
+    const location = useLocation();
+    const { pathname } = location;
     const [compact, setCompact] = useState(() => localStorage.getItem('sidebar') === 'true');
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 64rem)').matches);

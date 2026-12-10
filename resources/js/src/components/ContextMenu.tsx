@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { LucideIcon } from 'lucide-react';
+import './ContextMenu.css';
+
+export const handledContextEvents = new WeakSet<Event>();
+
+export type ContextAction = { label: string; icon?: LucideIcon; run: () => unknown; disabled?: boolean; danger?: boolean; separator?: boolean };
+type MenuState = { x: number; y: number; title: string; actions: ContextAction[]; trigger: HTMLElement; error?: string };
+
+export function useContextMenu() {
+    const [menu, setMenu] = useState<MenuState>();
+    const ref = useRef<HTMLDivElement>(null);
+    const close = useCallback(() => setMenu(undefined), []);
+    const openAt = useCallback((point: { x: number; y: number; trigger: HTMLElement }, title: string, actions: ContextAction[]) => {
+        setMenu({ ...point, title, actions });
+    }, []);
+    const open = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, title: string, actions: ContextAction[]) => {
+        if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return;
+        event.preventDefault(); event.stopPropagation();
+        handledContextEvents.add(event.nativeEvent);
+        const rect = event.currentTarget.getBoundingClientRect();
+        openAt({ x: 'clientX' in event ? event.clientX : rect.left, y: 'clientY' in event ? event.clientY : rect.bottom, trigger: event.currentTarget }, title, actions);
+    };
+    useLayoutEffect(() => {
+        if (!menu || !ref.current) return;
+        const box = ref.current.getBoundingClientRect();
+        ref.current.style.left = `${Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8))}px`;
+        ref.current.style.top = `${Math.max(8, Math.min(menu.y, window.innerHeight - box.height - 8))}px`;
+        ref.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    }, [menu]);
+    useEffect(() => {
+        if (!menu) return;
+        const close = (event: Event) => { if (!ref.current?.contains(event.target as Node)) setMenu(undefined); };
+        const dismiss = () => setMenu(undefined);
+        document.addEventListener('pointerdown', close, true);
+        document.addEventListener('contextmenu', close, true);
+        window.addEventListener('resize', dismiss);
+        window.addEventListener('scroll', close, true);
+        return () => {
+            document.removeEventListener('pointerdown', close, true);
+            document.removeEventListener('contextmenu', close, true);
+            window.removeEventListener('resize', dismiss);
+            window.removeEventListener('scroll', close, true);
+        };
+    }, [menu]);
+    const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const buttons = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === 'Escape' || event.key === 'Tab') {
+            if (event.key === 'Escape') { event.preventDefault(); menu?.trigger.focus(); }
+            setMenu(undefined); return;
+        }
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : event.key === 'ArrowDown' ? (current + 1) % buttons.length : event.key === 'ArrowUp' ? (current - 1 + buttons.length) % buttons.length : -1;
+        if (index >= 0) { event.preventDefault(); buttons[index]?.focus(); }
+    };
+    const view = menu ? createPortal(<div ref={ref} role="menu" aria-label={menu.title} className="orbit-context-menu" style={{ left: menu.x, top: menu.y }} onKeyDown={keyDown} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); handledContextEvents.add(event.nativeEvent); }}>
+        <div className="orbit-context-heading">{menu.title}</div>
+        {menu.error && <p role="alert" className="orbit-context-error">{menu.error}</p>}
+        {menu.actions.map((action, index) => <button key={`${index}-${action.label}`} type="button" role="menuitem" disabled={action.disabled} className={`${action.danger ? 'is-danger' : ''} ${action.separator ? 'has-separator' : ''}`} onClick={() => {
+            const snapshot = menu; setMenu(undefined); menu.trigger.focus();
+            void Promise.resolve().then(() => action.run()).catch(() => setMenu({ ...snapshot, error: 'Unable to complete this action. Please try again.' }));
+        }}>{action.icon && <action.icon size={16} strokeWidth={1.7} aria-hidden="true" />}<span>{action.label}</span></button>)}
+    </div>, menu.trigger.closest('[role="dialog"], [role="alertdialog"]') || document.body) : null;
+    return { open, openAt, close, view };
+}

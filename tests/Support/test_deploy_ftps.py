@@ -291,6 +291,25 @@ class MigrationTests(unittest.TestCase):
         self.assertIn('not yet confirmed', output.getvalue())
         self.assertFalse(any('taskorbit-migrate-' in name for name in ftp.files))
 
+    def test_only_known_absent_obsolete_migration_is_archived(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); (root / 'database/migrations').mkdir(parents=True)
+            ftp = FakeFTP(); remote = ftp.root + '/database/migrations'
+            ftp.directories.update({ftp.root + '/database', remote})
+            name = deployment.RETIRED_MIGRATIONS[0]
+            ftp.files[remote + '/' + name] = b'original broken PHP preserved'
+            ftp.files[remote + '/unrelated_historical.php'] = b'keep historical migration'
+            with redirect_stdout(io.StringIO()):
+                deployment.archive_retired_migrations(ftp, ftp.root, root)
+            self.assertNotIn(remote + '/' + name, ftp.files)
+            backups = [data for path, data in ftp.files.items() if 'taskorbit-retired-migrations/' in path]
+            self.assertEqual(backups, [b'original broken PHP preserved'])
+            self.assertIn(remote + '/unrelated_historical.php', ftp.files)
+            (root / 'database/migrations' / name).write_text('<?php // now canonical', encoding='utf-8')
+            ftp.files[remote + '/' + name] = b'canonical'
+            deployment.archive_retired_migrations(ftp, ftp.root, root)
+            self.assertIn(remote + '/' + name, ftp.files)
+
     def test_https_origin_validation(self):
         for url in ('', 'http://site.test', 'https://user:pass@site.test', 'https://site.test/?token=x', 'https://site.test/#x'):
             with self.subTest(url=url), self.assertRaises(ValueError):

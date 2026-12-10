@@ -30,15 +30,24 @@ class ApplyDeploymentMigrations
                 unlink($pending);
                 return $next($request);
             }
+            $diagnostic = null;
             try {
-                if (Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !== 0) throw new \RuntimeException('Deployment migrations failed; inspect the live Laravel log.');
+                $exitCode = Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]);
+                if ($exitCode !== 0) {
+                    // Symfony can render command errors instead of throwing them to Laravel's reporter.
+                    // Keep a bounded, private diagnostic; never put SQL/errors in the visitor response.
+                    $output = preg_replace('/\x1b\[[0-9;]*m/', '', Artisan::output());
+                    $output = preg_replace('/^.*(?:password|secret|token|app_key|authorization).*$/mi', '[sensitive diagnostic line redacted]', $output);
+                    $diagnostic = ['exit_code' => $exitCode, 'output' => substr($output, 0, 6000)];
+                    throw new \RuntimeException('Deployment migrations failed; inspect storage/framework/taskorbit-deployment-result.json and the live Laravel log.');
+                }
                 $success = true;
             } catch (Throwable $error) {
                 report($error);
                 $success = false;
             }
             $temporary = $resultPath.'.tmp';
-            if (file_put_contents($temporary, json_encode(['release' => $data['release'], 'success' => $success, 'finished_at' => gmdate('c')], JSON_THROW_ON_ERROR), LOCK_EX) === false || !rename($temporary, $resultPath)) throw new \RuntimeException('Could not save deployment migration result.');
+            if (file_put_contents($temporary, json_encode(['release' => $data['release'], 'success' => $success, 'finished_at' => gmdate('c'), 'diagnostic' => $diagnostic], JSON_THROW_ON_ERROR), LOCK_EX) === false || !rename($temporary, $resultPath)) throw new \RuntimeException('Could not save deployment migration result.');
             if (!$success) return $unavailable();
             if (!unlink($pending)) throw new \RuntimeException('Could not clear deployment migration marker.');
         } finally {

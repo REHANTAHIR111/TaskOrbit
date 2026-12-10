@@ -12,6 +12,7 @@ $app->useStoragePath($temp);
 $fake = new class {
     public int $calls = 0;
     public int $exitCode = 0;
+    public function output() { return "SQLSTATE[42S01]: Table already exists.\nPASSWORD=must-not-leak"; }
     public function call($command, $options) {
         if ($command !== 'migrate' || $options !== ['--force' => true, '--no-interaction' => true]) throw new RuntimeException('Unexpected migration command.');
         $this->calls++;
@@ -32,6 +33,8 @@ try {
     $run(); if ($fake->calls !== 1) throw new RuntimeException('Completed migration repeated.');
     $fake->exitCode = 1; $queue('b');
     if ($run()->getStatusCode() !== 503 || !file_exists($pending) || $fake->calls !== 2) throw new RuntimeException('Failed migration did not block the request.');
+    $failure = json_decode(file_get_contents($result), true);
+    if (!str_contains($failure['diagnostic']['output'], 'SQLSTATE[42S01]') || str_contains($failure['diagnostic']['output'], 'must-not-leak')) throw new RuntimeException('Private diagnostics were missing or leaked sensitive content.');
     $run(); if ($fake->calls !== 2) throw new RuntimeException('Failed release was retried on every request.');
     $fake->exitCode = 0; $queue('c'); $run();
     if ($fake->calls !== 3 || file_exists($pending)) throw new RuntimeException('New deployment could not retry pending migrations.');

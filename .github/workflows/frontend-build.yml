@@ -39,6 +39,12 @@ jobs:
       - name: Check runtime asset configuration
         run: node tests/Support/runtime_config_regression.cjs
 
+      - name: Check PHP deployment and migration syntax
+        run: |
+          php -l app/Http/Middleware/ApplyDeploymentMigrations.php
+          php -l scripts/deploy_migrate.php.template
+          find database/migrations -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+
       - name: Test deployment tooling
         run: python3 -m unittest discover -s tests/Support -p test_deploy_ftps.py
 

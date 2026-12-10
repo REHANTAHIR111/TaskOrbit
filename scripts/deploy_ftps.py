@@ -181,6 +181,31 @@ def clear_generated_caches(ftp, root):
                 ftp.delete(posixpath.join(absolute, basename))
 
 
+# Retired, server-only file from the abandoned token-authentication implementation.
+# Keep an exact allowlist; never prune arbitrary historical migrations.
+RETIRED_MIGRATIONS = ('2026_12_03_000001_create_personal_access_tokens_table.php',)
+
+
+def archive_retired_migrations(ftp, remote_root, checkout):
+    local = checkout / 'database/migrations'
+    if not local.is_dir():
+        return
+    remote = posixpath.join(remote_root, 'database/migrations')
+    files = {posixpath.basename(name) for name, facts in ftp.mlsd(remote) if facts.get('type') == 'file'}
+    for name in RETIRED_MIGRATIONS:
+        if name not in files or (local / name).exists():
+            continue
+        archive = posixpath.join(remote_root, 'storage/framework/taskorbit-retired-migrations')
+        try:
+            ftp.mkd(archive)
+        except ftplib.error_perm:
+            ftp.cwd(archive)
+            ftp.cwd(remote_root)
+        destination = posixpath.join(archive, name + '.' + uuid.uuid4().hex + '.disabled')
+        ftp.rename(posixpath.join(remote, name), destination)
+        print('Archived a known obsolete server migration (backup preserved): ' + name, flush=True)
+
+
 class MigrationError(RuntimeError):
     """Live migrations were not confirmed; never report this release as successful."""
 
@@ -269,6 +294,7 @@ def deploy(root, settings):
         remote_root = validate_remote_root(ftp, settings['FTP_SERVER_DIR'])
         print('FTPS authenticated and target project verified. Uploading release.', flush=True)
         upload_release(ftp, remote_root, files)
+        archive_retired_migrations(ftp, remote_root, root)
         clear_generated_caches(ftp, remote_root)
         if mode == 'callback':
             run_live_migrations(ftp, remote_root, base_url)

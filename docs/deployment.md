@@ -137,3 +137,9 @@ Network requests should use the current domain's `/api/` and, on this hosting,
 `/public/flags/pk.svg`. Changing the live prefix requires a config refresh, not
 another JavaScript build. Deploy the new Blade shell and config/app.php with the
 new build once so these runtime settings are available.
+
+## Retired server migration recovery
+
+The older server-only `2026_12_03_000001_create_personal_access_tokens_table.php` is not part of the current session-authentication project. A malformed copy on live caused Laravel's migration loader to fail before pending migrations could run. Deployment now archives only that exact retired filename, and only when it is absent from the checkout, into `storage/framework/taskorbit-retired-migrations/` with a unique `.disabled` suffix. Existing tables, data and the migration ledger are untouched. Unrelated historical migrations are never pruned.
+
+After the fixed deployment finishes, the fresh queue release retries through the normal migration ledger on the next website visit. CI also syntax-checks every committed migration before deployment. Verified locally: 19 deployment tests, the no-database migration-queue regression, and syntax checks for all 18 current migrations.

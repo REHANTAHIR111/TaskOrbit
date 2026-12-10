@@ -17,7 +17,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const currentPanel = activePanel(location.search);
     const groupId = useId();
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
-    const [workspacesOpen, setWorkspacesOpen] = useState(true);
+    const [workspacesOpen, setWorkspacesOpen] = useState(false);
     const link = (item: (typeof workspaceLinks)[number]) => (
         item.path === '/workspaces' && !compact ? <div className="orbit-workspace-menu" key={item.path}><button type="button" className="orbit-nav-link orbit-workspace-toggle" aria-expanded={workspacesOpen} onClick={() => setWorkspacesOpen(value => !value)} title={compact ? item.title : undefined}><span className="orbit-nav-icon"><SidebarIcon name="workspace" /></span><span className="orbit-nav-label">Workspaces</span><SidebarIcon name="chevron" size={14} /></button>{workspacesOpen && <div className="orbit-workspace-subnav">{[['', 'All workspaces'], ['members', 'People & roles'], ['structure', 'Departments & teams'], ['hours', 'Working hours'], ['tasks', 'Team tasks'], ['activity', 'Activity']].map(([section, title]) => <NavLink key={section} to={section ? `/workspaces?section=${section}` : '/workspaces'} onClick={onDismiss} className={() => `orbit-workspace-sublink ${location.pathname === '/workspaces' && (new URLSearchParams(location.search).get('section') || '') === section ? 'is-active' : ''}`}>{title}</NavLink>)}</div>}</div> :
         <NavLink key={item.path} to={item.path} end={item.path === '/'} aria-current={currentPanel ? false : undefined} title={compact ? item.title : undefined} onClick={onDismiss} className="orbit-nav-link">

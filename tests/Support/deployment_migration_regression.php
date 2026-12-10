@@ -14,7 +14,7 @@ $fake = new class {
     public int $exitCode = 0;
     public function output() { return "SQLSTATE[42S01]: Table already exists.\nPASSWORD=must-not-leak"; }
     public function call($command, $options) {
-        if ($command !== 'migrate' || $options !== ['--force' => true, '--no-interaction' => true]) throw new RuntimeException('Unexpected migration command.');
+        if ($command !== 'taskorbit:deploy-migrate' || $options !== []) throw new RuntimeException('Unexpected migration command.');
         $this->calls++;
         return $this->exitCode;
     }

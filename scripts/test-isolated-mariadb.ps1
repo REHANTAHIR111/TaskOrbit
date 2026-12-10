@@ -1,4 +1,4 @@
-param([string]$MariaDbBin = 'C:/xampp/mysql/bin')
+param([string]$MariaDbBin = 'C:/xampp/mysql/bin', [ValidateSet('tests/Support/mysql_ephemeral_concurrency_regression.php', 'tests/Support/mysql_deployment_schema_regression.php')][string]$RegressionScript = 'tests/Support/mysql_ephemeral_concurrency_regression.php')
 
 $ErrorActionPreference = 'Stop'
 $taskOrbitTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\')
@@ -33,7 +33,7 @@ try {
     if (-not $ready) { throw 'Temporary MariaDB did not become ready.' }
     $env:TASKORBIT_MYSQL_RACE_DIR = $taskOrbitRaceDir
     $env:TASKORBIT_MYSQL_RACE_PORT = [string]$taskOrbitPort
-    & php tests/Support/mysql_ephemeral_concurrency_regression.php
+    & php $RegressionScript
     if ($LASTEXITCODE -ne 0) { throw "MariaDB concurrency regression failed ($LASTEXITCODE)." }
 } finally {
     if ($taskOrbitProcess -and -not $taskOrbitProcess.HasExited) { Stop-Process -Id $taskOrbitProcess.Id -Force; $taskOrbitProcess.WaitForExit() }

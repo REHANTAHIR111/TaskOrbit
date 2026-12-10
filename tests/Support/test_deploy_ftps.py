@@ -310,6 +310,13 @@ class MigrationTests(unittest.TestCase):
             deployment.archive_retired_migrations(ftp, ftp.root, root)
             self.assertIn(remote + '/' + name, ftp.files)
 
+    def test_versioned_migration_contracts_match_sources(self):
+        root = Path(deployment.__file__).resolve().parents[1]
+        contracts = json.loads((root / 'resources/deployment-migrations.json').read_text(encoding='utf-8'))
+        for name, contract in contracts.items():
+            source = (root / 'database/migrations' / (name + '.php')).read_bytes().replace(b'\r\n', b'\n')
+            self.assertEqual(deployment.hashlib.sha256(source).hexdigest(), contract['sha256'], 'Regenerate migration contracts after reviewing canonical source changes: ' + name)
+
     def test_https_origin_validation(self):
         for url in ('', 'http://site.test', 'https://user:pass@site.test', 'https://site.test/?token=x', 'https://site.test/#x'):
             with self.subTest(url=url), self.assertRaises(ValueError):
@@ -328,7 +335,7 @@ class MigrationTests(unittest.TestCase):
                     if 'taskorbit-migrate-' in name:
                         assert token.encode() not in content
                         assert deployment.hashlib.sha256(token.encode()).hexdigest().encode() in content
-                        assert b"$kernel->call('migrate', ['--force' => true" in content
+                        assert b"$kernel->call('taskorbit:deploy-migrate', []" in content
                         assert b'migrate:fresh' not in content
                 return FakeMigrationResponse(json.dumps({'success': True, 'release': release}).encode())
         with patch.object(deployment.urllib.request, 'build_opener', return_value=Opener()), redirect_stdout(io.StringIO()):
@@ -388,7 +395,7 @@ class TestInput {
     def test_authorized_runner_executes_only_pending_migrate_command(self):
         reply, command = self.run_runner()
         self.assertTrue(reply['success'])
-        self.assertEqual(command, ['migrate', {'--force': True, '--no-interaction': True}])
+        self.assertEqual(command, ['taskorbit:deploy-migrate', []])
 
     def test_bad_token_and_expiry_never_boot_migrations(self):
         for options in ({'authorized': False}, {'expired': True}):

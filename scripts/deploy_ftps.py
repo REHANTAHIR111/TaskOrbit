@@ -27,7 +27,7 @@ RUNTIME_FOLDERS = (
     'database/migrations', 'database/deployment',
 )
 ASSET_FOLDERS = ('public/flags', 'public/icons', 'public/assets', 'public/locales')
-RUNTIME_FILES = ('bootstrap/app.php', 'resources/phone-plans.json', 'public/favicon.ico', 'public/manifest.webmanifest')
+RUNTIME_FILES = ('bootstrap/app.php', 'resources/phone-plans.json', 'resources/deployment-migrations.json', 'public/favicon.ico', 'public/manifest.webmanifest')
 SECRET_NAMES = ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD', 'FTP_SERVER_DIR')
 
 

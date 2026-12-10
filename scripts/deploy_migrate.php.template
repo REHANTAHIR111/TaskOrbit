@@ -18,7 +18,7 @@ try {
     $app = require $root.'/bootstrap/app.php';
     $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
     $kernel->bootstrap();
-    $exitCode = $kernel->call('migrate', ['--force' => true, '--no-interaction' => true]);
+    $exitCode = $kernel->call('taskorbit:deploy-migrate', []);
     if ($exitCode !== 0) throw new RuntimeException('Deployment migration command failed.');
     flock($lock, LOCK_UN);
     fclose($lock);

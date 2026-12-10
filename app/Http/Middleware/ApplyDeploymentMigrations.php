@@ -32,13 +32,13 @@ class ApplyDeploymentMigrations
             }
             $diagnostic = null;
             try {
-                $exitCode = Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]);
+                $exitCode = Artisan::call('taskorbit:deploy-migrate', []);
                 if ($exitCode !== 0) {
                     // Symfony can render command errors instead of throwing them to Laravel's reporter.
                     // Keep a bounded, private diagnostic; never put SQL/errors in the visitor response.
                     $output = preg_replace('/\x1b\[[0-9;]*m/', '', Artisan::output());
                     $output = preg_replace('/^.*(?:password|secret|token|app_key|authorization).*$/mi', '[sensitive diagnostic line redacted]', $output);
-                    $diagnostic = ['exit_code' => $exitCode, 'output' => substr($output, 0, 6000)];
+                    $diagnostic = ['exit_code' => $exitCode, 'output' => substr($output, -6000)];
                     throw new \RuntimeException('Deployment migrations failed; inspect storage/framework/taskorbit-deployment-result.json and the live Laravel log.');
                 }
                 $success = true;

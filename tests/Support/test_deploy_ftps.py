@@ -173,6 +173,7 @@ class DeploymentTests(unittest.TestCase):
             deployment.settings_from_env()
         settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs/')))
         settings['DEPLOY_URL'] = 'https://taskorbit.example.test'
+        settings['DEPLOY_MIGRATION_MODE'] = 'callback'
         with patch.dict(os.environ, settings, clear=True):
             self.assertEqual(deployment.settings_from_env(), settings)
         for root in ('/', '../htdocs', '/site', 'htdocs/../../htdocs'):
@@ -185,6 +186,7 @@ class DeploymentTests(unittest.TestCase):
         ftp = FakeFTP()
         settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs')))
         settings['DEPLOY_URL'] = 'https://taskorbit.example.test'
+        settings['DEPLOY_MIGRATION_MODE'] = 'callback'
         with patch.object(deployment.ftplib, 'FTP_TLS', return_value=ftp) as factory, patch.object(deployment, 'run_live_migrations') as migrate, redirect_stdout(io.StringIO()):
             deployment.deploy(self.root, settings)
         migrate.assert_called_once_with(ftp, ftp.root, settings['DEPLOY_URL'])
@@ -270,11 +272,24 @@ class MigrationTests(unittest.TestCase):
             (root / 'public/build/manifest.json').write_text(json.dumps({'main': {'file': 'assets/main.js'}}), encoding='utf-8')
             settings = dict(zip(deployment.SECRET_NAMES, ('ftpupload.net', 'username', 'password', '/site/htdocs')))
             settings['DEPLOY_URL'] = 'https://site.test'
+            settings['DEPLOY_MIGRATION_MODE'] = 'callback'
             output = io.StringIO()
             with patch.object(deployment.ftplib, 'FTP_TLS', return_value=FakeFTP()), patch.object(deployment, 'run_live_migrations', side_effect=deployment.MigrationError('Migration failed')), redirect_stdout(output):
                 with self.assertRaises(deployment.MigrationError):
                     deployment.deploy(root, settings)
             self.assertNotIn('deployment complete', output.getvalue())
+
+    def test_request_mode_queues_without_any_http_callback(self):
+        ftp = FakeFTP()
+        output = io.StringIO()
+        with patch.object(deployment.urllib.request, 'build_opener') as opener, redirect_stdout(output):
+            deployment.queue_live_migrations(ftp, ftp.root)
+        opener.assert_not_called()
+        marker = json.loads(ftp.files[ftp.root + '/storage/framework/taskorbit-deployment.json'])
+        self.assertEqual(marker['version'], 1)
+        self.assertRegex(marker['release'], r'^[a-f0-9]{32}$')
+        self.assertIn('not yet confirmed', output.getvalue())
+        self.assertFalse(any('taskorbit-migrate-' in name for name in ftp.files))
 
     def test_https_origin_validation(self):
         for url in ('', 'http://site.test', 'https://user:pass@site.test', 'https://site.test/?token=x', 'https://site.test/#x'):

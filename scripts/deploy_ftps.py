@@ -103,7 +103,12 @@ def settings_from_env():
             or '..' in PurePosixPath(directory).parts
             or PurePosixPath(directory).name not in ('htdocs', 'public_html')):
         raise ValueError('FTP_SERVER_DIR must name the existing htdocs or public_html project folder.')
-    settings['DEPLOY_URL'] = migration_url(os.environ.get('DEPLOY_URL', ''))
+    settings['DEPLOY_URL'] = os.environ.get('DEPLOY_URL', '')
+    settings['DEPLOY_MIGRATION_MODE'] = os.environ.get('DEPLOY_MIGRATION_MODE', 'request')
+    if settings['DEPLOY_MIGRATION_MODE'] not in ('request', 'callback'):
+        raise ValueError('DEPLOY_MIGRATION_MODE must be request or callback.')
+    if settings['DEPLOY_MIGRATION_MODE'] == 'callback':
+        migration_url(settings['DEPLOY_URL'])
     return settings
 
 
@@ -231,9 +236,31 @@ def run_live_migrations(ftp, root, base_url):
     print('Pending Laravel migrations applied successfully on the live host.', flush=True)
 
 
+def queue_live_migrations(ftp, root):
+    release = uuid.uuid4().hex
+    destination = posixpath.join(root, 'storage/framework/taskorbit-deployment.json')
+    temporary = destination + '.' + release + '.tmp'
+    body = json.dumps({'version': 1, 'release': release, 'queued_at': int(time.time())}).encode()
+    try:
+        result = ftp.storbinary('STOR ' + temporary, io.BytesIO(body))
+        if not result.startswith(('226', '250')):
+            raise MigrationError('Hosting did not confirm the migration queue upload.')
+        ftp.rename(temporary, destination)
+    except Exception:
+        try:
+            ftp.delete(temporary)
+        except ftplib.all_errors:
+            pass
+        raise
+    print('::warning::Files deployed; database migrations QUEUED, not yet confirmed. Open the website normally: its next application request applies pending migrations. Result is saved in storage/framework/taskorbit-deployment-result.json.', flush=True)
+
+
 def deploy(root, settings):
     files = release_files(root)
-    base_url = migration_url(settings.get('DEPLOY_URL', ''))
+    mode = settings.get('DEPLOY_MIGRATION_MODE', 'request')
+    if mode not in ('request', 'callback'):
+        raise ValueError('DEPLOY_MIGRATION_MODE must be request or callback.')
+    base_url = migration_url(settings.get('DEPLOY_URL', '')) if mode == 'callback' else None
     with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60) as ftp:
         ftp.connect(settings['FTP_SERVER'], 21)
         ftp.login(settings['FTP_USERNAME'], settings['FTP_PASSWORD'])
@@ -243,10 +270,13 @@ def deploy(root, settings):
         print('FTPS authenticated and target project verified. Uploading release.', flush=True)
         upload_release(ftp, remote_root, files)
         clear_generated_caches(ftp, remote_root)
-        run_live_migrations(ftp, remote_root, base_url)
+        if mode == 'callback':
+            run_live_migrations(ftp, remote_root, base_url)
+        else:
+            queue_live_migrations(ftp, remote_root)
     print(f'Deployed {len(files)} files. Generated Laravel caches cleared.')
     print('Live .env, credentials, vendor, database data, uploads, index.php and .htaccess preserved.')
-    print('Live migration confirmation received; deployment complete.')
+    print('Live migration confirmation received; deployment complete.' if mode == 'callback' else 'File deployment complete. Database update awaits the next normal website request.')
 
 
 def main():

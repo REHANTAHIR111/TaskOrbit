@@ -66,8 +66,9 @@ jobs:
           name: taskorbit-vite-build
           path: public/build/
 
-      - name: Upload release, clear caches and migrate live database
+      - name: Upload release, clear caches and queue live migrations
         env:
+          DEPLOY_MIGRATION_MODE: request
           DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}

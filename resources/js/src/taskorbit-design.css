@@ -264,7 +264,32 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 :is(.orbit-content, .workspace-drawer-panel) textarea { resize: vertical; min-height: 104px; }
 :is(.orbit-content, .workspace-drawer-panel) :is(.text-slate-500, .text-gray-500, .text-gray-400) { color: var(--to-muted); }
 :is(.orbit-content, .workspace-drawer-panel) :is(.text-yellow-600, .text-danger) { color: var(--to-red); }
-:is(.orbit-content, .workspace-drawer-panel) input[type=checkbox] { accent-color: var(--to-brand); }
+/* Theme-aware checkbox styling; native checkbox behavior and form values stay intact. */
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center;
+    width: 18px; height: 18px; min-width: 18px; margin: 0 2px 0 0; vertical-align: middle;
+    border: 1.5px solid var(--to-line-strong); border-radius: 5px; background: var(--to-input);
+    color: var(--to-signal-ink); box-shadow: inset 0 1px 2px #0000000a, 0 1px 1px #ffffff0a;
+    cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+}
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]::before {
+    content: ""; width: 10px; height: 10px; transform: scale(0); transform-origin: center;
+    transition: transform 120ms ease; background: currentColor;
+    clip-path: polygon(14% 44%, 0 59%, 39% 94%, 100% 22%, 84% 8%, 37% 65%);
+}
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:checked {
+    border-color: var(--to-brand); background: var(--to-signal); color: var(--to-signal-ink);
+    box-shadow: 0 2px 6px var(--to-brand-soft);
+}
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:checked::before { transform: scale(1); }
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:indeterminate { border-color: var(--to-brand); background: var(--to-brand-soft); }
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:indeterminate::before {
+    width: 9px; height: 2px; transform: scale(1); clip-path: none; border-radius: 2px; background: var(--to-brand);
+}
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:hover:not(:disabled) { border-color: var(--to-brand); background-color: var(--to-brand-soft); }
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:checked:hover:not(:disabled) { background: var(--to-signal-hover); }
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:focus-visible { outline: 2px solid var(--to-brand-soft); outline-offset: 3px; box-shadow: 0 0 0 3px var(--to-brand-soft); }
+:is(.orbit-content, .workspace-drawer-panel) input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 :is(.orbit-content, .workspace-drawer-panel) .react-select__control { min-height: 44px; border: 1px solid var(--to-line-strong); border-radius: var(--to-radius); background: var(--to-input); box-shadow: none; }
 :is(.orbit-content, .workspace-drawer-panel) .react-select__control--is-focused { border-color: var(--to-brand); outline: 2px solid var(--to-brand-soft); }
 :is(.orbit-content, .workspace-drawer-panel) .react-select__menu { z-index: 10; border: 1px solid var(--to-glass-edge); border-radius: var(--to-radius); background: var(--to-overlay); box-shadow: var(--to-shadow-pop); backdrop-filter: blur(18px); }

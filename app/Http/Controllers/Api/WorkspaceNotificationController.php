@@ -44,6 +44,6 @@ class WorkspaceNotificationController extends Controller
             DB::table('workspace_notification_preferences')->updateOrInsert(['workspace_id' => $workspace, 'user_id' => $actor], ['in_app' => $data['in_app'], 'email' => $data['email'], 'categories' => json_encode($data['categories'], JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now()]);
         }
         $row = DB::table('workspace_notification_preferences')->where('workspace_id', $workspace)->where('user_id', $actor)->first();
-        return response()->json(['success' => true, 'data' => ['in_app' => (bool) ($row->in_app ?? true), 'email' => (bool) ($row->email ?? true), 'categories' => $row ? json_decode($row->categories, true, 512, JSON_THROW_ON_ERROR) : array_fill_keys(WorkspaceNotificationService::CATEGORIES, true), 'reminders_active' => false]]);
+        return response()->json(['success' => true, 'data' => ['in_app' => (bool) ($row->in_app ?? true), 'email' => (bool) ($row->email ?? true), 'categories' => $row ? json_decode($row->categories, true, 512, JSON_THROW_ON_ERROR) : array_fill_keys(WorkspaceNotificationService::CATEGORIES, true), 'reminders_active' => app(\App\Services\WorkspaceDeadlineReminders::class)->healthy()]]);
     }
 }

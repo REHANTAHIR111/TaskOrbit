@@ -25,7 +25,7 @@ class WorkspaceNotificationService
         }
     }
 
-    public function event(int $workspace, int $actor, int $task, string $action, array $details, string $category = 'updates'): int
+    public function event(int $workspace, ?int $actor, int $task, string $action, array $details, string $category = 'updates'): int
     {
         return DB::transaction(function () use ($workspace, $actor, $task, $action, $details, $category) {
             $details['task_id'] = $task;
@@ -35,7 +35,7 @@ class WorkspaceNotificationService
         });
     }
 
-    public function notify(int $event, int $workspace, int $actor, int $task, string $action, array $details, string $category): void
+    public function notify(int $event, int $workspace, ?int $actor, int $task, string $action, array $details, string $category): void
     {
         if (!$this->installed()) return;
         $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('task_id', $task)->first();

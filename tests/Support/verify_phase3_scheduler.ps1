@@ -40,11 +40,22 @@ echo "Isolated SQLite and in-memory mail transport verified.\n";
         }
         if ($output -match '\bFAIL\b|SQLSTATE|\bERROR\b') { throw 'The isolated scheduler reported a failed job.' }
         $ticks = [regex]::Matches($output, 'workspace:deliver-notifications').Count
-        $completed = [regex]::Matches($output, '\bDONE\b').Count
+        $completed = [regex]::Matches($output, '(?m)^.*workspace:deliver-notifications.*\bDONE\b').Count
         if ($ticks -ge 2 -and $completed -ge 2) { $verified = $true; break }
         Start-Sleep -Seconds 1
     }
     if (-not $verified) { throw 'Two successful scheduled delivery ticks were not observed within 150 seconds.' }
+    $health = @'
+<?php
+require $argv[1].'/vendor/autoload.php';
+$app=require $argv[1].'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if (config('database.default')!=='sqlite' || realpath(Illuminate\Support\Facades\DB::connection()->getDatabaseName())!==realpath($argv[2]) || !app(App\Services\WorkspaceDeadlineReminders::class)->healthy()) throw new RuntimeException('Real scheduled reminder heartbeat was not verified.');
+echo "Verified live fixture heartbeat after two minute ticks.\n";
+'@
+    $healthPath = Join-Path $probeDir 'health.php'
+    [System.IO.File]::WriteAllText($healthPath, $health, [System.Text.UTF8Encoding]::new($false))
+    & php $healthPath $repoPath $databasePath
+    if ($LASTEXITCODE -ne 0) { throw 'Scheduled reminder health verification failed.' }
     Write-Output 'PASS: a real Laravel schedule:work process executed two successful minute ticks against isolated SQLite and in-memory mail. No application data or real email was used.'
 } finally {
     if ($worker -and -not $worker.HasExited) { Stop-Process -Id $worker.Id -Force; $worker.WaitForExit() }

@@ -1,8 +1,8 @@
 {
   "private": true,
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build"
+    "dev": "node init && vite",
+    "build": "node init && tsc && vite build"
   },
   "dependencies": {
     "@emotion/react": "^11.10.6",

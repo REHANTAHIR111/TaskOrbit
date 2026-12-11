@@ -29,7 +29,7 @@ class DeploymentMigrator
             $exit = Artisan::call('migrate', ['--force' => true, '--no-interaction' => true, '--path' => $file, '--realpath' => true]);
             $write(Artisan::output());
             if ($exit !== 0) return $exit;
-            if ($contract && str_contains($name, 'create_workspace_qa_workflows')) $this->reconcile($name, $contract['tables']);
+            if ($contract && (str_contains($name, 'create_workspace_qa_workflows') || str_contains($name, 'create_workspace_deadline_reminders'))) $this->reconcile($name, $contract['tables']);
         }
         return 0;
     }
@@ -49,13 +49,17 @@ class DeploymentMigrator
                     continue;
                 }
                 $present = true;
-                if ($this->family($actual['type_name']) !== $this->family($expected['type_name']) || (bool) $actual['nullable'] !== (bool) $expected['nullable']) throw new RuntimeException("Incompatible existing column {$table}.{$expected['name']}; no automatic conversion or data deletion is allowed.");
+                $actorColumn = $table === 'workspace_events' && $expected['name'] === 'actor_id';
+                $systemActor = $actorColumn && !$expected['nullable'] && $actual['nullable'] && Schema::hasTable('workspace_scheduler_heartbeats') && Schema::hasTable('workspace_task_reminders');
+                $pendingSystemActor = $actorColumn && $expected['nullable'] && !$actual['nullable'] && str_contains($name, 'create_workspace_deadline_reminders');
+                if ($pendingSystemActor) $absent = true;
+                if ($this->family($actual['type_name']) !== $this->family($expected['type_name']) || ((bool) $actual['nullable'] !== (bool) $expected['nullable'] && !$systemActor && !$pendingSystemActor)) throw new RuntimeException("Incompatible existing column {$table}.{$expected['name']}; no automatic conversion or data deletion is allowed.");
                 if ($expected['default'] !== null && $this->defaultValue($actual['default']) !== $this->defaultValue($expected['default'])) throw new RuntimeException("Incompatible default on {$table}.{$expected['name']}.");
             }
         }
         if (!$present) return false;
         if ($absent) {
-            if (str_contains($name, 'create_organization_workspaces') || str_contains($name, 'create_workspace_qa_workflows')) return false; // Original migration is explicitly resumable.
+            if (str_contains($name, 'create_organization_workspaces') || str_contains($name, 'create_workspace_qa_workflows') || str_contains($name, 'create_workspace_deadline_reminders')) return false; // Original migration is explicitly resumable.
             $this->repairAdditions($name);
         }
         // Segment creation includes a real data backfill: always run its idempotent original up().

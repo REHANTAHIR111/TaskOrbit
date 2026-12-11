@@ -112,3 +112,24 @@
     .task-workspace .orbit-scope-tabs button > svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .task-grip, .task-table tbody tr td { transition: none; } }
+
+/* Align the schedule grouping checkbox with its compact toolbar label. */
+.orbit-table-tools .task-group-control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+.orbit-table-tools .task-group-control > input[type="checkbox"] {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    min-height: 18px;
+    margin: 0;
+    padding: 0;
+    align-self: center;
+    vertical-align: middle;
+}

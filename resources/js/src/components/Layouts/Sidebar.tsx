@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
+import 'overlayscrollbars/overlayscrollbars.css';
 import { NavLink, useLocation } from 'react-router-dom';
 import TaskOrbitMark from '../TaskOrbitMark';
 import SidebarIcon, { sidebarIconForPath } from './SidebarIcon';
@@ -48,7 +50,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                 <span className="orbit-avatar" aria-hidden="true">{initials}</span>
                 <span className="orbit-rail-account"><strong>{name}</strong><small>Personal workspace</small></span>
             </WorkspaceLink>
-            <nav className="orbit-navigation" aria-label="Workspace navigation">
+            <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
                 {groups.map(group => {
                     const expanded = compact || !closed.includes(group.id);
                     const id = groupId + group.id;

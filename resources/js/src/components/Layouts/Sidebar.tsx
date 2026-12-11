@@ -65,7 +65,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                         </section>
                     );
                 })}
-            </nav>
+            </OverlayScrollbarsComponent>
             <footer className="orbit-rail-footer">
                 <WorkspaceLink to="/tasks/create" className="orbit-rail-create" onClick={onDismiss} title={compact ? 'New task' : undefined}>
                     <SidebarIcon name="create" size={18} /><span className="orbit-nav-label">New task</span>

@@ -50,6 +50,15 @@ class TaskActivityObserver
             ? ($task->completed_at ? 'completed' : 'reopened')
             : (array_intersect(array_keys($changed), ['hour', 'start_date', 'end_date', 'start_time', 'end_time']) ? 'schedule_updated' : 'updated');
         $this->record($task, $action, ['before' => $before, 'after' => $changed]);
+        $notices = app(\App\Services\WorkspaceNotificationService::class);
+        if (!array_key_exists('completed_at', $changed) && $notices->installed()) {
+            $assignment = DB::table('workspace_task_assignments')->where('task_id', $task->id)->first();
+            if ($assignment) {
+                DB::table('workspace_task_workflows')->where('task_id', $task->id)->increment('version', 1, ['updated_at' => now()]);
+                $notices->event($assignment->workspace_id, (int) auth()->id(), $task->id, $action === 'schedule_updated' ? 'task_schedule_updated' : 'task_updated', ['before' => $before, 'after' => $changed], array_key_exists('due_date', $changed) ? 'deadlines' : 'updates');
+            }
+        }
+
     }
 
     public function deleted(Task $task): void

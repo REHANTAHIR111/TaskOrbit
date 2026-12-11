@@ -29,6 +29,7 @@ class DeploymentMigrator
             $exit = Artisan::call('migrate', ['--force' => true, '--no-interaction' => true, '--path' => $file, '--realpath' => true]);
             $write(Artisan::output());
             if ($exit !== 0) return $exit;
+            if ($contract && str_contains($name, 'create_workspace_qa_workflows')) $this->reconcile($name, $contract['tables']);
         }
         return 0;
     }
@@ -54,7 +55,7 @@ class DeploymentMigrator
         }
         if (!$present) return false;
         if ($absent) {
-            if (str_contains($name, 'create_organization_workspaces')) return false; // Original migration is explicitly resumable.
+            if (str_contains($name, 'create_organization_workspaces') || str_contains($name, 'create_workspace_qa_workflows')) return false; // Original migration is explicitly resumable.
             $this->repairAdditions($name);
         }
         // Segment creation includes a real data backfill: always run its idempotent original up().

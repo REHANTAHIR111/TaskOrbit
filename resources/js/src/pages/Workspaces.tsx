@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, useRef, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Building2, CalendarClock, CheckCircle2, ClipboardList, History, MailPlus, Network, UsersRound } from 'lucide-react';
 import SelectField from '../components/SelectField';
@@ -6,6 +6,8 @@ import { FormSection, LoadError, PageHeading, ScreenLoading } from '../component
 import { get, post } from './api/ApiCalls';
 import WeeklyHours from './WeeklyHours';
 import TeamTasks from './TeamTasks';
+import { QAQueue, WorkflowSettings } from '../components/TaskWorkflow';
+import { NotificationPreferences } from './Notifications';
 import './workspaces.css';
 
 type Member = { id: number; first_name: string; last_name: string; role: string; status?: string };
@@ -62,30 +64,35 @@ export default function Workspaces() {
     const location = useLocation();
     const navigate = useNavigate();
     const [items, setItems] = useState<Workspace[] | null>(null);
-    const [selected, setSelected] = useState<number | null>(() => Number(window.sessionStorage.getItem('taskorbit.selected-workspace')) || null);
+    const [selected, setSelected] = useState<number | null>(() => Number(new URLSearchParams(location.search).get('workspace')) || Number(window.sessionStorage.getItem('taskorbit.selected-workspace')) || null);
     const [detail, setDetail] = useState<Detail | null>(null);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [invite, setInvite] = useState('');
     const [busy, setBusy] = useState(false);
-    const [step, setStep] = useState<'members' | 'structure' | 'hours' | 'tasks' | 'activity'>('members');
+    const [step, setStep] = useState<'members' | 'structure' | 'hours' | 'tasks' | 'activity' | 'qa' | 'workflow' | 'notifications'>('members');
     const [departmentId, setDepartmentId] = useState('');
     const [teamId, setTeamId] = useState('');
     const [hoursScope, setHoursScope] = useState<'team' | 'member' | 'workspace' | 'department'>('team');
-    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (value && ['members', 'structure', 'hours', 'tasks', 'activity'].includes(value)) setStep(value as typeof step); else if (!value) setSelected(null); }, [location.search]);
+    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (value && ['members', 'structure', 'hours', 'tasks', 'activity', 'qa', 'workflow', 'notifications'].includes(value)) setStep(value as typeof step); else if (!value) setSelected(null); }, [location.search]);
+    useEffect(() => { const requested = Number(new URLSearchParams(location.search).get('workspace')); if (Number.isSafeInteger(requested) && requested > 0) setSelected(requested); }, [location.search]);
     useEffect(() => { if (selected) window.sessionStorage.setItem('taskorbit.selected-workspace', String(selected)); else window.sessionStorage.removeItem('taskorbit.selected-workspace'); }, [selected]);
+    const loadSequence = useRef(0);
     const load = useCallback(async () => {
+        const sequence = ++loadSequence.current;
         const response = await get('workspaces') as Result<Workspace[]> | undefined;
+        if (sequence !== loadSequence.current) return;
         if (!response?.success || !response.data) { setError('Unable to load workspaces.'); return; }
         setItems(response.data);
         if (selected) {
             const record = await get(`workspaces/${selected}`) as Result<Detail> | undefined;
+            if (sequence !== loadSequence.current) return;
             if (!record?.success || !record.data) { setDetail(null); setSelected(null); setError('Workspace unavailable or access changed.'); return; }
             setDetail(record.data);
         }
         setError('');
     }, [selected]);
-    useEffect(() => { void load(); }, [load]);
+    useEffect(() => { setDetail(null); void load(); return () => { loadSequence.current++; }; }, [load]);
     const run = async <T,>(path: string, data: Record<string, unknown>): Promise<Result<T> | undefined> => {
         setBusy(true); setError(''); setNotice('');
         try {
@@ -106,6 +113,9 @@ export default function Workspaces() {
         { id: 'structure' as const, label: 'Departments & teams', icon: Network, hint: 'Organize your people' },
         { id: 'hours' as const, label: 'Working hours', icon: CalendarClock, hint: 'Set availability' },
         { id: 'tasks' as const, label: 'Team tasks', icon: ClipboardList, hint: 'Assign work' },
+        { id: 'qa' as const, label: 'QA queue', icon: CheckCircle2, hint: 'Review and hand over' },
+        { id: 'workflow' as const, label: 'Workflows', icon: Network, hint: 'QA routing and stages' },
+        { id: 'notifications' as const, label: 'Notifications', icon: MailPlus, hint: 'Your delivery preferences' },
         ...(admin ? [{ id: 'activity' as const, label: 'Activity', icon: History, hint: 'Review changes' }] : []),
     ];
     const activeStep = steps.findIndex(item => item.id === step);
@@ -165,6 +175,9 @@ export default function Workspaces() {
                     {department && department.teams.length > 0 && <label className="workspace-picker">Team<SelectField aria-label="Select team for tasks" value={String(team?.id || '')} onChange={event => setTeamId(event.target.value)}>{department.teams.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</SelectField></label>}
                     {team ? <TeamTasks key={team.id} workspace={detail.workspace.id} team={team} busy={busy} save={save} create={async (path, data) => (await run<{ id: number }>(path, data))?.data?.id ?? null} onManageMembers={() => openStep('structure')} /> : <div className="workspace-empty"><ClipboardList size={24} /><strong>No team selected</strong><p>Ask a workspace admin to add you to a team, or create one in Departments & Teams.</p><button type="button" className="btn btn-outline-secondary" onClick={() => openStep('structure')}>Open departments & teams</button></div>}
                 </FormSection>}
+                {step === 'qa' && <FormSection title="QA queue" description="Development stages, review handovers and decisions in your authorized scope."><QAQueue workspace={detail.workspace.id} /></FormSection>}
+                {step === 'notifications' && <FormSection title="Notification preferences" description="Choose your updates and delivery channels for this workspace."><NotificationPreferences workspace={detail.workspace.id} /></FormSection>}
+                {step === 'workflow' && <FormSection title="Team workflows" description="Publish versioned QA routing and completion rules.">{detail.departments.length > 0 && <label className="workspace-picker">Department<SelectField aria-label="Workflow department" value={String(department?.id || '')} onChange={event => { setDepartmentId(event.target.value); setTeamId(''); }}>{detail.departments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></label>}{department && department.teams.length > 0 && <label className="workspace-picker">Team<SelectField aria-label="Workflow team" value={String(team?.id || '')} onChange={event => setTeamId(event.target.value)}>{department.teams.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></label>}{team ? <WorkflowSettings key={team.id} workspace={detail.workspace.id} team={team.id} /> : <div className="qa-empty"><Network size={25} /><strong>No team available</strong><p>Create or join a team before setting up QA routing.</p></div>}</FormSection>}
                 {step === 'activity' && admin && <FormSection title="Recent access activity" description="Review recent changes in this workspace.">{detail.activity?.length ? detail.activity.map(item => <div className="workspace-activity" key={item.id}><CheckCircle2 size={17} /><span>{item.first_name} {item.last_name} — {item.action.replace(/_/g, ' ')}<small>{item.created_at}</small></span></div>) : <p>No activity yet.</p>}</FormSection>}
                 <div className="workspace-step-footer">{activeStep > 0 && <button type="button" className="btn btn-outline-secondary" onClick={() => openStep(steps[activeStep - 1].id)}><ArrowLeft size={16} /> Back</button>}{activeStep >= 0 && activeStep < steps.length - 1 && <button type="button" className="btn btn-primary" onClick={() => openStep(steps[activeStep + 1].id)}>Continue <ArrowRight size={16} /></button>}</div>
             </main>

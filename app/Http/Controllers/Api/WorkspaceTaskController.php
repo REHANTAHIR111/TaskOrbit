@@ -103,7 +103,7 @@ class WorkspaceTaskController extends Controller
             $edit['start_time'] = $segments[0]['display_start_time'];
             $edit['end_time'] = $segments[count($segments) - 1]['display_end_time'];
         }
-        return response()->json(['success' => true, 'editdata' => $edit, 'segments' => $segments, 'schedule_timezone' => $currentTimezone, 'saved_timezone' => $assignment->timezone ?? config('app.timezone'), 'total_allocated_minutes' => $task->segments->sum('allocated_minutes'), 'schedule_hash' => $this->scheduleHash($task), 'schedule_window' => $assignment, 'can_manage' => $scope->can_manage, 'self_member_id' => $scope->is_member ? (int) $request->user()->id : null, 'team_members' => $members]);
+        return response()->json(['success' => true, 'editdata' => $edit, 'segments' => $segments, 'schedule_timezone' => $currentTimezone, 'saved_timezone' => $assignment->timezone ?? config('app.timezone'), 'total_allocated_minutes' => $task->segments->sum('allocated_minutes'), 'schedule_hash' => $this->scheduleHash($task), 'schedule_window' => $assignment, 'can_manage' => $scope->can_manage, 'self_member_id' => $scope->is_member ? (int) $request->user()->id : null, 'team_members' => $members, 'workflow_enabled' => app(\App\Services\WorkspaceWorkflow::class)->installed() && DB::table('workspace_task_workflows')->where('task_id', $taskId)->exists(), 'workflow_state' => app(\App\Services\WorkspaceWorkflow::class)->installed() ? DB::table('workspace_task_workflows')->where('task_id', $taskId)->value('state') : null]);
     }
 
     public function update(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
@@ -114,6 +114,7 @@ class WorkspaceTaskController extends Controller
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
             $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            app(\App\Services\WorkspaceWorkflow::class)->assertEditable($taskId);
             if (isset($data['schedule'])) {
                 $schedule = $data['schedule'];
                 if ($task->completed_at) return response()->json(['success' => false, 'message' => 'Reopen this task before rescheduling it.'], 422);
@@ -170,6 +171,11 @@ class WorkspaceTaskController extends Controller
 
     public function completion(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access)
     {
+        $workflow = app(\App\Services\WorkspaceWorkflow::class);
+        if ($workflow->active($workspace, $team) || ($workflow->installed() && DB::table('workspace_task_workflows')->where('task_id', $taskId)->exists())) {
+            $data = $request->validate(['completed' => 'required|boolean', 'expected_version' => 'required|integer|min:0']);
+            return response()->json(['success' => true, 'data' => $workflow->transition($workspace, $team, $taskId, (int) $request->user()->id, ['state' => $data['completed'] ? 'completed' : 'in_progress', 'expected_version' => $data['expected_version']])]);
+        }
         $data = $request->validate(['completed' => 'required|boolean']);
         $actor = (int) $request->user()->id;
         return DB::transaction(function () use ($workspace, $team, $taskId, $data, $actor, $access) {
@@ -181,7 +187,7 @@ class WorkspaceTaskController extends Controller
             if ((bool) $task->completed_at !== $data['completed']) {
                 $task->completed_at = $data['completed'] ? now() : null;
                 $task->save();
-                DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => $data['completed'] ? 'task_completed' : 'task_reopened', 'details' => json_encode(['task_id' => $taskId], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+                app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $taskId, $data['completed'] ? 'task_completed' : 'task_reopened', [], 'updates');
             }
             return response()->json(['success' => true]);
         });
@@ -519,6 +525,7 @@ class WorkspaceTaskController extends Controller
             $access->requireEligibleAssignee($workspace, $team, $assignee);
             $task = Task::whereKey($taskId)->lockForUpdate()->firstOrFail();
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
+            if ($assignee !== (int) $assignment->assignee_id) app(\App\Services\WorkspaceWorkflow::class)->assertEditable($taskId);
             $segments = DB::table('task_segments')->where('task_id', $taskId)->get()->map(fn ($segment) => (array) $segment)->all();
             if ($scheduler->hasOverlap($assignee, $segments, $taskId)) {
                 return response()->json(['success' => false, 'message' => 'The selected member is unavailable during this task.'], 422);
@@ -539,7 +546,8 @@ class WorkspaceTaskController extends Controller
                 $task->user_id = $assignee;
                 $task->save();
                 DB::table('workspace_task_assignments')->where('task_id', $taskId)->update(['assignee_id' => $assignee, 'updated_at' => now()]);
-                DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_reassigned', 'details' => json_encode(['task_id' => $taskId, 'before_assignee_id' => (int) $assignment->assignee_id, 'assignee_id' => $assignee], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+                if (app(\App\Services\WorkspaceWorkflow::class)->installed()) DB::table('workspace_task_workflows')->where('task_id', $taskId)->increment('version', 1, ['updated_at' => now()]);
+                app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $taskId, 'task_reassigned', ['before_assignee_id' => (int) $assignment->assignee_id, 'assignee_id' => $assignee], 'assignment');
             }
             return response()->json(['success' => true]);
         });
@@ -558,6 +566,10 @@ class WorkspaceTaskController extends Controller
         $tasks = $query->orderByDesc('task.id')->get(['task.id', 'task.task_name', 'task.description', 'task.priority', 'task.due_date', 'task.completed_at', 'assignment.assignee_id', 'assignment.estimated_minutes', 'assignment.schedule_mode', 'assignment.timezone']);
         $segments = DB::table('task_segments')->whereIn('task_id', $tasks->pluck('id'))->orderBy('segment_date')->orderBy('sequence')->get()->groupBy('task_id');
         $tasks->each(fn ($task) => $task->segments = app(ZonedTaskPlanner::class)->displaySegments($segments->get($task->id, collect())->values(), $task->timezone ?? config('app.timezone')));
+        if (app(\App\Services\WorkspaceWorkflow::class)->installed()) {
+            $states = DB::table('workspace_task_workflows')->whereIn('task_id', $tasks->pluck('id'))->get()->keyBy('task_id');
+            $tasks->each(function ($task) use ($states) { $state = $states->get($task->id); $task->workflow_enabled = (bool) $state; $task->workflow_state = $state->state ?? null; $task->workflow_version = $state->version ?? null; });
+        }
         return response()->json(['success' => true, 'data' => $tasks]);
     }
 
@@ -614,7 +626,8 @@ class WorkspaceTaskController extends Controller
             DB::table('workspace_task_assignments')->insert(['task_id' => $task->id, 'workspace_id' => $workspace, 'department_id' => $teamScope->department_id, 'team_id' => $team,
                 'assignee_id' => $assignee, 'created_by' => $actor, 'estimated_minutes' => $data['estimated_minutes'], 'schedule_mode' => $data['schedule_mode'], 'timezone' => $timezone, 'window_start_date' => $data['start_date'], 'window_end_date' => $data['end_date'], 'created_at' => now(), 'updated_at' => now()]);
             $scheduler->writeSegments($task, $segments);
-            DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_assigned', 'details' => json_encode(['task_id' => $task->id, 'assignee_id' => $assignee], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            app(\App\Services\WorkspaceWorkflow::class)->initialize($workspace, $team, $task);
+            app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $task->id, 'task_assigned', ['assignee_id' => $assignee], 'assignment');
             return response()->json(['success' => true, 'data' => ['id' => $task->id]], 201);
         });
     }

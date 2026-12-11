@@ -14,6 +14,8 @@ import TaskOrbitMark from '../TaskOrbitMark';
 import WorkspaceLink, { activePanel, workspaceDestination } from '../WorkspaceLink';
 import { createTaskPage, settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
+import { NotificationBell } from '../../pages/Notifications';
+
 const commands = [...workspaceLinks, createTaskPage, ...settingsLinks];
 
 export default function Header({ navigationExpanded, toggleNavigation }: { navigationExpanded: boolean; toggleNavigation: () => void }) {
@@ -59,6 +61,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                 <button className="orbit-icon-button" type="button" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => dispatch(toggleTheme(dark ? 'light' : 'dark'))}>
                     {dark ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}
                 </button>
+                <NotificationBell />
                 <Menu>
                     <MenuButton className="orbit-account-trigger" aria-label="Account menu"><span className="orbit-avatar" aria-hidden="true">{initials}</span></MenuButton>
                     <MenuItems anchor={{ to: 'bottom end', gap: 9, padding: 12 }} portal className="orbit-account-menu">

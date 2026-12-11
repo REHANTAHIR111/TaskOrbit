@@ -18,7 +18,7 @@ Route::post('account/forgot-password', [UserController::class, 'sendPasswordRese
 Route::post('account/reset-password', [UserController::class, 'resetPassword'])->name('api.password.update');
 Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware('throttle:6,1')->name('api.profile.phone');
 
-Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class])->group(function () {
+Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
     Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
     Route::post('/task/{task}/attachments', [TaskAttachmentController::class, 'store'])->whereNumber('task');
     Route::get('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'download'])->whereNumber('task')->whereNumber('attachment');
@@ -44,7 +44,7 @@ Route::get('/get_slot_setting/{id}', [TaskController::class, 'getSlotSetting'])-
 Route::post('/save_slot_setting/', [TaskController::class, 'saveSlotSetting'])->name('api.saveSlotSetting');
 });
 
-Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class])->prefix('workspaces')->group(function () {
+Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->prefix('workspaces')->group(function () {
     Route::get('/timezones', [TeamScheduleController::class, 'timezones']);
     Route::get('/', [WorkspaceController::class, 'index']);
     Route::post('/', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
@@ -74,4 +74,17 @@ Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class])->prefi
     Route::get('/{workspace}/teams/{team}/tasks/{taskId}/edit', [WorkspaceTaskController::class, 'edit'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
     Route::post('/{workspace}/teams/{team}/tasks/{taskId}/update', [WorkspaceTaskController::class, 'update'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
     Route::post('/{workspace}/teams/{team}/tasks/{taskId}/schedule-preview', [WorkspaceTaskController::class, 'previewSchedule'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
+});
+
+// Phase 3 resources retain session identity, CSRF and explicit workspace authorization.
+Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
+    Route::get('/notifications', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'index']);
+    Route::post('/notifications/{notification}/read', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'read'])->whereNumber('notification');
+    Route::match(['get', 'post'], '/workspaces/{workspace}/notification-preferences', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'preferences'])->whereNumber('workspace');
+    Route::get('/workspaces/{workspace}/teams/{team}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'configuration'])->whereNumber(['workspace', 'team']);
+    Route::post('/workspaces/{workspace}/teams/{team}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'configure'])->whereNumber(['workspace', 'team']);
+    Route::get('/workspaces/{workspace}/teams/{team}/tasks/{taskId}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'show'])->whereNumber(['workspace', 'team', 'taskId']);
+    Route::post('/workspaces/{workspace}/teams/{team}/tasks/{taskId}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'transition'])->whereNumber(['workspace', 'team', 'taskId']);
+    Route::get('/workspaces/{workspace}/qa', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'queue'])->whereNumber('workspace');
+    Route::post('/workspaces/{workspace}/qa/reviews/{review}/assign', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'assign'])->whereNumber(['workspace', 'review']);
 });

@@ -13,6 +13,7 @@ const ResetPassword = lazy(() => import('../pages/Auth/ResetPassword'));
 //task management pages
 const Calendar = lazy(() => import('../pages/Calendar'));
 const Workspaces = lazy(() => import('../pages/Workspaces'));
+const Notifications = lazy(() => import('../pages/Notifications'));
 const TaskList = lazy(() => import('../pages/Task/tasklist'));
 const RecycleBin = lazy(() => import('../pages/Task/recyleBin'));
 const EditTask = lazy(() => import('../pages/Task/editTask'));
@@ -47,6 +48,7 @@ const routes = [
     
     { path: '/calendar', element: <Calendar /> },
     { path: '/workspaces', element: <Workspaces /> },
+    { path: '/notifications', element: <Notifications /> },
     { path: '/workspaces/:workspace/teams/:team/tasks/:id/edit', element: <EditTask /> },
     {
         path: '/tasklist',

@@ -431,6 +431,77 @@ async function select(id, label) {
     getHandler = async () => ({ success: true, data: { settings: {}, effective: { settings: { working_days: [1], start_work_time: '09:00', end_work_time: '17:00' }, unavailable_period_sources: [{ date: '2030-03-04', start: '10:00', end: '11:00', sources: ['workspace', 'team'] }] } } });
     await render(React.createElement(WeeklyHours, { title: 'Team hours', path: 'schedule/team', policySettings: true, canManage: true, busy: false, save: async () => true }));
     check(container.textContent.includes('1 saved effective exception') && container.textContent.includes('workspace + team') && container.textContent.includes('10:00–11:00'), 'Effective exception sources are visible');
+
+    // Phase 3 components use real React controls with in-memory API fixtures.
+    {
+        const { WorkflowPanel, WorkflowSettings, QAQueue } = require(source('components/TaskWorkflow.tsx'));
+        const { default: Notifications, NotificationPreferences } = require(source('pages/Notifications.tsx'));
+        let workflow = { enabled: true, task_id: 42, task_name: 'Review implementation', assignee_id: 4, assignee: { id: 4, first_name: 'Alex', last_name: 'Medy' }, state: 'in_review', version: 7, definition: { states: { in_review: 'In review', rejected: 'Changes requested' } }, definition_version: 1, can_edit: false, can_assign_review: false, reviewers: [], review: { id: 9, round: 1, status: 'in_progress' }, allowed_transitions: ['rejected', 'approved'], history: [{ id: 1, action: 'workflow_transitioned', details: JSON.stringify({ before: 'ready', after: 'in_review', feedback: 'Please review this fix.' }), created_at: '2030-01-07T09:00:00+05:00', first_name: 'Alex', last_name: 'Medy' }] };
+        getHandler = async () => ({ success: true, data: workflow });
+        await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 42 })));
+        check(container.textContent.includes('Alex Medy') && container.textContent.includes('Please review this fix.'), 'Workflow panel shows the real developer and actor feedback');
+        const reject = [...container.querySelectorAll('button')].find(button => button.textContent.includes('Request changes'));
+        check(reject.disabled, 'Review rejection requires feedback before submission');
+        const feedback = container.querySelector('textarea');
+        await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(feedback, 'Add regression coverage.'); feedback.dispatchEvent(new Event('input', { bubbles: true })); });
+        posts.length = 0;
+        postHandler = async (url, body) => { workflow = { ...workflow, state: body.state, version: 8, allowed_transitions: [] }; return { success: true, data: workflow }; };
+        await event(reject, 'click');
+        check(posts[0][0] === 'workspaces/9/teams/3/tasks/42/workflow' && posts[0][1].expected_version === 7 && posts[0][1].feedback === 'Add regression coverage.', 'Workflow action submits its scoped path, feedback and expected version');
+        check(container.textContent.includes('Workflow updated.') && !container.querySelector('.qa-action-buttons'), 'Successful transition refreshes allowed actions from the server');
+        workflow = { ...workflow, state: 'in_review', version: 8, allowed_transitions: ['approved'] };
+        await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 42 })));
+        postHandler = async () => ({ success: false, message: 'This task changed. Reload before changing its workflow.' });
+        await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Approve review')), 'click');
+        check(container.textContent.includes('This task changed.') && container.textContent.includes('Reload latest'), 'Stale workflow actions show a reloadable error instead of optimistic success');
+
+        workflow = { ...workflow, can_assign_review: true, reviewer: null, reviewers: [{ id: 9, first_name: 'Sam', last_name: 'Lee' }] };
+        getHandler = async () => ({ success: true, data: workflow });
+        await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 42 })));
+        await event(container.querySelector('input[aria-label="QA reviewer"]'), 'keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+        await event([...document.querySelectorAll('[role="option"]')].find(option => option.textContent === 'Sam Lee'), 'click');
+        posts.length = 0;
+        postHandler = async () => ({ success: true, data: { ...workflow, reviewer: { id: 9, first_name: 'Sam', last_name: 'Lee' }, version: 9 } });
+        await event(container.querySelector('.qa-review-assignment'), 'submit');
+        check(posts[0][0] === 'workspaces/9/qa/reviews/9/assign' && posts[0][1].reviewer_id === 9 && posts[0][1].expected_version === 8, 'QA reviewer assignment uses its scoped review route and version');
+        check(container.querySelector('.qa-review-assignment button').disabled, 'Already assigned reviewer is not offered as a redundant save');
+        let resolveOldWorkflow;
+        getHandler = url => url.includes('/42/workflow') ? new Promise(resolve => { resolveOldWorkflow = resolve; }) : Promise.resolve({ success: true, data: { ...workflow, task_id: 43, task_name: 'Current task 43' } });
+        await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 42 })));
+        await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 43 }))));
+        await act(async () => resolveOldWorkflow({ success: true, data: { ...workflow, task_name: 'Stale task 42' } }));
+        check(container.textContent.includes('Current task 43') && !container.textContent.includes('Stale task 42'), 'A delayed workflow response cannot overwrite a newer task scope');
+
+        getHandler = async () => ({ success: true, data: { current: null, can_manage: true, qa_teams: [{ id: 5, name: 'Quality team' }] } });
+        await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowSettings, { workspace: 9, team: 3 })));
+        const qaSelect = container.querySelector('input[aria-label="Designated QA team"]');
+        await event(qaSelect, 'keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+        await event([...document.querySelectorAll('[role="option"]')].find(option => option.textContent === 'Quality team'), 'click');
+        posts.length = 0;
+        postHandler = async () => ({ success: true, data: { version: 1 } });
+        await event(container.querySelector('form'), 'submit');
+        check(posts[0][1].qa_team_id === 5 && posts[0][1].expected_version === 0 && posts[0][1].completion_rule === 'manual', 'Workflow settings publish a versioned QA route using themed controls');
+        getHandler = async () => ({ success: true, data: { in_app: true, email: true, categories: { assignment: true, updates: true, workflow: true, deadlines: true }, reminders_active: false } });
+        await render(React.createElement(NotificationPreferences, { workspace: 9 }));
+        await event(container.querySelector('[role="switch"][aria-label="Email updates"]'), 'click');
+        posts.length = 0;
+        postHandler = async (url, body) => ({ success: true, data: { ...body, reminders_active: false } });
+        await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Save preferences'), 'click');
+        check(posts[0][0] === 'workspaces/9/notification-preferences' && posts[0][1].email === false && !('user_id' in posts[0][1]), 'Notification preferences save only the authenticated user settings');
+        check(container.textContent.includes('Scheduled upcoming/overdue reminders are not enabled'), 'UI does not advertise an unverified scheduler as active');
+        getHandler = async () => ({ success: true, data: { items: [{ id: 19, title: 'Task assigned: Review implementation', created_at: '2030-01-07T09:00:00+05:00', read_at: null, data: { action: 'task_assigned', link: '/workspaces?section=qa&workspace=9&task=42' } }], unread_count: 1, last_page: 1 } });
+        await render(React.createElement(MemoryRouter, null, React.createElement(Notifications)));
+        posts.length = 0;
+        postHandler = async () => ({ success: true });
+        await event(container.querySelector('[aria-label="Mark read: Task assigned: Review implementation"]'), 'click');
+        check(posts[0][0] === 'notifications/19/read' && posts[0][1].read === true, 'Inbox read action calls the secured per-notification API');
+        check(container.querySelector('[aria-label="Notification filter"]') && container.textContent.includes('Task assigned: Review implementation'), 'Inbox provides themed activity filters and real notification content');
+        getHandler = async () => ({ success: true, data: { data: [{ id: 42, team_id: 3, task_name: workflow.task_name, state: workflow.state, first_name: 'Alex', last_name: 'Medy', workflow }], last_page: 1, total: 1 } });
+        await render(React.createElement(MemoryRouter, null, React.createElement(QAQueue, { workspace: 9 })));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); });
+        check(container.textContent.includes('Review implementation') && container.querySelector('[aria-label="Search QA tasks"]'), 'QA queue loads real rows with search and state filters');
+    }
+
     // Verify page-level menus using the real authenticated layout and router.
     for (const name of ['App.tsx', 'components/Layouts/Header.tsx', 'components/Layouts/Sidebar.tsx', 'components/Layouts/WorkspaceDrawer.tsx', 'components/Portals.tsx']) {
         require.cache[source(name)] = { exports: { __esModule: true, default: ({ children }) => children || null } };

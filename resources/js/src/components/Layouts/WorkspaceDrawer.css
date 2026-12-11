@@ -17,8 +17,12 @@
 .workspace-drawer-panel textarea.form-textarea { min-height: 82px; }
 .workspace-drawer-panel [aria-invalid=true].form-input { border-color: var(--to-red); }
 .workspace-drawer-panel .orbit-field-grid { gap: 12px; }
-.workspace-drawer-panel .drawer-toggle { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--to-text); cursor: pointer; }
-.drawer-toggle input { margin: 0; flex: none; }
+.workspace-drawer-panel .drawer-toggle { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--to-text); cursor: pointer; }
+/* This checkbox controls a setting toggle; style only this specific control as a switch. */
+.drawer-toggle input { appearance: none; position: relative; width: 38px; height: 22px; margin: 0; flex: none; border: 1px solid var(--to-line-strong); border-radius: 20px; background: var(--to-panel-3); background-image: radial-gradient(circle 7px at 10px 50%, var(--to-muted) 99%, transparent 100%); transition: background-color 150ms, border-color 150ms; cursor: pointer; }
+.drawer-toggle input:checked { border-color: var(--to-brand); background-color: var(--to-brand-soft); background-image: radial-gradient(circle 7px at 28px 50%, var(--to-brand) 99%, transparent 100%); }
+.drawer-toggle input:focus-visible { outline: 2px solid var(--to-brand-soft); outline-offset: 2px; }
+.drawer-toggle input:disabled { opacity: .65; cursor: not-allowed; }
 .drawer-toggle span { display: grid; gap: 2px; }
 .drawer-toggle small { color: var(--to-muted); font-weight: 450; }
 .drawer-form-footer { position: sticky; z-index: 15; bottom: 0; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding: 12px 21px; border-top: 1px solid var(--to-line); background: var(--to-overlay); backdrop-filter: blur(16px); }

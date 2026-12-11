@@ -22,7 +22,31 @@
 .task-table tbody tr td { transition: background-color 140ms ease; }
 .task-table tbody tr:hover td { background: var(--to-panel-2); }
 .task-table tbody tr[data-selected=true] td { background: var(--to-brand-soft); }
-.task-table input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--to-brand); cursor: pointer; }
+/* Keep global themed checkboxes compact and properly centered inside dense task rows. */
+.task-table .task-table-scroll input[type="checkbox"],
+.task-table .task-table-cards input[type="checkbox"] {
+    display: inline-grid;
+    place-content: center;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    min-height: 16px;
+    margin: 0;
+    padding: 0;
+    vertical-align: middle;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.task-table .task-table-scroll input[type="checkbox"]::before,
+.task-table .task-table-cards input[type="checkbox"]::before {
+    width: 9px;
+    height: 9px;
+}
+.task-table .task-table-scroll input[type="checkbox"]:focus-visible,
+.task-table .task-table-cards input[type="checkbox"]:focus-visible {
+    outline-offset: 2px;
+}
 .task-table-message { display: grid; justify-items: center; gap: 14px; padding: clamp(40px, 6vw, 80px) 18px; text-align: center; color: var(--to-muted); }
 .task-table-message strong { color: var(--to-ink); font-size: 15px; font-weight: 600; }
 .task-table-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--to-line); border-radius: 17px; color: var(--to-brand); background: linear-gradient(145deg, var(--to-brand-soft), var(--to-panel)); }

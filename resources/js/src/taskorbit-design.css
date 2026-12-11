@@ -414,37 +414,46 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 .orbit-workspace-sublink::before { content: ''; position: absolute; left: 5px; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .48; transform: translateY(-50%); }
 .orbit-workspace-sublink.is-active::before { color: #80c9f8; opacity: 1; box-shadow: 0 0 0 3px rgba(112, 190, 244, .15), 0 0 12px rgba(112, 190, 244, .8); animation: orbit-nav-pulse 2.5s ease-in-out infinite; }
 @keyframes orbit-nav-pulse { 50% { box-shadow: 0 0 0 5px rgba(112,190,244,.08), 0 0 15px rgba(112,190,244,.95); } }
-/* Premium, theme-aware sidebar scrolling with a quiet track and smooth thumb feedback. */
+/* Sidebar scrollbar: visibly styled on the real navigation scroll container. */
 .orbit-navigation {
-    scrollbar-width: thin;
-    scrollbar-color: var(--to-scroll-thumb, #8bb8d5) transparent;
+    scrollbar-width: auto;
+    scrollbar-color: var(--to-scroll-thumb) var(--to-scroll-track);
     scroll-behavior: smooth;
-    scroll-padding-block: 8px;
+    scroll-padding-block: 10px;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
 }
-:root { --to-scroll-thumb: #8bb8d5; }
-:root.dark { --to-scroll-thumb: #456a86; }
+:root {
+    --to-scroll-thumb: #8ba9bf;
+    --to-scroll-track: #dce8f1;
+}
+:root.dark {
+    --to-scroll-thumb: #607f98;
+    --to-scroll-track: #203548;
+}
 .orbit-navigation::-webkit-scrollbar,
 .workspace-drawer-body::-webkit-scrollbar,
-.team-create-form::-webkit-scrollbar { width: 8px; }
+.team-create-form::-webkit-scrollbar { width: 10px; }
 .orbit-navigation::-webkit-scrollbar-track,
 .workspace-drawer-body::-webkit-scrollbar-track,
-.team-create-form::-webkit-scrollbar-track { background: transparent; margin-block: 6px; }
+.team-create-form::-webkit-scrollbar-track {
+    background: var(--to-scroll-track);
+    border-radius: 999px;
+    margin-block: 8px;
+}
 .orbit-navigation::-webkit-scrollbar-thumb,
 .workspace-drawer-body::-webkit-scrollbar-thumb,
 .team-create-form::-webkit-scrollbar-thumb {
-    min-height: 34px;
-    border: 2px solid transparent;
+    min-height: 38px;
+    border: 2px solid var(--to-scroll-track);
     border-radius: 999px;
     background: var(--to-scroll-thumb);
     background-clip: padding-box;
-    opacity: .55;
-    transition: background-color 180ms ease, border-color 180ms ease;
 }
-.orbit-navigation:hover::-webkit-scrollbar-thumb,
-.workspace-drawer-body:hover::-webkit-scrollbar-thumb,
-.team-create-form:hover::-webkit-scrollbar-thumb {
+.orbit-navigation::-webkit-scrollbar-thumb:hover,
+.workspace-drawer-body::-webkit-scrollbar-thumb:hover,
+.team-create-form::-webkit-scrollbar-thumb:hover {
+    border-width: 1px;
     background: var(--to-brand);
     background-clip: padding-box;
 }
@@ -457,4 +466,3 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 @media (prefers-reduced-motion: reduce) {
     .orbit-navigation { scroll-behavior: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .orbit-workspace-sublink.is-active::before { animation: none; } }

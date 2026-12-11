@@ -42,7 +42,7 @@ class WorkspaceTaskController extends Controller
         $planner = app(ZonedTaskPlanner::class);
         try {
             $intervals = $schedule['mode'] === 'automatic'
-                ? $planner->automatic($assignee, $schedule['start_date'], $schedule['end_date'], (int) $schedule['estimated_minutes'], $policy, $timezone, config('app.timezone'), $excludeTaskId)
+                ? $planner->automatic($assignee, $schedule['start_date'], $schedule['end_date'], (int) $schedule['estimated_minutes'], $policy, $timezone, config('app.timezone'), $excludeTaskId, Carbon::now('UTC')->startOfMinute()->addMinute()->timestamp)
                 : $planner->manual($assignee, $schedule['start_date'], $schedule['start_time'], $schedule['end_date'], $schedule['end_time'], (int) $schedule['estimated_minutes'], $timezone, config('app.timezone'), $excludeTaskId, $schedule['start_occurrence'] ?? null, $schedule['end_occurrence'] ?? null);
             return $intervals ? $planner->storageSegments($intervals, config('app.timezone'), $timezone) : null;
         } catch (\DomainException|\InvalidArgumentException $exception) {
@@ -134,7 +134,7 @@ class WorkspaceTaskController extends Controller
                     $breakStart = $policy['start_break_time'] ?? null; $breakEnd = $policy['end_break_time'] ?? null;
                     if (!isset($policy['weekly_hours']) && ($policy['start_work_time'] >= $policy['end_work_time'] || (($breakStart === null) !== ($breakEnd === null)) || ($breakStart !== null && ($breakStart < $policy['start_work_time'] || $breakEnd > $policy['end_work_time'] || $breakStart >= $breakEnd)))) return response()->json(['success' => false, 'message' => 'Check the inherited team working hours and break.'], 422);
                     $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null, 'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null, 'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
-                    $segments = $scheduler->allocate((int) $task->user_id, Carbon::parse($schedule['start_date']), Carbon::parse($schedule['end_date']), $schedule['estimated_minutes'], $setting, $taskId);
+                    $segments = $scheduler->allocate((int) $task->user_id, Carbon::parse($schedule['start_date']), Carbon::parse($schedule['end_date']), $schedule['estimated_minutes'], $setting, $taskId, Carbon::now()->startOfMinute()->addMinute());
                 } else {
                     if (empty($schedule['start_time']) || empty($schedule['end_time'])) return response()->json(['success' => false, 'message' => 'Enter a start and end time.'], 422);
                     if (!$this->validLocalManualRange($schedule['start_date'], $schedule['start_time'], $schedule['end_date'], $schedule['end_time'], config('app.timezone'))) return response()->json(['success' => false, 'message' => 'Choose unambiguous local times outside the daylight-saving transition.'], 422);
@@ -611,7 +611,7 @@ class WorkspaceTaskController extends Controller
                 $setting = (object) ['unavailable_periods' => $policy['unavailable_periods'] ?? [], 'weekly_hours' => $policy['weekly_hours'] ?? null, 'working_days' => implode(',', $policy['working_days'] ?? []), 'start_work_time' => $policy['start_work_time'] ?? null, 'end_work_time' => $policy['end_work_time'] ?? null,
                     'start_break_time' => $policy['start_break_time'] ?? null, 'end_break_time' => $policy['end_break_time'] ?? null,
                     'holidays' => collect($policy['holidays'] ?? [])->map(fn ($date) => (object) ['holiday_date' => $date])];
-                $segments = $scheduler->allocate($assignee, Carbon::parse($data['start_date']), Carbon::parse($data['end_date']), $data['estimated_minutes'], $setting);
+                $segments = $scheduler->allocate($assignee, Carbon::parse($data['start_date']), Carbon::parse($data['end_date']), $data['estimated_minutes'], $setting, null, Carbon::now()->startOfMinute()->addMinute());
             } else {
                 if (empty($data['start_time']) || empty($data['end_time'])) return response()->json(['success' => false, 'message' => 'Enter a start and end time.'], 422);
                 if (!$this->validLocalManualRange($data['start_date'], $data['start_time'], $data['end_date'], $data['end_time'], config('app.timezone'))) return response()->json(['success' => false, 'message' => 'Choose unambiguous local times outside the daylight-saving transition.'], 422);

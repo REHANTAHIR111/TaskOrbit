@@ -3831,5 +3831,179 @@
                 ]
             }
         }
+    },
+    "2026_12_11_000001_create_workspace_deadline_reminders": {
+        "sha256": "3fd28c013c4d546569aa5bfd5dcc86ad93b58f5b0e4edbe8b0103bba21036dc1",
+        "tables": {
+            "workspace_events": {
+                "created": false,
+                "columns": [
+                    {
+                        "name": "actor_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [],
+                "foreign_keys": []
+            },
+            "workspace_scheduler_heartbeats": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "runner",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "last_tick",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "verified_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": {
+                    "1": {
+                        "name": "sqlite_autoindex_workspace_scheduler_heartbeats_1",
+                        "columns": [
+                            "runner"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    }
+                },
+                "foreign_keys": []
+            },
+            "workspace_task_reminders": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "kind",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "due_date",
+                        "type_name": "date",
+                        "type": "date",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "event_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": {
+                    "1": {
+                        "name": "sqlite_autoindex_workspace_task_reminders_1",
+                        "columns": [
+                            "task_id",
+                            "kind",
+                            "due_date"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    }
+                },
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "event_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspace_events",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
     }
 }

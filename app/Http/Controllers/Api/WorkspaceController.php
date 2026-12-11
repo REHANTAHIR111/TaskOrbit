@@ -89,7 +89,7 @@ class WorkspaceController extends Controller
         }
         $canManageAny = $admin || collect($visible)->contains(fn ($d) => $d->can_manage || collect($d->teams)->contains(fn ($t) => $t->can_manage));
         $members = $canManageAny ? DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.workspace_id', $workspace)->whereIn('m.status', $admin ? ['active', 'pending'] : ['active'])->get(['u.id', 'u.first_name', 'u.last_name', 'm.role', 'm.status']) : [];
-        $activity = $admin ? DB::table('workspace_events as e')->join('users as u', 'u.id', '=', 'e.actor_id')->where('e.workspace_id', $workspace)->orderByDesc('e.id')->limit(20)->get(['e.id', 'e.action', 'e.created_at', 'u.first_name', 'u.last_name']) : [];
+        $activity = $admin ? DB::table('workspace_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')->where('e.workspace_id', $workspace)->orderByDesc('e.id')->limit(20)->get(['e.id', 'e.action', 'e.created_at', DB::raw("COALESCE(u.first_name, 'System') as first_name"), DB::raw("COALESCE(u.last_name, '') as last_name")]) : [];
         return response()->json(['success' => true, 'data' => ['workspace' => DB::table('workspaces')->where('id', $workspace)->first(), 'role' => $membership->role, 'departments' => $visible, 'members' => $members, 'activity' => $activity]]);
     }
 

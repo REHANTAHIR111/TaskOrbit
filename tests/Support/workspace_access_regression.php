@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Hash;
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 set_exception_handler(function (Throwable $exception): void { fwrite(STDERR, $exception->getMessage()."\n"); exit(1); });
-config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'session.driver' => 'array', 'cache.default' => 'array', 'cache.limiter' => 'array']);
+config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'session.driver' => 'array', 'cache.default' => 'array', 'cache.limiter' => 'array', 'logging.default' => 'null']);
 DB::purge('sqlite');
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Refusing to use a persistent database.');
 foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php'] as $file) {
@@ -494,4 +494,5 @@ $call(3, 'GET', $scope, [], 404);
 if (DB::table('team_memberships')->where('user_id', 3)->exists()) throw new RuntimeException('Revoked grant remains.');
 if ((array) DB::table('task')->where('id', 11)->first() !== $before) throw new RuntimeException('Personal task changed.');
 if ((int) DB::table('workspace_events')->where('action', 'workspace_created')->where('workspace_id', $workspace)->value('actor_id') !== 1) throw new RuntimeException('Audit actor incorrect.');
+
 echo "PASS: {$checks} workspace HTTP checks and personal-data preservation (SQLite :memory:).\n";

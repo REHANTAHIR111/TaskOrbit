@@ -4,9 +4,9 @@
 :root {
     color-scheme: light;
     --to-bg: #eaf4fc;
-    --to-canvas: radial-gradient(ellipse at 0% 4%, #b9def5 0%, transparent 48%),
-        radial-gradient(ellipse at 97% 2%, #cce8fa 0%, transparent 50%),
-        linear-gradient(148deg, #d5eafa 18%, #f0f7fc 48%, #e3f0fa 49%, #f8fbfe 81%);
+    --to-canvas: radial-gradient(ellipse at 8% 0%, #c4e4f8 0%, transparent 34%),
+        radial-gradient(ellipse at 92% 8%, #d7ebf9 0%, transparent 30%),
+        linear-gradient(135deg, #e2f1fb 0%, #f2f8fc 42%, #eaf4fb 72%, #f7fbfe 100%);
     --to-panel: #ffffff;
     --to-panel-2: #247db510;
     --to-panel-3: #e4eff8;
@@ -52,9 +52,9 @@
 :root.dark {
     color-scheme: dark;
     --to-bg: #142333;
-    --to-canvas: radial-gradient(ellipse at 0% 0%, #244d70 0%, transparent 49%),
-        radial-gradient(ellipse at 99% 2%, #1c405e 0%, transparent 47%),
-        linear-gradient(150deg, #203e56 24%, #192b3c 53%, #1d354c 54%, #101c2a 88%);
+    --to-canvas: radial-gradient(ellipse at 8% 0%, #284e6c 0%, transparent 36%),
+        radial-gradient(ellipse at 92% 5%, #21435e 0%, transparent 32%),
+        linear-gradient(135deg, #1b354b 0%, #172c3e 44%, #1b3449 72%, #132537 100%);
     --to-panel: #1d3042;
     --to-panel-2: #b9dfff10;
     --to-panel-3: #293f52;

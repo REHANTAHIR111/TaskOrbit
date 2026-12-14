@@ -37,3 +37,21 @@ Verified on 2026-12-12: 129 React UI checks, 55 real Chromium cursor checks, 113
 Notification read behavior: opening the bell marks only rows at least 60% visible for 800 ms as read through the existing authenticated endpoint. Closed-dropdown fetches, offscreen rows and unopened pages stay unread. Counts are refreshed from the server, and an explicit Mark unread is preserved until the dropdown is reopened. Focused UI regression now includes 135 checks.
 
 Refresh lifecycle regression: `node tests/Support/realtime_client_regression.cjs` checks initial subscription, tab focus/visibility, scoped notification events, coalescing, genuine reconnect and cleanup. Notification read bursts share the existing debounced refresh instead of issuing one extra GET per row. New page mounts still make their normal initial API requests.
+
+## InfinityFree: hosted Pusher Channels
+
+The same deployment now supports `BROADCAST_CONNECTION=pusher`. In the LIVE environment only, set:
+
+```ini
+BROADCAST_CONNECTION=pusher
+PUSHER_APP_ID="your-app-id"
+PUSHER_APP_KEY="your-public-key"
+PUSHER_APP_SECRET="your-private-secret"
+PUSHER_APP_CLUSTER="your-actual-cluster"
+```
+
+The backend publishes through Pusher's cluster HTTPS API on port 443. The browser connects securely to that cluster. No Reverb/background socket process or new database migration is needed for this transport. Local `php artisan realtime:local` continues to select Reverb through process-only settings. No local `.env` was modified.
+
+Push this change and wait for the existing Build and Deploy action to succeed (both PHP and compiled frontend assets must deploy). Keep the live environment file on the server; do not replace it with the local one. If Laravel configuration is cached, clear it with `php artisan config:clear` when a terminal is available; with File Manager only, remove only the generated `bootstrap/cache/config.php` if it exists. Do not delete any other cache/application files. Then hard-refresh the browser and open the bell: Live updates is shown only after the private channel subscription succeeds.
+
+Check two signed-in users who can access the same team: create/change a task in one session and observe the authorized listing in the other. Check Pusher Debug Console and browser network if the private subscription fails. `/api/realtime/config` must show driver pusher, enabled true and the actual public cluster; it never returns the secret. Browser auth is still same-origin and requires the existing signed-in session; cross-user subscriptions remain forbidden. No VITE_PUSHER variables or secrets in frontend bundles are required. Hosting outbound HTTPS reachability and the real Pusher credentials must be verified on the deployed host; local fixture checks cannot establish live delivery.

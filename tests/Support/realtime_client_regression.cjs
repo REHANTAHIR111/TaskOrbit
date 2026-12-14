@@ -10,19 +10,19 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 require.extensions['.tsx'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, filename);
 require.extensions['.ts'] = require.extensions['.tsx'];
 const rootPath = path.resolve(__dirname, '../../resources/js/src');
-let socket, disconnected = false;
+let socket, disconnected = false, activeDriver = 'reverb';
 const callbacks = {};
 class FakePusher {
-    constructor() { socket = this; this.connection = { bind() {} }; }
+    constructor(key, options) { this.options = options; socket = this; this.connection = { bind() {} }; }
     subscribe() { return { bind: (name, callback) => { callbacks[name] = callback; } }; }
     disconnect() { disconnected = true; }
 }
 require.cache[require.resolve('pusher-js')] = { exports: { __esModule: true, default: FakePusher } };
-require.cache[path.join(rootPath, 'pages/api/ApiCalls.ts')] = { exports: { get: async () => ({ success: true, enabled: true, user_id: 1, key: 'test', host: 'localhost', port: 8080, scheme: 'http', auth_endpoint: '/broadcasting/auth' }) } };
+require.cache[path.join(rootPath, 'pages/api/ApiCalls.ts')] = { exports: { get: async () => ({ success: true, enabled: true, driver: activeDriver, cluster: 'ap2', user_id: 1, key: 'test', host: 'localhost', port: 8080, scheme: 'http', auth_endpoint: '/broadcasting/auth' }) } };
 const React = require('react'); const { act } = React;
 const { createRoot } = require('react-dom/client');
 const Component = require(path.join(rootPath, 'components/RealtimeConnection.tsx')).default;
-const root = createRoot(document.getElementById('root'));
+let root = createRoot(document.getElementById('root'));
 const pause = () => new Promise(resolve => setTimeout(resolve, 300));
 let data = 0, notifications = 0;
 window.addEventListener('taskorbit:data-changed', () => data++);
@@ -41,7 +41,16 @@ window.addEventListener('taskorbit:notifications-changed', () => notifications++
         assert.equal(data, 1, 'Real task event bursts are coalesced');
         callbacks['pusher:subscription_succeeded'](); await pause();
         assert.equal(data, 2, 'Actual reconnect reconciles missed data');
+        assert.equal(socket.options.wsHost, 'localhost', 'Local Reverb keeps its configured host');
         await act(async () => root.unmount()); assert.ok(disconnected);
+        activeDriver = 'pusher';
+        root = createRoot(document.getElementById('root'));
+        await act(async () => { root.render(React.createElement(Component)); });
+        assert.equal(socket.options.cluster, 'ap2', 'Hosted Pusher uses the runtime cluster');
+        assert.equal(socket.options.forceTLS, true, 'Hosted Pusher always uses TLS');
+        assert.equal(socket.options.wsHost, undefined, 'Hosted Pusher never inherits the local Reverb host');
+        assert.equal(socket.options.channelAuthorization.endpoint, '/broadcasting/auth', 'Hosted Pusher retains authenticated private-channel authorization');
+        await act(async () => root.unmount());
         console.log('PASS: realtime client initial-load, focus, notification scope, coalescing, reconnect and cleanup checks.');
     } finally { dom.window.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

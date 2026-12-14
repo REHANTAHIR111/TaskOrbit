@@ -90,9 +90,11 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
 });
 
 Route::get('/realtime/config', function (Request $request) {
-    $connection = config('broadcasting.connections.reverb');
+    $driver = (string) config('broadcasting.default');
+    $connection = config('broadcasting.connections.'.$driver, []);
     return response()->json(['success' => true, 'enabled' => app(\App\Services\RealtimeUpdates::class)->enabled(),
-        'user_id' => (int) $request->user()->id, 'key' => $connection['key'],
-        'host' => $connection['options']['host'], 'port' => (int) $connection['options']['port'],
-        'scheme' => $connection['options']['scheme'], 'auth_endpoint' => url('/broadcasting/auth')]);
+        'driver' => $driver, 'cluster' => $connection['options']['cluster'] ?? 'mt1',
+        'user_id' => (int) $request->user()->id, 'key' => $connection['key'] ?? null,
+        'host' => $connection['options']['host'] ?? null, 'port' => (int) ($connection['options']['port'] ?? 443),
+        'scheme' => $connection['options']['scheme'] ?? 'https', 'auth_endpoint' => url('/broadcasting/auth')]);
 })->middleware(['web', \App\Http\Middleware\RequireApiSession::class]);

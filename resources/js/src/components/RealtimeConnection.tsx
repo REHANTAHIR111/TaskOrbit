@@ -21,8 +21,10 @@ export default function RealtimeConnection() {
             if (stopped) return;
             if (!config?.success || !config.enabled) { state('disabled'); return; }
             socket = new Pusher(config.key, {
-                cluster: 'mt1', wsHost: config.host, wsPort: config.port, wssPort: config.port,
-                forceTLS: config.scheme === 'https', enabledTransports: ['ws', 'wss'], disableStats: true,
+                ...(config.driver === 'pusher'
+                    ? { cluster: config.cluster, forceTLS: true }
+                    : { cluster: 'mt1', wsHost: config.host, wsPort: config.port, wssPort: config.port, forceTLS: config.scheme === 'https' }),
+                enabledTransports: ['ws', 'wss'], disableStats: true,
                 channelAuthorization: { endpoint: config.auth_endpoint, transport: 'ajax', headers: {
                     'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '', Accept: 'application/json',
                 } },

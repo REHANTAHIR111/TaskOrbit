@@ -44,3 +44,4 @@ config.bat
 
 # Environment files contain secrets; keep them out of Git.
 !.env.example
+!.env

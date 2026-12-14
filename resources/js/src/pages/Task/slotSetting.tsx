@@ -1,3 +1,4 @@
+import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import { FormSection, LoadError, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
 import FontIcon from '../../components/FontIcon';
@@ -428,8 +429,8 @@ const SlotSetting = () => {
                                 <div>
                                     <label htmlFor={`holiday-date-${index}`} className={`mb-1 ${errors.holidays[index]?.holiday_date ? "!text-red-500" : ""}`}>Holiday Date</label>
                                     <div className="flex gap-2">
-                                        <input
-                                            id={`holiday-date-${index}`} type="date"
+                                        <DateField
+                                            id={`holiday-date-${index}`} 
                                             min={new Date().toISOString().split("T")[0]}
                                             value={item.holiday_date}
                                             className={`form-input w-full ${

@@ -1,3 +1,4 @@
+import DateField, { nonWorkingDate, enhanceDateInputs } from '../components/DateField';
 import { WorkflowPanel, workflowLabels } from '../components/TaskWorkflow';
 import { GitBranch, X } from 'lucide-react';
 import RepeatedHourFields from '../components/RepeatedHourFields';
@@ -24,7 +25,7 @@ type Task = { workflow_enabled?: boolean; workflow_state?: string; workflow_vers
 type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee_id: number };
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
-export default function TeamTasks({ workspace, team, busy, save, create, onManageMembers }: { workspace: number; team: Team; busy: boolean; save: Save; create: (path: string, data: Record<string, unknown>) => Promise<number | null>; onManageMembers: () => void }) {
+export default function TeamTasks({ workspace, team, busy, save, create, onManageMembers, creationError }: { creationError?: string; workspace: number; team: Team; busy: boolean; save: Save; create: (path: string, data: Record<string, unknown>) => Promise<number | null>; onManageMembers: () => void }) {
     const navigate = useNavigate();
     const context = useContextMenu();
     const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -37,6 +38,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [filter, setFilter] = useState('all');
     const [workflowTask, setWorkflowTask] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
+    const [creationAttempted, setCreationAttempted] = useState(false);
     const [files, setFiles] = useState<File[]>([]);
     const [fileNotice, setFileNotice] = useState('');
     const [uploading, setUploading] = useState(false);
@@ -47,18 +49,21 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [showTrash, setShowTrash] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [trashed, setTrashed] = useState<TrashedTask[] | null>(null);
-    const [timezoneInfo, setTimezoneInfo] = useState<{ assignee: string; timezone: string } | null>(null);
+    const [timezoneInfo, setTimezoneInfo] = useState<{ assignee: string; timezone: string; settings?: any } | null>(null);
     const [timezoneError, setTimezoneError] = useState(false);
     const [timezoneRevision, setTimezoneRevision] = useState(0);
+    const [startDay, setStartDay] = useState('');
+    const blockedDate = (date: Date) => mode === 'automatic' && nonWorkingDate(timezoneInfo?.assignee === assignee ? timezoneInfo.settings : null, date);
     const assigneeTimezone = timezoneInfo?.assignee === assignee ? timezoneInfo.timezone : '';
     const path = `workspaces/${workspace}/teams/${team.id}/tasks`;
     const refresh = () => setRevision(value => value + 1);
+    useEffect(() => { const update = () => setRevision(value => value + 1); window.addEventListener('taskorbit:data-changed', update); return () => window.removeEventListener('taskorbit:data-changed', update); }, []);
     useEffect(() => {
         let active = true;
         setTimezoneInfo(null); setTimezoneError(false);
         if (assignee) void (get(`workspaces/${workspace}/teams/${team.id}/members/${assignee}/schedule`) as Promise<any>).then(result => {
             if (!active) return;
-            if (result?.success && typeof result.data?.resolved_timezone === 'string') setTimezoneInfo({ assignee, timezone: result.data.resolved_timezone });
+            if (result?.success && typeof result.data?.resolved_timezone === 'string') setTimezoneInfo({ assignee, timezone: result.data.resolved_timezone, settings: result.data.effective?.settings });
             else setTimezoneError(true);
         });
         return () => { active = false; };
@@ -103,9 +108,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             setError('Unable to preview or apply the restore. Try again.');
         } finally { setDeleting(false); }
     };
+    useEffect(() => { setTasks(null); setAssignee(team.can_manage ? '' : String(team.self_member_id || '')); }, [path, team.can_manage, team.self_member_id]);
     useEffect(() => {
         let active = true;
-        setTasks(null); setAssignee(team.can_manage ? '' : String(team.self_member_id || ''));
         void (get(path) as Promise<{ success: boolean; data?: Task[] } | undefined>).then(result => {
             if (!active) return;
             if (!result?.success || !result.data) { setError('Unable to load team tasks.'); return; }
@@ -113,9 +118,10 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         });
         return () => { active = false; };
     }, [path, revision, team.can_manage, team.self_member_id]);
+    useEffect(() => { setTrashed(null); }, [showTrash, workspace, team.id]);
     useEffect(() => {
         if (!showTrash) return;
-        let active = true; setTrashed(null);
+        let active = true;
         void (get(`workspaces/${workspace}/teams/${team.id}/trash`) as Promise<{ success: boolean; data?: TrashedTask[] } | undefined>).then(result => {
             if (!active) return;
             if (!result?.success || !result.data) { setError('Unable to load the team recycle bin.'); return; }
@@ -132,6 +138,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) return;
         delete payload.duration_hours;
         payload.assignee_id = Number(assignee); payload.schedule_mode = mode; payload.estimated_minutes = minutes; payload.priority = priority || null; payload.expected_timezone = assigneeTimezone;
+        setCreationAttempted(true);
         setUploading(true);
         try { const taskId = await create(path, payload);
         if (taskId) {
@@ -163,15 +170,15 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     return <div className="team-tasks" onContextMenu={event => {
         if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
         context.open(event, team.name, [
-            { label: 'New team task', icon: Plus, disabled: busy || !(team.can_manage || team.self_member_id) || !team.members.length, run: () => setCreating(true) },
+            { label: 'New team task', icon: Plus, disabled: busy || !(team.can_manage || team.self_member_id) || !team.members.length, run: () => { setCreating(true); setCreationAttempted(false); } },
             { label: 'Refresh tasks', icon: RefreshCw, run: refresh },
             { label: showTrash ? 'Back to tasks' : 'Team recycle bin', icon: Trash2, run: () => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); } },
         ]);
     }}>{context.view}
-        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(team.can_manage || team.self_member_id) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>}</div>
+        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(team.can_manage || team.self_member_id) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setCreating(true); setCreationAttempted(false); }}><Plus size={16} /> New task</button>}</div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
         <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
-        {error ? <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p> : showTrash ? <div className="team-trash"><h4>Team recycle bin</h4><p>Restore a task to its saved times, or review eligible scheduling changes.</p>{trashed === null ? <p role="status">Loading…</p> : trashed.length ? trashed.map(task => <div className="workspace-list-item" key={task.id} onContextMenu={event => context.open(event, task.task_name, [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting, run: () => restoreTask(task) }])}><span className="workspace-list-copy"><strong>{task.task_name}</strong><small>Deleted {task.deleted_at}</small></span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => void restoreTask(task)}><RotateCcw size={16} /> Restore</button></div>) : <p>No deleted team tasks.</p>}</div> : <>
+        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : trashed.length ? <div className="team-trash-list">{trashed.map(task => <div className="team-trash-row" key={task.id} onContextMenu={event => context.open(event, task.task_name, [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting, run: () => restoreTask(task) }])}><span className="team-trash-row-icon"><ClipboardList size={17} /></span><div className="team-trash-copy"><strong>{task.task_name}</strong><span>{team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team task'}<i />Deleted {new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => void restoreTask(task)}><RotateCcw size={15} /> Restore</button></div>)}</div> : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>Your team recycle bin is clear</strong><p>Tasks moved to the recycle bin will appear here. You can restore them whenever needed.</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
             {selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy || selectedTasks.some(task => task.workflow_enabled)} onClick={() => void bulkCompletion(true)}>Complete selected</button><button type="button" className="btn btn-outline-secondary" disabled={busy || selectedTasks.some(task => task.workflow_enabled)} onClick={() => void bulkCompletion(false)}>Reopen selected</button><button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedTasks([])}>Clear</button></div>}
             <TaskTable contextActions={task => [
                 { label: 'Edit task', icon: Pencil, run: () => navigate(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`) },
@@ -205,11 +212,12 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             <AssigneePicker id="team-task-assignee" members={team.members.filter(member => team.can_manage || member.id === team.self_member_id)} value={assignee} onChange={setAssignee} disabled={busy || !team.can_manage} selfId={team.self_member_id} />
             <label>Priority<SelectField aria-label="Task priority" value={priority} onChange={event => setPriority(event.target.value)} disabled={busy}><option value="">No priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></SelectField></label>
             <div className="team-form-grid"><label>Duration (hours)<input className="form-input mt-1 w-full" type="number" name="duration_hours" min="0.0166666667" max="168" step="any" placeholder="e.g. 1.5" required disabled={busy} /></label><label>Scheduling<SelectField aria-label="Scheduling mode" value={mode} onChange={event => setMode(event.target.value)} disabled={busy}><option value="automatic">Automatic</option><option value="manual">Manual</option></SelectField></label></div>
-            <p className="editor-muted">{assigneeTimezone ? `Dates and times use ${assigneeTimezone}.` : assignee ? (timezoneError ? 'Could not load the assignee timezone.' : 'Loading the assignee timezone…') : 'Choose an assignee to see their timezone.'} {timezoneError && <button type="button" className="text-primary" onClick={() => setTimezoneRevision(value => value + 1)}>Retry</button>}</p><div className="team-form-grid"><label>Start date<input className="form-input mt-1 w-full" type="date" name="start_date" required disabled={busy} /></label><label>End date<input className="form-input mt-1 w-full" type="date" name="end_date" required disabled={busy} /></label></div>
+            <p className="editor-muted">{assigneeTimezone ? `Dates and times use ${assigneeTimezone}.` : assignee ? (timezoneError ? 'Could not load the assignee timezone.' : 'Loading the assignee timezone…') : 'Choose an assignee to see their timezone.'} {timezoneError && <button type="button" className="text-primary" onClick={() => setTimezoneRevision(value => value + 1)}>Retry</button>}</p><div className="team-form-grid"><label>Start date<DateField className="form-input mt-1 w-full"  name="start_date" isDateDisabled={blockedDate} onChange={event => setStartDay(event.target.value)} required disabled={busy} /></label><label>End date<DateField className="form-input mt-1 w-full"  name="end_date" min={startDay} isDateDisabled={blockedDate} required disabled={busy} /></label></div>
+            {mode === 'automatic' && <p className="editor-muted">Non-working days, holidays and full-day leave are unavailable in the calendar.</p>}
             {mode === 'manual' && <div className="team-form-grid"><label>Start time<input className="form-input mt-1 w-full" type="time" name="start_time" required disabled={busy} /></label><label>End time<input className="form-input mt-1 w-full" type="time" name="end_time" required disabled={busy} /></label></div>}
             {mode === 'manual' && <RepeatedHourFields disabled={busy} />}
-            <label>Deadline (optional)<input className="form-input mt-1 w-full" type="date" name="due_date" disabled={busy} /></label>
-            </div><div className="drawer-form-footer"><button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
+            <label>Deadline (optional)<DateField className="form-input mt-1 w-full"  name="due_date" disabled={busy} /></label>
+            </div><div className="drawer-form-footer" style={{ flexWrap: 'wrap' }}>{creationAttempted && !busy && creationError && <div className="qa-message is-error" role="alert" style={{ width: '100%', margin: 0 }}>{creationError}</div>}<button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
         </form></DialogPanel></Dialog>
     </div>;
 }

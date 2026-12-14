@@ -71,8 +71,8 @@ const TaskListing = () => {
         setStatusFilter('all');
     };
 
-    const getTask = useCallback(() => {
-        setLoader(true);
+    const getTask = useCallback((background: boolean | Event = false) => {
+        if (!background) setLoader(true);
         setLoadError(false);
         get(`getTask/${userId}`).then((responseJson: any) => {
             if (!Array.isArray(responseJson.data)) throw new Error('Invalid task response');
@@ -86,8 +86,8 @@ const TaskListing = () => {
         dispatch(setPageTitle('Task Listing'));
         getTask();
         verifyAuth();
-        window.addEventListener(taskCreatedEvent, getTask);
-        return () => window.removeEventListener(taskCreatedEvent, getTask);
+        window.addEventListener(taskCreatedEvent, getTask); window.addEventListener('taskorbit:data-changed', getTask);
+        return () => { window.removeEventListener(taskCreatedEvent, getTask); window.removeEventListener('taskorbit:data-changed', getTask); };
     }, [dispatch, getTask]);
 
     const scheduledStartKey = (task: any) => {

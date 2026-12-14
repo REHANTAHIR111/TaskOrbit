@@ -160,8 +160,8 @@ const Dashboard = () => {
         reloadActivities();
         if (userId) get(`get_slot_setting/${userId}`).then((response: any) => setWorkingSettings(response?.data ?? null));
         const refresh = () => { reloadTasks(); reloadActivities(); };
-        window.addEventListener(taskCreatedEvent, refresh);
-        return () => window.removeEventListener(taskCreatedEvent, refresh);
+        window.addEventListener(taskCreatedEvent, refresh); window.addEventListener('taskorbit:data-changed', refresh);
+        return () => { window.removeEventListener(taskCreatedEvent, refresh); window.removeEventListener('taskorbit:data-changed', refresh); };
     }, [dispatch, reloadTasks, reloadActivities, userId]);
 
     // Keep "next up" and the now-marker current without refetching.

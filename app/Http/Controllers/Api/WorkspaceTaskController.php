@@ -141,7 +141,7 @@ class WorkspaceTaskController extends Controller
                     $setting = (object) ['working_days' => '1,2,3,4,5,6,7', 'start_work_time' => '00:00:00', 'end_work_time' => '23:59:59', 'start_break_time' => null, 'end_break_time' => null, 'holidays' => collect()];
                     $segments = $scheduler->allocateManual((int) $task->user_id, Carbon::parse($schedule['start_date'].' '.$schedule['start_time']), Carbon::parse($schedule['end_date'].' '.$schedule['end_time']), $schedule['estimated_minutes'], $setting, $taskId);
                 }
-                if (!$segments) return response()->json(['success' => false, 'message' => 'The full task does not fit or the assignee has a conflicting task.'], 422);
+                if (!$segments) return response()->json(['success' => false, 'message' => $this->scheduleFailureMessage($schedule, $policy, $timezone)], 422);
                 $summary = $scheduler->summarize($segments);
                 $task->segments()->delete();
                 $scheduler->writeSegments($task, $segments);
@@ -618,7 +618,7 @@ class WorkspaceTaskController extends Controller
                 $setting = (object) ['working_days' => '1,2,3,4,5,6,7', 'start_work_time' => '00:00:00', 'end_work_time' => '23:59:59', 'start_break_time' => null, 'end_break_time' => null, 'holidays' => collect()];
                 $segments = $scheduler->allocateManual($assignee, Carbon::parse($data['start_date'].' '.$data['start_time']), Carbon::parse($data['end_date'].' '.$data['end_time']), $data['estimated_minutes'], $setting);
             }
-            if (!$segments) return response()->json(['success' => false, 'message' => 'The full task does not fit or the assignee has a conflicting task.'], 422);
+            if (!$segments) return response()->json(['success' => false, 'message' => $this->scheduleFailureMessage(['mode' => $data['schedule_mode']] + $data, $policy, $timezone)], 422);
             $summary = $scheduler->summarize($segments);
             $task = Task::create(['user_id' => $assignee, 'task_name' => $data['task_name'], 'description' => $data['description'] ?? null,
                 'hour' => (int) ceil($data['estimated_minutes'] / 60), 'priority' => $data['priority'] ?? null, 'due_date' => $data['due_date'] ?? null, 'status' => 1,
@@ -630,5 +630,19 @@ class WorkspaceTaskController extends Controller
             app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $task->id, 'task_assigned', ['assignee_id' => $assignee], 'assignment');
             return response()->json(['success' => true, 'data' => ['id' => $task->id]], 201);
         });
+    }
+
+    private function scheduleFailureMessage(array $schedule, array $policy, string $timezone): string
+    {
+        if ($schedule['mode'] === 'manual') return 'The selected time range cannot fit the full task or overlaps another task for this assignee. Choose a free time range long enough for the task duration.';
+        $start = Carbon::parse($schedule['start_date'], $timezone);
+        $range = $start->format('d M Y').' to '.Carbon::parse($schedule['end_date'], $timezone)->format('d M Y');
+        if ($schedule['start_date'] === $schedule['end_date']) {
+            $day = isset($policy['weekly_hours']) ? collect($policy['weekly_hours'])->first(fn ($row) => (int) $row['day'] === $start->dayOfWeekIso) : null;
+            $working = isset($policy['weekly_hours']) ? !empty($day['start']) && !empty($day['end']) : in_array($start->dayOfWeekIso, array_map('intval', $policy['working_days'] ?? []), true);
+            if (!$working) return $start->format('l, d M Y')." is not a working day in the assignee's effective schedule (".$timezone.'). Choose a working date or extend the end date to include the next working day.';
+            if (in_array($schedule['start_date'], $policy['holidays'] ?? [], true)) return $start->format('d M Y')." is a holiday in the assignee's effective schedule. Choose another date or extend the end date.";
+        }
+        return 'No free working time can fit the full '.$schedule['estimated_minutes'].'-minute task between '.$range.' ('.$timezone.'). Working hours may have passed, availability may be blocked, or other tasks may occupy the remaining time. Extend the end date, reduce the duration, or review the assignee working hours. Automatic scheduling stays within your selected dates.';
     }
 }

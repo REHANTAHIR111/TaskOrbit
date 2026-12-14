@@ -29,7 +29,8 @@ DB::table('workspace_task_assignments')->insert(['task_id' => 100, 'workspace_id
 $private = DB::table('task')->where('id', 101)->first();
 $kernel = $app->make(Kernel::class); $cookies = []; $checks = 0;
 $check = function (bool $value, string $message) use (&$checks) { if (!$value) throw new RuntimeException($message); $checks++; };
-$call = function (?int $client, string $method, string $path, array $payload = [], int $status = 200) use ($app, $kernel, &$cookies, &$checks) {
+$lastReply = [];
+$call = function (?int $client, string $method, string $path, array $payload = [], int $status = 200) use ($app, $kernel, &$cookies, &$checks, &$lastReply) {
     $app['auth']->forgetGuards();
     $request = Request::create($path, $method, [], $cookies[$client] ?? [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_XSRF_TOKEN' => rawurldecode($cookies[$client]['XSRF-TOKEN'] ?? ''), 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '127.0.0.'.($client ?? 10)], json_encode($payload));
     $response = $kernel->handle($request);
@@ -37,7 +38,8 @@ $call = function (?int $client, string $method, string $path, array $payload = [
     $kernel->terminate($request, $response);
     if ($response->getStatusCode() !== $status) throw new RuntimeException("{$method} {$path}: expected {$status}, got {$response->getStatusCode()}".($response->exception ? ': '.$response->exception->getMessage() : ': '.$response->getContent()));
     $checks++;
-    return $response->getData(true)['data'] ?? null;
+    $lastReply = $response->getData(true);
+    return $lastReply['data'] ?? null;
 };
 
 config(['mail.default' => 'array']);
@@ -71,5 +73,10 @@ $input['start_date']='2030-03-21'; $input['end_date']='2030-03-22';
 $zonedId=$call(2,'POST',$tasks,$input,201)['id'];
 $segment=DB::table('task_segments')->where('task_id',$zonedId)->first();
 $check($segment->starts_at_utc==='2030-03-22 13:00:00','Different timezone automatic assignment advances past elapsed hours using UTC.');
+$beforeRejected = DB::table('task')->count();
+$input['start_date'] = $input['end_date'] = '2030-03-23';
+$call(2, 'POST', $tasks, $input, 422);
+$check(str_contains($lastReply['message'], 'not a working day') && str_contains($lastReply['message'], 'Saturday') && str_contains($lastReply['message'], 'America/New_York'), 'Day-off rejection names day, timezone and corrective action.');
+$check(DB::table('task')->count() === $beforeRejected, 'Failed scheduling creates no partial task.');
 \Carbon\Carbon::setTestNow();
 echo "PASS: {$checks} isolated current-time scheduling HTTP checks; no persistent data or real mail.\n";

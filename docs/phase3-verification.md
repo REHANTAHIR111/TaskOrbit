@@ -6,13 +6,13 @@ Status: Phase 3 implementation and local verification complete (100%). This is n
 
 1. Contract and additive schema: implemented. The new migration has been applied to the verified localhost TaskOrbit database; hashes of existing task, segment and assignment rows were unchanged.
 2. QA workflow/security: implemented. Immutable per-team versions, designated same-workspace QA routing, independent reviewer assignment, optimistic task versions, feedback, completion rules, and actor history are connected to authenticated APIs.
-3. Event notifications: implemented. Recipient preferences and in-app/email outbox rows are transactional and deduplicated. Normal authenticated HTTP responses can drain three committed email messages after response termination, with visibility checks, timeout, leases and retries. This accommodates the documented free-host callback restriction without bypassing it.
+3. Event notifications: implemented. Recipient preferences and in-app/email outbox rows are transactional and deduplicated. Normal authenticated HTTP responses can process one committed email outbox row after response termination, with visibility checks, timeout, leases and retries. This accommodates the documented free-host callback restriction without bypassing it.
 4. Frontend: connected. Workspaces has QA queue, workflow and notification preference pages; team listings and the shared editor open the QA workflow drawer. The inbox has read/unread actions and the header has an unread badge. Existing glass/light/dark tokens and shared controls are reused.
 5. Deadline reminders and final audit: complete. Due-today/overdue reminders use assignment timezone, transactional deduplication, recipient preferences and honest System activity. Two real minute ticks are required to activate reminders; stale runners deactivate. A real isolated Laravel scheduler process completed two ticks and the reminder heartbeat was checked.
 
 ## Evidence executed
 
-- `php tests/Support/qa_workflow_regression.php`: 110 authenticated HTTP/notification checks passed on SQLite memory, including the real HTTP termination path with the existing in-memory mail transport.
+- `php tests/Support/qa_workflow_regression.php`: 113 authenticated HTTP/notification checks passed on SQLite memory, including the real HTTP termination path with the existing in-memory mail transport.
 - `php tests/Support/workspace_access_regression.php`: 233 existing workspace HTTP and private-data isolation checks passed on SQLite memory.
 - `node tests/Support/task_ui_regression.cjs`: 129 React UI checks passed with in-memory API fixtures, including reviewer assignment and stale asynchronous task responses.
 - PHP syntax checks passed for Phase 3 services, controllers, middleware, command, migration and routes.
@@ -38,3 +38,19 @@ The additive migrations are `2026_12_10_000001_create_workspace_qa_workflows.php
 Deploy code, contracts and assets together through the existing pipeline. The existing `taskorbit:deploy-migrate` flow handles pending schema changes; no rollback, schema reset, seeder or `.env` change was used. Live scheduler/SMTP availability must be verified on the target host. Workflow definition labels and manual/on-approval completion are configurable; arbitrary custom workflow graphs, custom fields and task comments remain in later roadmap phases.
 
 Phase 3 has no remaining local implementation blocker. Live deployment, real email delivery and continuous host scheduling are operational checks not established by these local tests.
+
+HTTP delivery correction (2026-12-12): the visible walkthrough exposed a Windows console terminal-detection timeout during post-response email delivery. HTTP termination now invokes the delivery service directly (one outbox row, SMTP timeout retained); the scheduled CLI command reuses that service and keeps its batch limit. No Artisan command or console formatting runs from HTTP. No response parser workaround or environment change was introduced.
+
+## Visible two-account walkthrough — 2026-12-11 to 2026-12-12
+
+The visible in-app browser walkthrough used a new local workspace, Walkthrough Academy - Phase 1 (workspace 2), and existing Owner/QA lead and Rehan Developer accounts. Passwords were entered only by the user.
+
+Verified invitation, pending access restriction, Owner approval, department/team membership and assignee eligibility. Saved shared weekday hours 09:00–18:00, break 13:00–14:00, Asia/Karachi. Fixed workspace automatic Create/Edit calls to use the next current minute in the existing local/UTC planners. Demo A (#12) started at 17:48 and split its remaining 48 minutes into Monday 09:00–09:48; explicit manual timing remains unchanged.
+
+Demo B (#13) was Monday 09:48–10:48 and C (#14) 10:48–11:48, same team/assignee. Delete/reflow preview and commit moved C earlier into B's slot. Restore/reflow preview and commit restored B and moved C back. A stale minute-sensitive preview was rejected and refreshed successfully. The reported no-eligible-tasks case did not reproduce with eligible future tasks; elapsed time remains protected.
+
+Published Development → Quality Review workflow v1, manual completion after approval. Developer inbox/read/deep links, In progress, Ready for QA and submission worked. Developer could not publish workflow settings or approve their review; editor Save was blocked during QA. QA lead assigned an independent reviewer and rejected with required feedback. Developer resubmitted into round 2 with the original rejection/history preserved. QA lead approved; approval did not automatically complete. Developer then completed A: Completed, revision 12, also confirmed in the team listing. B/C stayed Assigned with restored timings. These were demo work/review decisions, not implementation of the sample task's imagined feature.
+
+The walkthrough exposed a Windows console terminal-detection timeout during HTTP termination, appending fatal output after JSON. HTTP delivery now processes one committed outbox row directly through the shared service, while the CLI worker retains batch delivery. Subsequent correction, submission, approval and completion succeeded. Final isolated QA regression: 113 passed, including revoked-recipient cancellation, subsequent eligible delivery and no console output in HTTP JSON. Scheduling regressions: 233 existing workspace HTTP checks and 16 isolated clock-controlled checks passed. Focused PHP syntax/diff checks passed. All regression writes used SQLite memory; .env/secrets/vendor files were untouched. Frontend source was unchanged by these backend fixes; the previously recorded frontend build was not rerun.
+
+This completes the selected workspace/task/QA scenario, not an exhaustive certification of every screen or live deployment. Browser/request delays occurred. Real recipient email inbox delivery and live host behavior remain unverified.

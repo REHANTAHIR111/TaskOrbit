@@ -53,6 +53,8 @@ const RecycleBin = (props: any) => {
         dispatch(setPageTitle('Deleted Tasks'));
         getTask();
         verifyAuth();
+        window.addEventListener('taskorbit:data-changed', getTask);
+        return () => window.removeEventListener('taskorbit:data-changed', getTask);
     }, [props]);
 
     const formatTime = (time: string) => {

@@ -18,7 +18,7 @@ Route::post('account/forgot-password', [UserController::class, 'sendPasswordRese
 Route::post('account/reset-password', [UserController::class, 'resetPassword'])->name('api.password.update');
 Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware('throttle:6,1')->name('api.profile.phone');
 
-Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
+Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
     Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
     Route::post('/task/{task}/attachments', [TaskAttachmentController::class, 'store'])->whereNumber('task');
     Route::get('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'download'])->whereNumber('task')->whereNumber('attachment');
@@ -26,7 +26,7 @@ Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Ht
 });
 
 // Authenticated workspace routes share the browser session and CSRF protection.
-Route::middleware(['web', \App\Http\Middleware\AuthorizeTaskWorkspace::class])->group(function () {
+Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\AuthorizeTaskWorkspace::class])->group(function () {
 Route::post('/task/{id}/restore-preview', [TaskController::class, 'previewRestore'])->name('api.restorePreview');
 Route::post('/task/{id}/schedule-preview', [TaskController::class, 'previewTaskSchedule'])->name('api.taskSchedulePreview');
 Route::post('/task/{id}/calendar-move', [TaskController::class, 'moveCalendarTask'])->name('api.taskCalendarMove');
@@ -44,7 +44,7 @@ Route::get('/get_slot_setting/{id}', [TaskController::class, 'getSlotSetting'])-
 Route::post('/save_slot_setting/', [TaskController::class, 'saveSlotSetting'])->name('api.saveSlotSetting');
 });
 
-Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->prefix('workspaces')->group(function () {
+Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->prefix('workspaces')->group(function () {
     Route::get('/timezones', [TeamScheduleController::class, 'timezones']);
     Route::get('/', [WorkspaceController::class, 'index']);
     Route::post('/', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
@@ -77,7 +77,7 @@ Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Ht
 });
 
 // Phase 3 resources retain session identity, CSRF and explicit workspace authorization.
-Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
+Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
     Route::get('/notifications', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'index']);
     Route::post('/notifications/{notification}/read', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'read'])->whereNumber('notification');
     Route::match(['get', 'post'], '/workspaces/{workspace}/notification-preferences', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'preferences'])->whereNumber('workspace');
@@ -88,3 +88,11 @@ Route::middleware(['web', \App\Http\Middleware\RequireApiSession::class, \App\Ht
     Route::get('/workspaces/{workspace}/qa', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'queue'])->whereNumber('workspace');
     Route::post('/workspaces/{workspace}/qa/reviews/{review}/assign', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'assign'])->whereNumber(['workspace', 'review']);
 });
+
+Route::get('/realtime/config', function (Request $request) {
+    $connection = config('broadcasting.connections.reverb');
+    return response()->json(['success' => true, 'enabled' => app(\App\Services\RealtimeUpdates::class)->enabled(),
+        'user_id' => (int) $request->user()->id, 'key' => $connection['key'],
+        'host' => $connection['options']['host'], 'port' => (int) $connection['options']['port'],
+        'scheme' => $connection['options']['scheme'], 'auth_endpoint' => url('/broadcasting/auth')]);
+})->middleware(['web', \App\Http\Middleware\RequireApiSession::class]);

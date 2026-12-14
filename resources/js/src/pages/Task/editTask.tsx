@@ -1,3 +1,4 @@
+import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import { WorkflowPanel } from '../../components/TaskWorkflow';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { GitBranch, X } from 'lucide-react';
@@ -34,6 +35,8 @@ const EditTask = (props: any) => {
     const [scheduleHash, setScheduleHash] = useState('');
     const [scheduleTimezone, setScheduleTimezone] = useState('');
     const [savedTimezone, setSavedTimezone] = useState('');
+    const [datePolicy, setDatePolicy] = useState<any>(null);
+    useEffect(() => { let active = true; setDatePolicy(null); if (!assignee) return; void get(teamPath ? `workspaces/${workspace}/teams/${team}/members/${assignee}/schedule` : `get_slot_setting/${assignee}`).then((result: any) => { if (active) setDatePolicy(teamPath ? result?.data?.effective?.settings : result?.data); }); return () => { active = false; }; }, [assignee, teamPath, workspace, team]);
     const [originalAutoSchedule, setOriginalAutoSchedule] = useState(false);
     const [assigneeBusy, setAssigneeBusy] = useState(false);
 
@@ -78,6 +81,7 @@ const EditTask = (props: any) => {
     const durationChanged = Number(hours) !== Number(originalHours);
     const scheduleChanged = Boolean(startOccurrence || endOccurrence) || durationChanged || startDate !== originalSchedule.start_date || endDate !== originalSchedule.end_date || startTime !== originalSchedule.start_time || endTime !== originalSchedule.end_time;
     const willAutoSchedule = autoSchedule;
+    const blockedDate = (date: Date) => autoSchedule && nonWorkingDate(datePolicy, date);
     const needsSchedulePreview = autoSchedule || (scheduleChanged && reflowMode !== 'keep');
 
     useEffect(() => {
@@ -357,6 +361,7 @@ const EditTask = (props: any) => {
                 denyButtonText: 'Choose task actions',
                 cancelButtonText: automaticFallback || fallbackNeedsChoices ? 'Cancel edit' : 'Cancel',
                 didOpen: () => {
+                    enhanceDateInputs(document.querySelector('.swal2-container') || document.body);
                     document.querySelectorAll<HTMLSelectElement>('.task-direction-choice').forEach((select) => {
                         const syncTaskFields = () => {
                             const taskRow = select.closest('li');
@@ -544,7 +549,7 @@ const EditTask = (props: any) => {
                         </div>
                         <div className="w-full">
                             <label htmlFor="dueDate" className="mb-1">Due date (optional)</label>
-                            <input id="dueDate" type="date" className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
+                            <DateField id="dueDate"  className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                         </div>
                     </FormSection>
                     <FormSection title="Files"><TaskAttachments taskId={Number(id)} /></FormSection>
@@ -554,9 +559,9 @@ const EditTask = (props: any) => {
                         <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startDate" className="mb-1">Start Date</label>
-                                <input
-                                    id="startDate"
-                                    type="date"
+                                <DateField
+                                    isDateDisabled={blockedDate} id="startDate"
+                                    
                                     name="startDate"
                                     value={startDate}
                                     onChange={(e: any) => { setStartDate(e.target.value); }}
@@ -566,9 +571,9 @@ const EditTask = (props: any) => {
                             </div>
                             <div className="w-full">
                                 <label htmlFor="endDate" className="mb-1">End Date</label>
-                                <input
-                                    id="endDate"
-                                    type="date"
+                                <DateField
+                                    isDateDisabled={blockedDate} min={startDate} id="endDate"
+                                    
                                     name="endDate"
                                     value={endDate}
                                     onChange={(e: any) => { setEndDate(e.target.value); }}

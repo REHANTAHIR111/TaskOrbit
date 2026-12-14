@@ -19,7 +19,7 @@ Default stages: backlog, assigned, in_progress, blocked, ready, in_review, rejec
 - POST /api/notifications/{id}/read: read=true/false; only the recipient may change it and task visibility is rechecked.
 - GET/POST /api/workspaces/{workspace}/notification-preferences: own in_app/email booleans and assignment/updates/workflow/deadlines categories. No client-supplied recipient ID.
 
-Events have a unique event/recipient/channel key. In-app alerts and email outbox records are inserted transactionally. A normal authenticated HTTP response can drain up to three committed messages after response termination, so event mail does not require a server-to-server hosting callback. The same leased command can run through Laravel scheduling on a host with cron. Only committed, still-visible notifications are sent; retries never create a second outbox record. SMTP delivery is at-least-once (an SMTP acknowledgement followed by worker failure cannot guarantee exactly-once delivery). Upcoming/overdue reminders stay dormant until a reliable scheduler/runner is verified; no browser timers pretend to be a scheduler.
+Events have a unique event/recipient/channel key. In-app alerts and email outbox records are inserted transactionally. A normal authenticated HTTP response can drain one committed outbox row after response termination, so event mail does not require a server-to-server hosting callback. The same leased command can run through Laravel scheduling on a host with cron. Only committed, still-visible notifications are sent; retries never create a second outbox record. SMTP delivery is at-least-once (an SMTP acknowledgement followed by worker failure cannot guarantee exactly-once delivery). Upcoming/overdue reminders stay dormant until a reliable scheduler/runner is verified; no browser timers pretend to be a scheduler.
 
 ## Scheduled deadlines
 
@@ -32,3 +32,7 @@ On a scheduler-capable host use cron to execute `php artisan schedule:run` every
 ## Verification boundary
 
 Regression fixtures use isolated SQLite in memory, never the configured application database. Mail tests use the installed in-memory ArrayTransport. Deployment and real email delivery require the hosting runner and existing live mail configuration; no environment secrets are changed by this phase.
+
+HTTP delivery correction (2026-12-12): the visible walkthrough exposed a Windows console terminal-detection timeout during post-response email delivery. HTTP termination now invokes the delivery service directly (one outbox row, SMTP timeout retained); the scheduled CLI command reuses that service and keeps its batch limit. No Artisan command or console formatting runs from HTTP. No response parser workaround or environment change was introduced.
+
+Team task create/update scheduling failures retain HTTP 422 and {success:false,message}. Single-day automatic day-off and holiday rejections now identify the date/effective schedule and corrective action. Capacity failures explain the requested duration/date boundary; manual conflicts explain the free-time requirement. Existing allocation and reflow rules are unchanged.

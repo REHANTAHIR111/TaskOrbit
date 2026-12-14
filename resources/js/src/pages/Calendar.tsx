@@ -28,15 +28,15 @@ export default function Calendar() {
     const [moveMessage, setMoveMessage] = useState('');
     const [moving, setMoving] = useState(false);
     const userId = localStorage.getItem('user_id');
-    const load = useCallback(async () => {
-        setLoading(true); setError(false);
+    const load = useCallback(async (background: boolean | Event = false) => {
+        if (!background) setLoading(true); setError(false);
         try {
             const [result, working]: any[] = await Promise.all([get(`getTask/${userId}`), get(`get_slot_setting/${userId}`)]);
             if (!Array.isArray(result?.data) || !working?.success) throw new Error('Unable to load calendar');
             setTasks(result.data); setSettings(working.data || null);
         } catch { setError(true); } finally { setLoading(false); }
     }, [userId]);
-    useEffect(() => { load(); window.addEventListener(taskCreatedEvent, load); return () => window.removeEventListener(taskCreatedEvent, load); }, [load]);
+    useEffect(() => { load(); window.addEventListener(taskCreatedEvent, load); window.addEventListener('taskorbit:data-changed', load); return () => { window.removeEventListener(taskCreatedEvent, load); window.removeEventListener('taskorbit:data-changed', load); }; }, [load]);
     const filtered = useMemo(() => tasks.filter(task => {
         const progress = taskProgress(task, toYmd(new Date()));
         return (task.task_name || '').toLowerCase().includes(search.toLowerCase()) && (status === 'all' || progress === status) && (priority === 'all' || priorityKey(task.priority) === priority);

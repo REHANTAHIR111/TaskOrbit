@@ -1,3 +1,4 @@
+import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import SidebarIcon from '../../components/Layouts/SidebarIcon';
 import { FormSection, LoadError, taskCreatedEvent } from '../../components/Workspace';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -38,6 +39,9 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     ]);
 
 
+    const [datePolicy, setDatePolicy] = useState<any>(null);
+    useEffect(() => { let active = true; void get(`get_slot_setting/${UserId}`).then((result: any) => { if (active) setDatePolicy(result?.data || null); }); return () => { active = false; }; }, [UserId]);
+    const blockedDate = (date: Date) => isSettingSaved && nonWorkingDate(datePolicy, date);
     // Use local calendar dates so the defaults are not shifted by UTC timezone conversion.
     const initializeDates = () => {
         const today = new Date();
@@ -190,7 +194,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                 </div>
                 <div>
                     <label htmlFor="create-due-date">Due date (optional)</label>
-                    <input id="create-due-date" type="date" className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
+                    <DateField id="create-due-date"  className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                 </div>
                 <label className="drawer-toggle">
                     <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
@@ -209,13 +213,13 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                 <div className="orbit-field-grid">
                     <div>
                         <label htmlFor="create-start-date">Start date</label>
-                        <input id="create-start-date" name="startDate" type="date" className="form-input" value={startDate}
+                        <DateField isDateDisabled={blockedDate} id="create-start-date" name="startDate"  className="form-input" value={startDate}
                             onChange={editField('startDate', setStartDate)} required {...fieldA11y('startDate')} />
                         {fieldFeedback('startDate')}
                     </div>
                     <div>
                         <label htmlFor="create-end-date">End date</label>
-                        <input id="create-end-date" name="endDate" type="date" className="form-input" min={startDate} value={endDate}
+                        <DateField isDateDisabled={blockedDate} id="create-end-date" name="endDate"  className="form-input" min={startDate} value={endDate}
                             onChange={editField('endDate', setEndDate)} required {...fieldA11y('endDate')} />
                         {fieldFeedback('endDate')}
                     </div>

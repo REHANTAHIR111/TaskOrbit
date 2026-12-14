@@ -183,9 +183,16 @@ $previousConsoleFlag = $consoleFlag->getValue($app);
 $consoleFlag->setValue($app, false);
 try {
     $beforeHttpMail = $transport->messages()->count();
-    $new = $call(2, 'POST', $second, ['state' => 'in_progress', 'expected_version' => $new['version']]);
-    $deliveredAfterResponse = $transport->messages()->count() - $beforeHttpMail;
-    $check($deliveredAfterResponse > 0 && $deliveredAfterResponse <= 3, 'Authenticated response termination drains a bounded committed email batch.');
+    $beforeAttempts = (int) DB::table('workspace_notifications')->where('channel', 'email')->sum('attempts');
+    ob_start();
+    try {
+        $new = $call(2, 'POST', $second, ['state' => 'in_progress', 'expected_version' => $new['version']]);
+        $processed = (int) DB::table('workspace_notifications')->where('channel', 'email')->sum('attempts') - $beforeAttempts;
+        $check($processed === 1 && $transport->messages()->count() - $beforeHttpMail <= 1, 'HTTP termination processes one row, including cancellation of a revoked recipient.');
+        $call(2, 'GET', '/api/notifications');
+        $check($transport->messages()->count() > $beforeHttpMail, 'A subsequent authenticated response delivers an eligible committed message.');
+    } finally { $terminationOutput = ob_get_clean(); }
+    $check($terminationOutput === '', 'HTTP notification delivery never appends console output to a JSON response.');
 } finally { $consoleFlag->setValue($app, $previousConsoleFlag); }
 
 echo "PASS: {$checks} authenticated QA workflow and notification checks using SQLite :memory:.\n";

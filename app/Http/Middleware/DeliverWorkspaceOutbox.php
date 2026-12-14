@@ -5,7 +5,6 @@ namespace App\Http\Middleware;
 use App\Services\WorkspaceNotificationService;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,7 +25,7 @@ class DeliverWorkspaceOutbox
     public function terminate(Request $request, Response $response): void
     {
         if (!$request->attributes->get('workspace_outbox_due') || !$request->user()) return;
-        try { Artisan::call('workspace:deliver-notifications', ['--limit' => 3]); }
+        try { app(WorkspaceNotificationService::class)->deliverEmails(1); }
         catch (\Throwable $error) { Log::warning('Workspace outbox delivery deferred.', ['exception' => get_class($error)]); }
     }
 }

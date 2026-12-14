@@ -1,4 +1,4 @@
-import { Bell, Building2, CalendarDays, CheckSquare2, ChevronRight, CircleUserRound, Clock3, LayoutDashboard, LogOut, Plus, Trash2, X } from 'lucide-react';
+import { Bell, Building2, CalendarDays, CheckSquare2, ChevronRight, UserRound, Timer, LayoutDashboard, LogOut, Plus, Trash2, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 'create' | 'signout' | 'calendar' | 'workspace' | 'chevron' | 'close' | 'inbox';
@@ -6,8 +6,8 @@ type SidebarIconName = 'overview' | 'tasks' | 'profile' | 'hours' | 'recycle' | 
 const icons: Record<SidebarIconName, LucideIcon> = {
     overview: LayoutDashboard,
     tasks: CheckSquare2,
-    profile: CircleUserRound,
-    hours: Clock3,
+    profile: UserRound,
+    hours: Timer,
     recycle: Trash2,
     create: Plus,
     signout: LogOut,

@@ -2,6 +2,7 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import App from '../../App';
+import RealtimeConnection from '../RealtimeConnection';
 import Portals from '../Portals';
 import { ScreenLoading } from '../Workspace';
 import Header from './Header';
@@ -77,6 +78,7 @@ export default function DefaultLayout() {
 
     return (
         <App>
+            <RealtimeConnection />
             <a className="orbit-skip" href="#workspace-content">Skip to content</a>
             <div className="orbit-shell" data-compact={compact}>
                 {desktop && <div className="orbit-rail"><Sidebar compact={compact} onToggleCompact={toggleNavigation} /></div>}

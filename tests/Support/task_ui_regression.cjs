@@ -5,12 +5,14 @@ const path = require('node:path');
 const ts = require('typescript');
 const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<!doctype html><html><body><div id="test-root"></div></body></html>', { url: 'http://127.0.0.1:8108', pretendToBeVisual: true });
-for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'FormData', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
+for (const key of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement', 'HTMLTextAreaElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'FormData', 'localStorage', 'MutationObserver']) global[key] = dom.window[key];
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
 global.IS_REACT_ACT_ENVIRONMENT = true;
 global.requestAnimationFrame = window.requestAnimationFrame.bind(window);
 global.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
-global.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+const nativeComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+window.getComputedStyle = element => nativeComputedStyle(element);
+global.getComputedStyle = window.getComputedStyle;
 global.matchMedia = window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 window.scrollBy = () => {};
 HTMLElement.prototype.setPointerCapture = function () {};
@@ -270,10 +272,11 @@ async function select(id, label) {
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Create invitation code'), 'click');
     check(container.querySelector('input[readonly]')?.value === 'sample-invitation-code', 'Created invitation code is shown for sharing');
     check(!container.textContent.includes('New department name'), 'Only the current setup step is shown');
-    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Next:')), 'click');
     check(container.textContent.includes('New department name') && !container.textContent.includes('How people join'), 'Department setup opens as a separate step');
-    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
-    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Continue')), 'click');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Next:')), 'click');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Next:')), 'click');
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.startsWith('Next:')), 'click');
     check(container.textContent.includes('No team selected'), 'Task step explains why a team is required');
     getHandler = async url => url.includes('/members/') ? { success: true, data: { resolved_timezone: url.includes('/members/5/') ? 'Asia/Karachi' : 'America/New_York' } } : { success: true, data: [] };
     let openedMembers = false;
@@ -299,6 +302,13 @@ async function select(id, label) {
     }
     await event(document.querySelector('.team-create-form'), 'submit');
     check(assignment.data.assignee_id === 4 && assignment.data.schedule_mode === 'automatic' && assignment.data.estimated_minutes === 90 && assignment.data.expected_timezone === 'America/New_York' && !('duration_hours' in assignment.data), 'Team hours and the displayed assignee timezone are submitted together');
+    const failedMessage = 'Saturday is not a working day. Choose a working date or extend the end date.';
+    await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, creationError: failedMessage, create: async () => null, onManageMembers: () => {} })));
+    await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
+    await select('team-task-assignee', 'Alex Medy');
+    document.querySelector('.team-create-form [name="duration_hours"]').value = '1';
+    await event(document.querySelector('.team-create-form'), 'submit');
+    check(document.querySelector('.drawer-form-footer [role="alert"]')?.textContent === failedMessage, 'Scheduling rejection is visible inside the drawer beside the create action');
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: { ...teamFixture, can_manage: false, self_member_id: 4 }, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
     check(Boolean(document.querySelector('.team-create-panel')) && document.body.textContent.includes('Alex Medy'), 'A team member can create a task for themselves in the drawer');
@@ -409,7 +419,7 @@ async function select(id, label) {
     await event(container.querySelector('.weekly-panel form'), 'submit');
     check(savedHours.settings.weekly_hours[4].end === '14:00' && savedHours.settings.weekly_hours[0].end === '18:00', 'Weekly editor saves Friday hours independently');
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Add exception'), 'click');
-    const exceptionDate = container.querySelector('.weekly-exception input[type=date]');
+    const exceptionDate = container.querySelector('.weekly-exception .orbit-date-field input');
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(exceptionDate, '2030-03-01'); exceptionDate.dispatchEvent(new Event('input', { bubbles: true })); exceptionDate.dispatchEvent(new Event('change', { bubbles: true })); });
     await event(container.querySelector('.weekly-panel form'), 'submit');
     check(savedHours.settings.unavailable_periods[0].date === '2030-03-01' && savedHours.settings.unavailable_periods[0].start === null, 'Full-day member exception is saved');
@@ -424,7 +434,7 @@ async function select(id, label) {
     getHandler = async () => ({ success: true, data: { settings: { working_days: [1, 2, 3, 4, 5], start_work_time: '09:00', end_work_time: '18:00' } } });
     await render(React.createElement(WeeklyHours, { title: 'Department hours', path: 'schedule/department', policySettings: true, canManage: true, busy: false, save: async (path, payload) => { savedHours = payload; return true; } }));
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Add exception'), 'click');
-    const departmentDate = container.querySelector('.weekly-exception input[type=date]');
+    const departmentDate = container.querySelector('.weekly-exception .orbit-date-field input');
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(departmentDate, '2030-03-04'); departmentDate.dispatchEvent(new Event('input', { bubbles: true })); departmentDate.dispatchEvent(new Event('change', { bubbles: true })); });
     await event(container.querySelector('.weekly-panel form'), 'submit');
     check(savedHours.settings.unavailable_periods[0].date === '2030-03-04' && container.textContent.includes('add to inherited unavailable periods'), 'Shared policy exceptions can be added and saved');
@@ -435,7 +445,7 @@ async function select(id, label) {
     // Phase 3 components use real React controls with in-memory API fixtures.
     {
         const { WorkflowPanel, WorkflowSettings, QAQueue } = require(source('components/TaskWorkflow.tsx'));
-        const { default: Notifications, NotificationPreferences } = require(source('pages/Notifications.tsx'));
+        const { default: Notifications, NotificationPreferences, NotificationBell } = require(source('pages/Notifications.tsx'));
         let workflow = { enabled: true, task_id: 42, task_name: 'Review implementation', assignee_id: 4, assignee: { id: 4, first_name: 'Alex', last_name: 'Medy' }, state: 'in_review', version: 7, definition: { states: { in_review: 'In review', rejected: 'Changes requested' } }, definition_version: 1, can_edit: false, can_assign_review: false, reviewers: [], review: { id: 9, round: 1, status: 'in_progress' }, allowed_transitions: ['rejected', 'approved'], history: [{ id: 1, action: 'workflow_transitioned', details: JSON.stringify({ before: 'ready', after: 'in_review', feedback: 'Please review this fix.' }), created_at: '2030-01-07T09:00:00+05:00', first_name: 'Alex', last_name: 'Medy' }] };
         getHandler = async () => ({ success: true, data: workflow });
         await render(React.createElement(MemoryRouter, null, React.createElement(WorkflowPanel, { workspace: 9, team: 3, task: 42 })));
@@ -490,12 +500,40 @@ async function select(id, label) {
         check(posts[0][0] === 'workspaces/9/notification-preferences' && posts[0][1].email === false && !('user_id' in posts[0][1]), 'Notification preferences save only the authenticated user settings');
         check(container.textContent.includes('Scheduled upcoming/overdue reminders are not enabled'), 'UI does not advertise an unverified scheduler as active');
         getHandler = async () => ({ success: true, data: { items: [{ id: 19, title: 'Task assigned: Review implementation', created_at: '2030-01-07T09:00:00+05:00', read_at: null, data: { action: 'task_assigned', link: '/workspaces?section=qa&workspace=9&task=42' } }], unread_count: 1, last_page: 1 } });
-        await render(React.createElement(MemoryRouter, null, React.createElement(Notifications)));
+        await render(React.createElement(MemoryRouter, null, React.createElement(NotificationBell)));
+        await event(container.querySelector('[aria-label^="Notifications"]'), 'click');
         posts.length = 0;
         postHandler = async () => ({ success: true });
-        await event(container.querySelector('[aria-label="Mark read: Task assigned: Review implementation"]'), 'click');
+        await event(document.querySelector('[aria-label="Mark read: Task assigned: Review implementation"]'), 'click');
         check(posts[0][0] === 'notifications/19/read' && posts[0][1].read === true, 'Inbox read action calls the secured per-notification API');
-        check(container.querySelector('[aria-label="Notification filter"]') && container.textContent.includes('Task assigned: Review implementation'), 'Inbox provides themed activity filters and real notification content');
+        check(document.querySelector('[aria-label="Notification filter"]') && document.body.textContent.includes('Review implementation'), 'Inbox provides themed activity filters and real notification content');
+        let seenRead = false;
+        const observedNotices = new Map();
+        global.IntersectionObserver = class {
+            constructor(callback) { this.callback = callback; }
+            observe(element) { observedNotices.set(element, this.callback); }
+            disconnect() {}
+        };
+        const seenItem = { id: 20, title: 'Task assigned: Visible notification', created_at: '2030-01-07T09:00:00+05:00', data: { action: 'task_assigned', link: '/workspaces' } };
+        getHandler = async () => ({ success: true, data: { items: [{ ...seenItem, read_at: seenRead ? '2030-01-07T09:01:00+05:00' : null }], unread_count: seenRead ? 0 : 1, last_page: 1 } });
+        postHandler = async (url, body) => { seenRead = body.read; return { success: true }; };
+        await render(React.createElement(MemoryRouter, null, React.createElement(NotificationBell)));
+        posts.length = 0;
+        check(posts.length === 0, 'Fetching notifications with the bell closed does not mark them read');
+        await event(container.querySelector('[aria-label^="Notifications"]'), 'click');
+        const viewedRow = document.querySelector('.notification-item');
+        const visibility = observedNotices.get(viewedRow);
+        check(Boolean(visibility), 'Dropdown observes actual notification row visibility');
+        await act(async () => { visibility([{ isIntersecting: false, intersectionRatio: 0 }]); await new Promise(resolve => setTimeout(resolve, 820)); });
+        check(posts.length === 0, 'Offscreen notifications remain unread');
+        await act(async () => { visibility([{ isIntersecting: true, intersectionRatio: 1 }]); await new Promise(resolve => setTimeout(resolve, 1150)); });
+        check(posts.some(([url, body]) => url === 'notifications/20/read' && body.read === true), 'Viewed notifications use the secured read API automatically');
+        check(container.querySelector('.notification-badge') === null, 'Badge clears after the server confirms the viewed notification is read');
+        await event(document.querySelector('[aria-label="Mark unread: Task assigned: Visible notification"]'), 'click');
+        const readPosts = posts.length;
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)); });
+        check(posts.length === readPosts && !seenRead, 'Manual Mark unread is preserved while the dropdown stays open');
+        delete global.IntersectionObserver;
         getHandler = async () => ({ success: true, data: { data: [{ id: 42, team_id: 3, task_name: workflow.task_name, state: workflow.state, first_name: 'Alex', last_name: 'Medy', workflow }], last_page: 1, total: 1 } });
         await render(React.createElement(MemoryRouter, null, React.createElement(QAQueue, { workspace: 9 })));
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); });
@@ -518,6 +556,21 @@ async function select(id, label) {
     const { createMemoryRouter, RouterProvider } = require('react-router-dom');
     const SiteInteractions = require(source('components/SiteInteractions.tsx')).default;
     const BlankLayout = require(source('components/Layouts/BlankLayout.tsx')).default;
+    const { default: DateField, nonWorkingDate } = require(source('components/DateField.tsx'));
+    const calendarPolicy = { working_days: [1, 2, 3, 4, 5], holidays: ['2030-01-09'], unavailable_periods: [{ date: '2030-01-10', start: null, end: null }, { date: '2030-01-11', start: '09:00', end: '10:00' }] };
+    let selectedCalendarDate = '';
+    await render(React.createElement(DateField, { id: 'calendar-regression', value: '2030-01-07', isDateDisabled: date => nonWorkingDate(calendarPolicy, date), onChange: event => { selectedCalendarDate = event.target.value; } }));
+    const calendarInput = container.querySelector('input');
+    const calendar = calendarInput._flatpickr;
+    check(calendarInput.type === 'text' && calendar.calendarContainer.classList.contains('orbit-datepicker'), 'Date fields use the shared themed calendar instead of native HTML date widgets');
+    check(!calendar.isEnabled(new Date(2030, 0, 6)) && calendar.isEnabled(new Date(2030, 0, 7)), 'Calendar disables assignee weekends while keeping working days enabled');
+    check(!calendar.isEnabled(new Date(2030, 0, 9)) && !calendar.isEnabled(new Date(2030, 0, 10)) && calendar.isEnabled(new Date(2030, 0, 11)), 'Holidays and full-day leave are disabled; partial-day availability remains selectable');
+    check(nonWorkingDate({ weekly_hours: [{ day: 5, start: '09:00', end: '14:00' }] }, new Date(2030, 0, 11)) === false, 'Short Friday hours remain an enabled working date');
+    await event(calendarInput, 'click');
+    await event(calendar.calendarContainer.querySelector('[aria-label="January 8, 2030"]'), 'click');
+    check(selectedCalendarDate === '2030-01-08', 'Calendar selection preserves the local YYYY-MM-DD form payload');
+    await event(container.querySelector('.orbit-date-clear'), 'click');
+    check(selectedCalendarDate === '', 'Optional dates can be cleared with a themed control');
     const siteRouter = createMemoryRouter([
         { path: '/auth', element: React.createElement(BlankLayout), children: [{ path: '*', element: React.createElement(PageFixture) }] },
         { element: React.createElement(DefaultLayout), children: [{ path: '*', element: React.createElement(PageFixture) }] },

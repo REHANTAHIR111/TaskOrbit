@@ -5,6 +5,7 @@ Uses Python's standard library. Live migrations run on the host with its own .en
 """
 
 import argparse
+from contextlib import ExitStack
 import ftplib
 import json
 import os
@@ -127,7 +128,7 @@ def validate_remote_root(ftp, directory):
     return root
 
 
-def upload_release(ftp, root, files):
+def upload_release(ftp, root, files, reconnect=None):
     made = {root}
 
     def ensure_directory(relative):
@@ -143,26 +144,38 @@ def upload_release(ftp, root, files):
                 ftp.cwd(root)
             made.add(current)
 
+    transient_errors = (ConnectionError, TimeoutError, EOFError, ssl.SSLError, ftplib.error_temp)
     for index, (source, relative) in enumerate(files, 1):
-        ensure_directory(str(PurePosixPath(relative).parent))
-        destination = posixpath.join(root, relative)
-        temporary = posixpath.join(posixpath.dirname(destination), '.taskorbit-' + uuid.uuid4().hex + source.suffix)
-        try:
-            with source.open('rb') as stream:
-                result = ftp.storbinary('STOR ' + temporary, stream)
-            # FTPS protects data in transit. Trust the server's completed transfer
-            # response, since hosting may legitimately re-encode image files.
-            if not result.startswith(('226', '250')):
-                raise UploadVerificationError(f'Hosting did not confirm a completed upload for {relative}.')
-            ftp.rename(temporary, destination)
-            if index == 1 or index % 25 == 0 or index == len(files):
-                print(f'Uploaded {index}/{len(files)} files.', flush=True)
-        except Exception:
+        for attempt in range(4):
+            destination = posixpath.join(root, relative)
+            temporary = posixpath.join(posixpath.dirname(destination), '.taskorbit-' + uuid.uuid4().hex + source.suffix)
             try:
-                ftp.delete(temporary)
-            except ftplib.all_errors:
-                pass
-            raise
+                ensure_directory(str(PurePosixPath(relative).parent))
+                # Open a fresh stream on every attempt: never resume a partial remote file.
+                with source.open('rb') as stream:
+                    result = ftp.storbinary('STOR ' + temporary, stream)
+                if not result.startswith(('226', '250')):
+                    raise UploadVerificationError(f'Hosting did not confirm a completed upload for {relative}.')
+                ftp.rename(temporary, destination)
+                if index == 1 or index % 25 == 0 or index == len(files):
+                    print(f'Uploaded {index}/{len(files)} files.', flush=True)
+                break
+            except Exception as error:
+                if reconnect is not None and isinstance(error, transient_errors) and attempt < 3:
+                    print(f'FTPS interrupted while uploading {relative}; reconnecting (retry {attempt + 1}/3).', flush=True)
+                    time.sleep(2 ** (attempt + 1))
+                    ftp = reconnect(ftp)
+                    try:
+                        ftp.delete(temporary)
+                    except ftplib.all_errors:
+                        pass
+                    continue
+                try:
+                    ftp.delete(temporary)
+                except ftplib.all_errors:
+                    pass
+                raise
+    return ftp
 
 
 def clear_generated_caches(ftp, root):
@@ -286,14 +299,26 @@ def deploy(root, settings):
     if mode not in ('request', 'callback'):
         raise ValueError('DEPLOY_MIGRATION_MODE must be request or callback.')
     base_url = migration_url(settings.get('DEPLOY_URL', '')) if mode == 'callback' else None
-    with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60) as ftp:
-        ftp.connect(settings['FTP_SERVER'], 21)
-        ftp.login(settings['FTP_USERNAME'], settings['FTP_PASSWORD'])
-        ftp.prot_p()  # Both credentials and file contents must use TLS.
-        ftp.set_pasv(True)
-        remote_root = validate_remote_root(ftp, settings['FTP_SERVER_DIR'])
+    with ExitStack() as connections:
+        def connect():
+            client = connections.enter_context(ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60))
+            client.connect(settings['FTP_SERVER'], 21)
+            client.login(settings['FTP_USERNAME'], settings['FTP_PASSWORD'])
+            client.prot_p()  # Never fall back to unencrypted credentials or data.
+            client.set_pasv(True)
+            return client, validate_remote_root(client, settings['FTP_SERVER_DIR'])
+
+        ftp, remote_root = connect()
+
+        def reconnect(previous):
+            previous.close()
+            client, resolved_root = connect()
+            if resolved_root != remote_root:
+                raise ValueError('Reconnected FTP resolved to a different project root.')
+            return client
+
         print('FTPS authenticated and target project verified. Uploading release.', flush=True)
-        upload_release(ftp, remote_root, files)
+        ftp = upload_release(ftp, remote_root, files, reconnect=reconnect)
         archive_retired_migrations(ftp, remote_root, root)
         clear_generated_caches(ftp, remote_root)
         if mode == 'callback':

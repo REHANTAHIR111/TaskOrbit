@@ -144,6 +144,53 @@ class DeploymentTests(unittest.TestCase):
             'main.tsx': {'file': 'assets/main.js', 'css': ['assets/main.css']},
         }), encoding='utf-8')
 
+    def test_interrupted_upload_reconnects_and_restarts_only_current_file(self):
+        ftp = FakeFTP()
+        replacement = FakeFTP()
+        replacement.files = ftp.files
+        replacement.directories = ftp.directories
+        source = self.root / 'app/Models/Task.php'
+        calls = []
+
+        def interrupted(command, stream):
+            ftp.files[ftp.path(command.removeprefix('STOR '))] = stream.read(2)
+            raise ConnectionResetError('Interrupted FTPS transfer')
+
+        ftp.storbinary = interrupted
+
+        def reconnect(previous):
+            calls.append(previous)
+            return replacement
+
+        with patch.object(deployment.time, 'sleep'), redirect_stdout(io.StringIO()):
+            result = deployment.upload_release(ftp, ftp.root, [(source, 'app/Models/Task.php')], reconnect=reconnect)
+        self.assertIs(result, replacement)
+        self.assertEqual(calls, [ftp])
+        self.assertEqual(replacement.files[ftp.root + '/app/Models/Task.php'], source.read_bytes())
+        self.assertFalse(any('.taskorbit-' in path for path in replacement.files))
+
+    def test_upload_retries_are_bounded(self):
+        ftp = FakeFTP()
+        source = self.root / 'app/Models/Task.php'
+        reconnects = []
+
+        def reconnect(previous):
+            reconnects.append(previous)
+            return ftp
+
+        with patch.object(ftp, 'storbinary', side_effect=ConnectionResetError('reset')) as upload, patch.object(deployment.time, 'sleep'), redirect_stdout(io.StringIO()), self.assertRaises(ConnectionResetError):
+            deployment.upload_release(ftp, ftp.root, [(source, 'app/Models/Task.php')], reconnect=reconnect)
+        self.assertEqual(upload.call_count, 4)
+        self.assertEqual(len(reconnects), 3)
+        self.assertEqual(ftp.renamed, [])
+
+    def test_permission_failure_is_not_retried(self):
+        ftp = FakeFTP()
+        reconnects = []
+        with patch.object(ftp, 'storbinary', side_effect=ftplib.error_perm('550 Permission denied')), self.assertRaises(ftplib.error_perm):
+            deployment.upload_release(ftp, ftp.root, [(self.root / 'app/Models/Task.php', 'app/Models/Task.php')], reconnect=lambda previous: reconnects.append(previous))
+        self.assertEqual(reconnects, [])
+
     def test_allowlist_excludes_local_secrets_and_keeps_manifest_last(self):
         files = deployment.release_files(self.root)
         destinations = [relative for _, relative in files]

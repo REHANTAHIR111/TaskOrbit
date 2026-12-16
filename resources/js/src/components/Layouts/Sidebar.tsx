@@ -76,7 +76,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
                 {workspaceMode ? <>
                     <section className="orbit-nav-group orbit-workspace-nav-back">
-                        <NavLink to="/" className="orbit-nav-link orbit-workspace-back-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeft size={18} /></span><span className="orbit-nav-label">Back to main sidebar</span></NavLink>
+                        <NavLink to="/workspaces?choose=1" className="orbit-nav-link orbit-workspace-back-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeft size={18} /></span><span className="orbit-nav-label">All workspaces</span></NavLink>
                     </section>
                     {workspaceNavGroups.map(group => <section key={group.title} className="orbit-nav-group">
                         <h2><span className="orbit-nav-group-label">{group.title}</span></h2>

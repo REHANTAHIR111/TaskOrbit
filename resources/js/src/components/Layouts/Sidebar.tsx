@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { LayoutDashboard, ClipboardList, CheckCircle2, History, UsersRound, Network, CalendarClock, GitBranch, Bell, UserRound, Timer, ArrowLeft } from 'lucide-react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import TaskOrbitMark from '../TaskOrbitMark';
 import SidebarIcon, { sidebarIconForPath } from './SidebarIcon';
 import WorkspaceLink, { activePanel, panels } from '../WorkspaceLink';
@@ -76,15 +76,15 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
                 {workspaceMode ? <>
                     <section className="orbit-nav-group orbit-workspace-nav-back">
-                        <NavLink to="/workspaces?choose=1" className="orbit-nav-link orbit-workspace-back-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeft size={18} /></span><span className="orbit-nav-label">All workspaces</span></NavLink>
+                        <Link to="/workspaces?choose=1" className="orbit-nav-link orbit-workspace-back-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeft size={18} /></span><span className="orbit-nav-label">All workspaces</span></Link>
                     </section>
                     {workspaceNavGroups.map(group => <section key={group.title} className="orbit-nav-group">
                         <h2><span className="orbit-nav-group-label">{group.title}</span></h2>
                         <div className="orbit-nav-items">{group.items.map(item => {
                             const Glyph = item.icon;
-                            return <NavLink key={item.id} to={workspaceNavLink(item.id)} onClick={onDismiss} className={`orbit-nav-link${workspaceSection === item.id ? ' active' : ''}`} aria-current={workspaceSection === item.id ? 'page' : undefined} title={compact ? item.label : undefined}>
+                            return <Link key={item.id} to={workspaceNavLink(item.id)} onClick={onDismiss} className={`orbit-nav-link${workspaceSection === item.id ? ' active' : ''}`} aria-current={workspaceSection === item.id ? 'page' : undefined} title={compact ? item.label : undefined}>
                                 <span className="orbit-nav-icon"><Glyph size={18} strokeWidth={1.75} /></span><span className="orbit-nav-label">{item.label}</span>
-                            </NavLink>;
+                            </Link>;
                         })}</div>
                     </section>)}
                     <section className="orbit-nav-group">

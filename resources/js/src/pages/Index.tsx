@@ -520,7 +520,7 @@ const Dashboard = () => {
                                 <Meter label="Currently overdue" value={dailyOverdue} total={dailyTasks.length} color="var(--to-red)" />
                             </div>
                         </Panel>
-                        <Panel id="tdb-activity-title" title="Activity history" subtitle="Latest changes to your tasks" action={activityError ? <button type="button" className="tdb-link" onClick={reloadActivities}>Retry</button> : undefined}>
+                        <Panel id="tdb-activity-title" title="Activity history" subtitle="Latest changes to your tasks" className="tdb-activity-panel" action={activityError ? <button type="button" className="tdb-link" onClick={reloadActivities}>Retry</button> : undefined}>
                             {activityLoading ? <p>Loading activity…</p> : activityError ? <p role="alert">Could not load activity history.</p> : activities.length ? <ul className="tdb-list">{activities.slice(0, 10).map((activity, index) => {
                                 let details: any = activity.changes;
                                 if (typeof details === 'string') { try { details = JSON.parse(details); } catch { details = null; } }

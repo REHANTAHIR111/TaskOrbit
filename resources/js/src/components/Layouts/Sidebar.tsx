@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { LayoutDashboard, ClipboardList, CheckCircle2, History, UsersRound, Network, CalendarClock, GitBranch, Bell, UserRound, Timer, ArrowLeftRight } from 'lucide-react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -17,6 +18,26 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const { name, initials, signOut } = useWorkspaceAccount();
     const location = useLocation();
     const currentPanel = activePanel(location.search);
+    const workspaceId = new URLSearchParams(location.search).get('workspace') || window.sessionStorage.getItem('taskorbit.selected-workspace');
+    const workspaceMode = location.pathname === '/workspaces' && Boolean(workspaceId) && !new URLSearchParams(location.search).has('choose');
+    const workspaceSection = new URLSearchParams(location.search).get('section') || 'overview';
+    const workspaceNavGroups = [
+        { title: 'WORKSPACE', items: [
+            { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+            { id: 'tasks', label: 'Team tasks', icon: ClipboardList },
+            { id: 'qa', label: 'QA queue', icon: CheckCircle2 },
+            { id: 'activity', label: 'Activity', icon: History },
+        ]},
+        { title: 'TEAM SETTINGS', items: [
+            { id: 'members', label: 'People & roles', icon: UsersRound },
+            { id: 'structure', label: 'Departments & teams', icon: Network },
+            { id: 'hours', label: 'Scheduling & availability', icon: CalendarClock },
+            { id: 'workflow', label: 'Workflow & QA rules', icon: GitBranch },
+            { id: 'notifications', label: 'Notifications', icon: Bell },
+        ]},
+    ];
+    const workspaceNavLink = (id: string) => `/workspaces?section=${id}&workspace=${workspaceId}`;
+
     const teamSettingsActive = location.pathname === '/workspaces' && ['members', 'structure', 'hours', 'workflow', 'notifications'].includes(new URLSearchParams(location.search).get('section') || '');
     const groupId = useId();
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
@@ -53,7 +74,27 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                 <span className="orbit-rail-account"><strong>{name}</strong><small>My account</small></span>
             </WorkspaceLink>
             <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
-                {groups.map(group => {
+                {workspaceMode ? <>
+                    <section className="orbit-nav-group orbit-workspace-nav-back">
+                        <NavLink to="/workspaces?choose=1" className="orbit-nav-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeftRight size={18} /></span><span className="orbit-nav-label">Switch workspace</span></NavLink>
+                    </section>
+                    {workspaceNavGroups.map(group => <section key={group.title} className="orbit-nav-group">
+                        <h2><span className="orbit-nav-group-label">{group.title}</span></h2>
+                        <div className="orbit-nav-items">{group.items.map(item => {
+                            const Glyph = item.icon;
+                            return <NavLink key={item.id} to={workspaceNavLink(item.id)} onClick={onDismiss} className={`orbit-nav-link${workspaceSection === item.id ? ' active' : ''}`} aria-current={workspaceSection === item.id ? 'page' : undefined} title={compact ? item.label : undefined}>
+                                <span className="orbit-nav-icon"><Glyph size={18} strokeWidth={1.75} /></span><span className="orbit-nav-label">{item.label}</span>
+                            </NavLink>;
+                        })}</div>
+                    </section>)}
+                    <section className="orbit-nav-group">
+                        <h2><span className="orbit-nav-group-label">ACCOUNT</span></h2>
+                        <div className="orbit-nav-items">
+                            <WorkspaceLink to="/settings/profile" onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><UserRound size={18} /></span><span className="orbit-nav-label">Profile</span></WorkspaceLink>
+                            <WorkspaceLink to="/slotsetting" onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><Timer size={18} /></span><span className="orbit-nav-label">Working hours</span></WorkspaceLink>
+                        </div>
+                    </section>
+                </> : {groups.map(group => {
                     const expanded = compact || !closed.includes(group.id);
                     const id = groupId + group.id;
                     return (

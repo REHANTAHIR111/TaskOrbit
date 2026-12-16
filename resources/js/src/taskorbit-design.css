@@ -438,3 +438,8 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 @media (prefers-reduced-motion: reduce) {
     .orbit-sidebar .os-theme-taskorbit .os-scrollbar-handle { transition: none; }
 }
+
+/* Integrated workspace navigation labels in the primary sidebar. */
+.orbit-nav-group > h2 .orbit-nav-group-label { display: block; padding: 7px 12px 5px; color: var(--to-faint); font-size: 10px; font-weight: 750; letter-spacing: .11em; }
+.orbit-workspace-nav-back { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--to-line); }
+.orbit-sidebar[data-compact="true"] .orbit-nav-group > h2 .orbit-nav-group-label { display: none; }

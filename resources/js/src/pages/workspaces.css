@@ -98,3 +98,6 @@
 .team-trash-empty strong { color: var(--to-ink); font-size: 14px; }
 .team-trash-empty p { color: var(--to-muted); font-size: 12px; max-width: 340px; line-height: 1.7; }
 @media(max-width:500px) { .team-trash-header { padding: 15px; align-items: flex-start; } .team-trash-row { flex-wrap: wrap; } .team-trash-row .btn { margin-inline-start: 46px; } }
+
+/* Workspace navigation now lives in the primary application sidebar. */
+.workspace-flow-layout { grid-template-columns: minmax(0, 1fr); }

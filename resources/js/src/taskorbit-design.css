@@ -509,3 +509,41 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 .orbit-sidebar[data-workspace-mode="true"] .orbit-workspace-back-link:hover {
     background: var(--to-panel-2);
 }
+
+/* Unified TaskOrbit scrollbar theme for every native scrollable region. */
+:root {
+    scrollbar-color: color-mix(in srgb, var(--to-brand) 62%, var(--to-muted)) transparent;
+    scrollbar-width: thin;
+}
+:root * {
+    scrollbar-color: color-mix(in srgb, var(--to-brand) 58%, var(--to-muted)) transparent;
+    scrollbar-width: thin;
+}
+:root *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+:root *::-webkit-scrollbar-track {
+    border: 1px solid color-mix(in srgb, var(--to-line-strong) 28%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--to-panel-2) 72%, transparent);
+}
+:root *::-webkit-scrollbar-thumb {
+    min-width: 28px;
+    min-height: 28px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--to-brand) 58%, var(--to-muted));
+    background-clip: padding-box;
+}
+:root *::-webkit-scrollbar-thumb:hover {
+    background: var(--to-brand);
+    background-clip: padding-box;
+}
+:root *::-webkit-scrollbar-thumb:active {
+    background: color-mix(in srgb, var(--to-brand) 82%, var(--to-ink));
+    background-clip: padding-box;
+}
+:root *::-webkit-scrollbar-corner {
+    background: transparent;
+}

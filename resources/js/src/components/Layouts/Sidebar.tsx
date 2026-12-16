@@ -52,13 +52,13 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
     const link = (item: (typeof workspaceLinks)[number]) => (
         item.path === '/notifications' ? <button key={item.path} type="button" className="orbit-nav-link" onClick={() => { window.dispatchEvent(new CustomEvent('taskorbit:notifications-open')); onDismiss?.(); }} title={compact ? 'Notifications' : undefined}><span className="orbit-nav-icon"><SidebarIcon name={sidebarIconForPath(item.path)} /></span><span className="orbit-nav-label">Notifications</span></button> :
-        <NavLink key={item.path} to={item.path} end={item.path === '/'} aria-current={currentPanel || (item.path === '/workspaces' && teamSettingsActive) ? false : undefined} title={compact ? item.title : undefined} onClick={onDismiss} className={({ isActive }) => `orbit-nav-link${isActive && !currentPanel && !(item.path === '/workspaces' && teamSettingsActive) ? ' active' : ''}`}>
+        <NavLink key={item.path} to={item.path} end aria-current={currentPanel || (item.path === '/workspaces' && teamSettingsActive) ? false : undefined} title={compact ? item.title : undefined} onClick={onDismiss} className={({ isActive }) => `orbit-nav-link${isActive && !currentPanel && !(item.path === '/workspaces' && teamSettingsActive) ? ' active' : ''}`}>
             <span className="orbit-nav-icon"><SidebarIcon name={sidebarIconForPath(item.path)} /></span>
             <span className="orbit-nav-label">{item.title}</span>
         </NavLink>
     );
     const settingsLink = (item: (typeof settingsLinks)[number]) => item.path.startsWith('/workspaces') ? (
-        <NavLink key={item.path} to={item.path} onClick={onDismiss} aria-current={teamSettingsActive && !currentPanel ? 'page' : false} className={() => `orbit-nav-link${teamSettingsActive && !currentPanel ? ' active' : ''}`} title={compact ? item.title : undefined}><span className="orbit-nav-icon"><SidebarIcon name="workspace" /></span><span className="orbit-nav-label">{item.title}</span></NavLink>
+        <NavLink key={item.path} to={item.path} end onClick={onDismiss} aria-current={teamSettingsActive && !currentPanel ? 'page' : false} className={() => `orbit-nav-link${teamSettingsActive && !currentPanel ? ' active' : ''}`} title={compact ? item.title : undefined}><span className="orbit-nav-icon"><SidebarIcon name="workspace" /></span><span className="orbit-nav-label">{item.title}</span></NavLink>
     ) : (
         <WorkspaceLink key={item.path} to={item.path as '/slotsetting' | '/settings/profile'} title={compact ? item.title : undefined}
             aria-current={currentPanel === panels[item.path as keyof typeof panels] ? 'page' : undefined}
@@ -70,7 +70,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     return (
         <aside id="workspace-navigation" className="orbit-sidebar" data-compact={compact} data-workspace-mode={workspaceMode}>
             <div className="orbit-rail-heading">
-                <NavLink to="/" className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
+                <NavLink to="/" end className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
                     <TaskOrbitMark /><span><strong>TaskOrbit</strong></span>
                 </NavLink>
                 {(onDismiss || onToggleCompact) && <button type="button" className="orbit-rail-toggle" onClick={onDismiss ?? onToggleCompact}

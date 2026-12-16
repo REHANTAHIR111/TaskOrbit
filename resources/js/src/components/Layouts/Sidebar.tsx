@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { LayoutDashboard, ClipboardList, CheckCircle2, History, UsersRound, Network, CalendarClock, GitBranch, Bell, UserRound, Timer, ArrowLeftRight } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, CheckCircle2, History, UsersRound, Network, CalendarClock, GitBranch, Bell, UserRound, Timer, ArrowLeft } from 'lucide-react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -59,7 +59,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const toggleLabel = onDismiss ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar';
 
     return (
-        <aside id="workspace-navigation" className="orbit-sidebar" data-compact={compact}>
+        <aside id="workspace-navigation" className="orbit-sidebar" data-compact={compact} data-workspace-mode={workspaceMode}>
             <div className="orbit-rail-heading">
                 <NavLink to="/" className="orbit-brand" onClick={onDismiss} aria-label="TaskOrbit dashboard">
                     <TaskOrbitMark /><span><strong>TaskOrbit</strong></span>
@@ -76,7 +76,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
                 {workspaceMode ? <>
                     <section className="orbit-nav-group orbit-workspace-nav-back">
-                        <NavLink to="/workspaces?choose=1" className="orbit-nav-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeftRight size={18} /></span><span className="orbit-nav-label">Switch workspace</span></NavLink>
+                        <NavLink to="/" className="orbit-nav-link orbit-workspace-back-link" onClick={onDismiss}><span className="orbit-nav-icon"><ArrowLeft size={18} /></span><span className="orbit-nav-label">Back to main sidebar</span></NavLink>
                     </section>
                     {workspaceNavGroups.map(group => <section key={group.title} className="orbit-nav-group">
                         <h2><span className="orbit-nav-group-label">{group.title}</span></h2>

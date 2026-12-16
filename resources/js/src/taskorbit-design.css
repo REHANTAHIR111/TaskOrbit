@@ -375,8 +375,10 @@ kbd { border: 1px solid var(--to-line); border-radius: 4px; background: var(--to
 .swal2-popup.workspace-toast .swal2-title { margin: 0 8px; padding: 0; color: var(--to-ink); font-size: 13px; line-height: 1.35; font-weight: 620; overflow-wrap: anywhere; }
 .swal2-popup.workspace-toast .swal2-icon { margin: 0; transform: scale(.78); }
 .swal2-popup.workspace-toast .swal2-close { width: 26px; height: 26px; color: var(--to-muted); font-size: 21px; }
-.tippy-box { background: var(--to-panel); color: var(--to-ink); }
+.tippy-box { border: 1px solid var(--to-line-strong); background: var(--to-panel); color: var(--to-ink); }
 .tippy-arrow { color: var(--to-panel); }
+/* Keep the arrow outline visually connected to the tooltip border. */
+.tippy-arrow::before { filter: drop-shadow(0 1px 0 var(--to-line-strong)); }
 
 @media (max-width: 63.99rem) {
     .orbit-shell { display: block; }

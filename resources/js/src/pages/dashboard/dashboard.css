@@ -293,37 +293,44 @@
 @container (max-width: 1000px) { .tdb-grid--charts, .tdb-grid--insights { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 780px) { .tdb-workspace { grid-template-columns: minmax(0, 1fr); } }
 
-/* Keep activity history aligned with its neighboring dashboard panel.
-   Only the activity entries scroll; the panel heading remains visible. */
-.tdb-workspace > .tdb-activity-panel {
+/* Keep Activity history the same height as its dashboard row.
+   The panel is nested in .tdb-support (display: contents), not a direct
+   child of .tdb-workspace; target the real DOM structure. */
+.tdb-support > .tdb-activity-panel {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    height: 490px;
     min-height: 0;
     max-height: 490px;
     overflow: hidden;
 }
-.tdb-workspace > .tdb-activity-panel > .tdb-panel__head {
+.tdb-support > .tdb-activity-panel > .tdb-panel__head {
     flex: 0 0 auto;
 }
-.tdb-workspace > .tdb-activity-panel > .tdb-list {
-    flex: 1 1 auto;
+.tdb-support > .tdb-activity-panel > .tdb-list {
+    display: block;
+    flex: 1 1 0;
+    height: 0;
     min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
+    max-height: none;
     overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding-right: 6px;
     scrollbar-width: thin;
     scrollbar-color: var(--to-line-strong) transparent;
 }
-.tdb-workspace > .tdb-activity-panel > .tdb-list::-webkit-scrollbar {
+.tdb-support > .tdb-activity-panel > .tdb-list::-webkit-scrollbar {
     width: 6px;
 }
-.tdb-workspace > .tdb-activity-panel > .tdb-list::-webkit-scrollbar-thumb {
+.tdb-support > .tdb-activity-panel > .tdb-list::-webkit-scrollbar-thumb {
     border-radius: 8px;
     background: var(--to-line-strong);
 }
 @media (max-width: 760px) {
-    .tdb-workspace > .tdb-activity-panel {
+    .tdb-support > .tdb-activity-panel {
+        height: 440px;
         max-height: 440px;
     }
 }

@@ -4,6 +4,14 @@
 
 Managers can assign and schedule work for their teams, contributors can submit work to QA, and reviewers can approve or return it with feedback. Personal tasks, schedules and recycle bins continue to work for existing accounts.
 
+### Workspace navigation and settings
+
+- Keep one Settings entry group for Profile, Working hours and Team settings. Individual use requires no workspace or separate personal settings area.
+- Workspace navigation separates Overview, Team tasks, QA queue and authorized Activity from Team Settings: People and roles, Departments and teams, Scheduling and availability, Workflow and QA rules, and Notifications. These are persistent sections, not sequential setup steps.
+- The overview uses existing authorized team-task endpoints. My assignments contains the signed-in member's open assignments; managed teams show open estimates per member. Failed loads are unavailable, never zero. Estimates are not available capacity or cross-workspace occupancy.
+- Workspace IDs remain in section links. Creation, invitations, approval, scoped grants, inherited hours, workflow publishing, notification preferences and task delete/restore reflow retain their existing APIs and behavior.
+- The advanced features, capacity reporting, exports and verification described in the later phases remain planned. This navigation change does not mark those phases complete or reduce their scope.
+
 ## Phase 0 — Establish the baseline
 
 **How this serves the primary goal:** A tested baseline makes it possible to distinguish new organization behavior from existing personal scheduling behavior.

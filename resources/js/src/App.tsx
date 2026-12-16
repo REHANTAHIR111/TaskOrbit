@@ -2,6 +2,7 @@ import { PropsWithChildren, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IRootState } from './store';
 import { toggleLocale, toggleRTL, toggleTheme } from './store/themeConfigSlice';
+import ThemeTooltips from './components/ThemeTooltips';
 import LockScreenRoute from './components/LockScreenRoute';
 
 export default function App({ children }: PropsWithChildren) {
@@ -22,5 +23,5 @@ export default function App({ children }: PropsWithChildren) {
         dispatch(toggleLocale(locale));
     }, [dispatch, rtlClass, locale]);
 
-    return <LockScreenRoute>{children}</LockScreenRoute>;
+    return <LockScreenRoute><ThemeTooltips />{children}</LockScreenRoute>;
 }

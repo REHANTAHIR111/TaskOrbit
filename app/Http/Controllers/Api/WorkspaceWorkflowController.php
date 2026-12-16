@@ -48,7 +48,7 @@ class WorkspaceWorkflowController extends Controller
         $actor = (int) $request->user()->id;
         abort_unless(DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $actor)->where('status', 'active')->exists(), 404);
         abort_unless($workflow->installed(), 503, 'Apply the Phase 3 migration.');
-        $request->validate(['page' => 'sometimes|integer|min:1', 'state' => ['nullable', Rule::in(array_keys(WorkspaceWorkflow::LABELS))], 'search' => 'nullable|string|max:100', 'task_id' => 'sometimes|integer|min:1']);
+        $request->validate(['page' => 'sometimes|integer|min:1', 'state' => ['nullable', Rule::in(array_keys(WorkspaceWorkflow::LABELS))], 'search' => 'nullable|string|max:100', 'task_id' => 'sometimes|integer|min:1', 'department_id' => 'sometimes|integer|min:1', 'team_id' => 'sometimes|integer|min:1', 'assignee_id' => 'sometimes|integer|min:1']);
         $teams = DB::table('teams')->join('departments', 'departments.id', '=', 'teams.department_id')->where('departments.workspace_id', $workspace)->get(['teams.id', 'teams.is_qa']);
         $sourceTeams = []; $qaTeams = [];
         foreach ($teams as $team) {
@@ -65,6 +65,10 @@ class WorkspaceWorkflowController extends Controller
                 });
             });
         });
+        // Additional dashboard filters only narrow the authorized query above.
+        if ($request->filled('department_id')) $query->whereIn('assignment.team_id', DB::table('teams')->where('department_id', $request->integer('department_id'))->select('id'));
+        if ($request->filled('team_id')) $query->where('assignment.team_id', $request->integer('team_id'));
+        if ($request->filled('assignee_id')) $query->where('assignment.assignee_id', $request->integer('assignee_id'));
         if ($request->filled('task_id')) $query->where('task.id', $request->integer('task_id'));
         if ($request->filled('state')) $query->where('state.state', $request->string('state')->toString());
         if ($request->filled('search')) $query->where('task.task_name', 'like', '%'.$request->string('search')->toString().'%');

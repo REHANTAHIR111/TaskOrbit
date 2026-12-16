@@ -1,0 +1,9 @@
+.orbit-dashboard-chart { width: 100%; max-width: 100%; min-width: 0; contain: inline-size; overflow: hidden; }
+.orbit-dashboard-chart .apexcharts-tooltip { border: 1px solid var(--to-line-strong); border-radius: 11px; box-shadow: var(--to-shadow); font-family: inherit; }
+.orbit-dashboard-chart .apexcharts-tooltip-title { font-family: inherit; }
+.orbit-chart-empty { min-height: 220px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: var(--to-muted); }
+.orbit-chart-empty > span { width: 110px; height: 110px; border-radius: 50%; border: 16px solid var(--to-line); }
+.orbit-chart-empty strong { color: var(--to-text); font-size: 13px; }
+.orbit-chart-empty small { font-size: 12px; }
+
+.orbit-dashboard-chart > div, .orbit-dashboard-chart .apexcharts-canvas { max-width: 100%; }

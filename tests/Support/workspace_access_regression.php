@@ -13,7 +13,12 @@ $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 set_exception_handler(function (Throwable $exception): void { fwrite(STDERR, $exception->getMessage()."\n"); exit(1); });
 config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'session.driver' => 'array', 'cache.default' => 'array', 'cache.limiter' => 'array', 'logging.default' => 'null']);
+// Reflow tokens include the current minute; freeze the regression clock across previews and commits.
+\Carbon\Carbon::setTestNow('2026-12-16 10:00:00');
 DB::purge('sqlite');
+// Preserve named limiter definitions while isolating request counters from persistent cache.
+$limiter = app(\Illuminate\Cache\RateLimiter::class);
+(new \ReflectionProperty($limiter, 'cache'))->setValue($limiter, app('cache')->store('array'));
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Refusing to use a persistent database.');
 foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php'] as $file) {
     (require __DIR__.'/../../database/migrations/'.$file)->up();
@@ -38,6 +43,7 @@ $call = function (?int $client, string $method, string $path, array $payload = [
 };
 $base = '/api/workspaces';
 $call(null, 'GET', $base, [], 401);
+$call(null, 'POST', '/api/workspaces/1/teams/1/tasks/bulk-delete', ['ids' => [1001]], 401);
 $call(null, 'GET', $base.'/timezones', [], 401);
 $call(null, 'GET', '/api/task/11/attachments', [], 401);
 foreach (['owner', 'manager', 'lead', 'member', 'outsider'] as $index => $name) $call($index + 1, 'POST', '/api/account/login', ['email' => $name.'@example.test', 'password' => 'Example-pass-1']);
@@ -489,6 +495,31 @@ $call(3, 'POST', "{$scope}/members/4", ['action' => 'role', 'role' => 'admin'], 
 $call(1, 'POST', "{$scope}/members/1", ['action' => 'revoke'], 422);
 $view = $call(4, 'GET', $scope);
 if (array_column($view['departments'], 'name') !== ['Development'] || $view['members'] !== []) throw new RuntimeException('Member view exposed another scope.');
+// Bulk soft-delete must authorize every ID before changing any row.
+$bulkPath = "{$scope}/teams/{$backend}/tasks/bulk-delete";
+foreach ([1001 => 4, 1002 => 3, 1003 => 4, 1004 => 4] as $id => $assignee) {
+    DB::table('task')->insert(['id' => $id, 'user_id' => $assignee, 'task_name' => 'Bulk fixture '.$id]);
+    DB::table('workspace_task_assignments')->insert(['task_id' => $id, 'workspace_id' => $workspace, 'department_id' => $dev, 'team_id' => $backend, 'assignee_id' => $assignee, 'created_by' => 1, 'estimated_minutes' => 60, 'schedule_mode' => 'manual', 'timezone' => 'Asia/Karachi', 'created_at' => now(), 'updated_at' => now()]);
+}
+$call(5, 'POST', $bulkPath, ['ids' => [1001]], 404);
+$call(4, 'POST', $bulkPath, ['ids' => [1001, 1002]], 404);
+$call(1, 'POST', $bulkPath, ['ids' => [1001, 11]], 404);
+$call(1, 'POST', $bulkPath, ['ids' => [1001, 1001]], 422);
+$call(1, 'POST', $bulkPath, ['ids' => []], 422);
+if (DB::table('task')->whereIn('id', [1001, 1002])->whereNotNull('deleted_at')->exists()) throw new RuntimeException('Rejected bulk selection partially deleted tasks.');
+$otherDepartment = $call(5, 'POST', "{$base}/{$other}/departments", ['name' => 'Foreign'], 201)['id'];
+$otherTeam = $call(5, 'POST', "{$base}/{$other}/departments/{$otherDepartment}/teams", ['name' => 'Foreign team'], 201)['id'];
+DB::table('task')->insert(['id' => 1005, 'user_id' => 5, 'task_name' => 'Foreign fixture']);
+DB::table('workspace_task_assignments')->insert(['task_id' => 1005, 'workspace_id' => $other, 'department_id' => $otherDepartment, 'team_id' => $otherTeam, 'assignee_id' => 5, 'created_by' => 5, 'estimated_minutes' => 60, 'schedule_mode' => 'manual', 'timezone' => 'Asia/Karachi', 'created_at' => now(), 'updated_at' => now()]);
+$call(1, 'POST', $bulkPath, ['ids' => [1001, 1005]], 404);
+if (DB::table('task')->where('id', 1001)->value('deleted_at') !== null || DB::table('task')->where('id', 1005)->value('deleted_at') !== null) throw new RuntimeException('Cross-workspace bulk delete changed data.');
+$call(2, 'POST', $bulkPath, ['ids' => [1001, 1002]]);
+$call(4, 'POST', $bulkPath, ['ids' => [1003, 1004]]);
+if (DB::table('task')->whereIn('id', [1001, 1002, 1003, 1004])->whereNotNull('deleted_at')->count() !== 4) throw new RuntimeException('Authorized bulk soft-delete did not persist.');
+$events = DB::table('workspace_events')->where('workspace_id', $workspace)->where('action', 'task_trashed')->get()->filter(fn ($event) => (json_decode($event->details, true)['bulk'] ?? false));
+if ($events->count() !== 4 || $events->where('actor_id', 2)->count() !== 2 || $events->where('actor_id', 4)->count() !== 2) throw new RuntimeException('Bulk audit actors or event counts incorrect.');
+$call(2, 'POST', $bulkPath, ['ids' => [1001, 1002]], 404);
+
 $call(1, 'POST', "{$scope}/members/3", ['action' => 'revoke']);
 $call(3, 'GET', $scope, [], 404);
 if (DB::table('team_memberships')->where('user_id', 3)->exists()) throw new RuntimeException('Revoked grant remains.');

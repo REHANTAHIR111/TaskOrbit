@@ -22,7 +22,8 @@ $check = function (bool $value) { if (!$value) throw new RuntimeException('Realt
 $check($run('/api/notifications/9/read') === [[[1], 'notifications.changed']]);
 $check($run('/api/workspaces/4/notification-preferences') === [[[1], 'notifications.changed']]);
 $check($run('/api/workspaces/4/teams/2/tasks') === [[[1, 2], 'data.changed']]);
+$check($run('/api/workspaces/4/teams/2/tasks/bulk-delete') === [[[1, 2], 'data.changed']]);
 $check($run('/api/workspaces/4/teams/2/tasks', 'POST', 422, false) === []);
 $check($run('/api/task/4/schedule-preview') === []);
 $check($run('/api/workspaces/4', 'GET') === []);
-echo "PASS: 6 notification/task invalidation scope checks; no database access.\n";
+echo "PASS: 7 notification/task invalidation scope checks; no database access.\n";

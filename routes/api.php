@@ -16,7 +16,7 @@ Route::post('account/logout', [UserController::class, 'logout'])->middleware('we
 Route::get('account/session', [UserController::class, 'session'])->middleware('web')->name('api.session');
 Route::post('account/forgot-password', [UserController::class, 'sendPasswordResetLink'])->name('api.password.email');
 Route::post('account/reset-password', [UserController::class, 'resetPassword'])->name('api.password.update');
-Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware('throttle:6,1')->name('api.profile.phone');
+Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, 'throttle:6,1'])->name('api.profile.phone');
 
 Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
     Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
@@ -63,6 +63,7 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
     Route::get('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'index'])->whereNumber('workspace')->whereNumber('team');
     Route::post('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'store'])->whereNumber('workspace')->whereNumber('team');
     Route::get('/{workspace}/teams/{team}/trash', [WorkspaceTaskController::class, 'trash'])->whereNumber('workspace')->whereNumber('team');
+    Route::post('/{workspace}/teams/{team}/tasks/bulk-delete', [WorkspaceTaskController::class, 'bulkRemove'])->whereNumber('workspace')->whereNumber('team');
     Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete', [WorkspaceTaskController::class, 'remove'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
     Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete-reflow-preview', [WorkspaceTaskController::class, 'previewDeletionReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');
     Route::post('/{workspace}/teams/{team}/tasks/{taskId}/delete-reflow', [WorkspaceTaskController::class, 'commitDeletionReflow'])->whereNumber('workspace')->whereNumber('team')->whereNumber('taskId');

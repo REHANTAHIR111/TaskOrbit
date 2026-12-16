@@ -1,3 +1,4 @@
+import DashboardChart from '../components/DashboardChart';
 import WorkspaceLink from '../components/WorkspaceLink';
 import { taskCreatedEvent } from '../components/Workspace';
 import { CSSProperties, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -202,10 +203,10 @@ const Dashboard = () => {
             : 'Nothing is scheduled for today.';
 
     const kpis: Kpi[] = [
-        { key: 'total', label: 'Total tasks', value: model.total, hint: model.enabled + model.disabled > 0 ? `${model.enabled} enabled` : 'In your workspace', icon: 'layers', tone: 'brand' },
-        { key: 'completed', label: 'Completed', value: completedCount, hint: 'Marked complete', icon: 'calendarCheck', tone: 'success' },
-        { key: 'pending', label: 'Pending', value: model.total - completedCount, hint: 'Includes overdue tasks', icon: 'inbox', tone: 'warning' },
-        { key: 'overdue', label: 'Overdue', value: overdueCount, hint: 'Pending past their end date', icon: 'calendarAlert', tone: 'danger' },
+        { key: 'total', label: 'Total tasks', value: model.total, hint: 'All personal tasks', icon: 'layers', tone: 'brand' },
+        { key: 'completed', label: 'Completed', value: completedCount, hint: 'Completed work', icon: 'calendarCheck', tone: 'success' },
+        { key: 'pending', label: 'Pending', value: model.total - completedCount, hint: 'Not completed', icon: 'inbox', tone: 'warning' },
+        { key: 'overdue', label: 'Overdue', value: overdueCount, hint: 'Past due date', icon: 'calendarAlert', tone: 'danger' },
         { key: 'scheduled', label: 'Scheduled', value: model.scheduled, hint: `${percentOf(model.scheduled, model.total)}% of all tasks`, icon: 'calendarCheck', tone: 'success' },
         { key: 'unscheduled', label: 'Unscheduled', value: model.unscheduled, hint: model.unscheduled ? 'Waiting for a time slot' : 'Everything is planned', icon: 'inbox', tone: 'warning' },
         { key: 'priority', label: 'High priority', value: model.highPriority, hint: 'Urgent and high', icon: 'flag', tone: 'danger' },
@@ -221,8 +222,8 @@ const Dashboard = () => {
 
     const dark = useSelector((state: IRootState) => state.themeConfig.isDarkMode);
     const chartPalette = dark
-        ? { brand: '#cfb7f7', companion: '#80709c', ink: '#f4effa', muted: '#bdb3ca', line: '#413a4e', panel: '#23202b' }
-        : { brand: '#705a9a', companion: '#a39ab5', ink: '#252134', muted: '#655f72', line: '#dad5df', panel: '#fffefb' };
+        ? { brand: '#7ec9ee', companion: '#48718b', ink: '#ecf5fc', muted: '#a6bdcf', line: '#ffffff14', panel: '#1d3042' }
+        : { brand: '#247db5', companion: '#a4c4dc', ink: '#172d42', muted: '#607b91', line: '#247db51c', panel: '#ffffff' };
     const axisText = { fontSize: '11px', colors: chartPalette.muted };
 
     const workloadOptions = useMemo<ApexOptions>(
@@ -331,15 +332,16 @@ const Dashboard = () => {
 
             {/* Productivity overview */}
             <section className="tdb-kpis" aria-label="Productivity overview">
-                {kpis.map(kpi => (
+                {kpis.slice(0, 5).map(kpi => (
                     <article className={`tdb-kpi tdb-tone-${kpi.tone}`} key={kpi.key}>
                         <span className="tdb-kpi__icon">
-                            <Icon name={kpi.icon} size={18} />
+                            <Icon name={kpi.icon} size={15} />
                         </span>
                         <div>
                             <span className="tdb-kpi__label">{kpi.label}</span>
                             <strong className="tdb-kpi__value">{initialLoading ? <Skeleton width={48} height={24} /> : kpi.value}</strong>
                             <span className="tdb-kpi__hint">{initialLoading ? <Skeleton width={90} height={11} /> : kpi.hint}</span>
+                            <span className="tdb-kpi__track" aria-hidden="true"><i style={{ width: `${model.total ? Math.min(100, Number(kpi.value) / model.total * 100) : 0}%` }} /></span>
                         </div>
                     </article>
                 ))}
@@ -362,6 +364,11 @@ const Dashboard = () => {
                 </div>
             ) : (
                 <>
+                    <div className="tdb-meta-stats">{kpis.slice(5).map(kpi => <span key={kpi.key}><Icon name={kpi.icon} size={14} /><strong>{kpi.value}</strong> {kpi.label}</span>)}</div>
+                    <div className="tdb-grid tdb-grid--charts">
+                        <Panel id="tdb-trend-title" title="Your workload at a glance" subtitle="Scheduled hours over the next 14 days"><DashboardChart type="area" height={230} unit="h" labels={model.workload.map(item => item.label)} series={[{ name: 'Scheduled hours', data: model.workload.map(item => item.hours) }]} label={`Scheduled workload: ${model.workload.map(item => `${item.label}: ${item.hours} hours`).join(', ')}`} /></Panel>
+                        <Panel id="tdb-status-title" title="Task progress" subtitle="Completion and overdue status, separate from scheduling"><DashboardChart type="donut" labels={['Completed', 'Pending', 'Overdue']} series={[completedCount, model.total - completedCount - overdueCount, overdueCount]} label={`${completedCount} completed, ${model.total - completedCount - overdueCount} pending, ${overdueCount} overdue tasks`} /></Panel>
+                    </div>
                     {/* Schedule command center */}
                     <div className="tdb-workspace">
                       <div className="tdb-planner">
@@ -590,16 +597,20 @@ const Dashboard = () => {
                     </div>
 
                     {/* Analytics */}
-                    <details className="tdb-insights">
-                        <summary>Workload insights</summary>
+                    {model.total > 0 && <section className="tdb-insights" aria-label="Workload insights">
+                        <h2 className="tdb-section-title">Planning insights</h2>
                     <div className="tdb-grid tdb-grid--insights">
-                        <Panel id="tdb-workload-title" title="Workload, next 14 days" subtitle={workloadTotalMinutes > 0 ? `${formatMinutes(workloadTotalMinutes)} of scheduled work` : 'Scheduled hours per day'}>
-                            {workloadTotalMinutes > 0 ? (
-                                <div role="img" aria-label={`Scheduled hours per day for the next 14 days, ${formatMinutes(workloadTotalMinutes)} in total`}>
-                                    <ReactApexChart type="bar" height={270} options={workloadOptions} series={[{ name: 'Scheduled hours', data: model.workload.map(item => item.hours) }]} />
+                        <Panel
+                            id="tdb-weekly-title"
+                            title="Planned hours by week"
+                            subtitle="Three weeks back to four weeks ahead. Shows scheduled time, not completed work."
+                        >
+                            {weeklyTotalMinutes > 0 ? (
+                                <div role="img" aria-label={`Planned hours per week. Busiest week starts ${bestWeek.label} with ${formatMinutes(bestWeek.hours * 60)}`}>
+                                    <ReactApexChart type="bar" height={250} options={weeklyOptions} series={[{ name: 'Planned hours', data: model.weekly.map(item => item.hours) }]} />
                                 </div>
                             ) : (
-                                <Empty icon="clock" title="No scheduled work in the next 14 days" text="Scheduled task segments will be charted here by day." />
+                                <Empty icon="clock" title="No scheduled weeks yet" text="Weekly totals appear once tasks have scheduled segments." />
                             )}
                         </Panel>
 
@@ -626,19 +637,7 @@ const Dashboard = () => {
                     </div>
 
                     <div className="tdb-grid tdb-grid--insights">
-                        <Panel
-                            id="tdb-weekly-title"
-                            title="Planned hours by week"
-                            subtitle="Three weeks back to four weeks ahead. Shows scheduled time, not completed work."
-                        >
-                            {weeklyTotalMinutes > 0 ? (
-                                <div role="img" aria-label={`Planned hours per week. Busiest week starts ${bestWeek.label} with ${formatMinutes(bestWeek.hours * 60)}`}>
-                                    <ReactApexChart type="bar" height={250} options={weeklyOptions} series={[{ name: 'Planned hours', data: model.weekly.map(item => item.hours) }]} />
-                                </div>
-                            ) : (
-                                <Empty icon="clock" title="No scheduled weeks yet" text="Weekly totals appear once tasks have scheduled segments." />
-                            )}
-                        </Panel>
+
 
                         <Panel id="tdb-coverage-title" title="Task coverage" subtitle="How your tasks are set up">
                             {model.total > 0 ? (
@@ -657,7 +656,7 @@ const Dashboard = () => {
                             )}
                         </Panel>
                     </div>
-                    </details>
+                    </section>}
                 </>
             )}
 

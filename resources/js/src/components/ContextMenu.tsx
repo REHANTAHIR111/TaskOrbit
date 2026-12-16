@@ -4,15 +4,25 @@ import type { LucideIcon } from 'lucide-react';
 import './ContextMenu.css';
 
 export const handledContextEvents = new WeakSet<Event>();
+const menuOpenedEvent = 'taskorbit:context-menu-opened';
 
 export type ContextAction = { label: string; icon?: LucideIcon; run: () => unknown; disabled?: boolean; danger?: boolean; separator?: boolean };
 type MenuState = { x: number; y: number; title: string; actions: ContextAction[]; trigger: HTMLElement; error?: string };
 
 export function useContextMenu() {
     const [menu, setMenu] = useState<MenuState>();
+    const owner = useRef(Symbol('context-menu'));
+    const currentOpening = useRef(0);
+    useEffect(() => {
+        const dismissOther = (event: Event) => { if ((event as CustomEvent).detail !== owner.current) { currentOpening.current++; setMenu(undefined); } };
+        window.addEventListener(menuOpenedEvent, dismissOther);
+        return () => window.removeEventListener(menuOpenedEvent, dismissOther);
+    }, []);
     const ref = useRef<HTMLDivElement>(null);
     const close = useCallback(() => setMenu(undefined), []);
     const openAt = useCallback((point: { x: number; y: number; trigger: HTMLElement }, title: string, actions: ContextAction[]) => {
+        currentOpening.current++;
+        window.dispatchEvent(new CustomEvent(menuOpenedEvent, { detail: owner.current }));
         setMenu({ ...point, title, actions });
     }, []);
     const open = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, title: string, actions: ContextAction[]) => {
@@ -58,8 +68,8 @@ export function useContextMenu() {
         <div className="orbit-context-heading">{menu.title}</div>
         {menu.error && <p role="alert" className="orbit-context-error">{menu.error}</p>}
         {menu.actions.map((action, index) => <button key={`${index}-${action.label}`} type="button" role="menuitem" disabled={action.disabled} className={`${action.danger ? 'is-danger' : ''} ${action.separator ? 'has-separator' : ''}`} onClick={() => {
-            const snapshot = menu; setMenu(undefined); menu.trigger.focus();
-            void Promise.resolve().then(() => action.run()).catch(() => setMenu({ ...snapshot, error: 'Unable to complete this action. Please try again.' }));
+            const snapshot = menu; const opening = currentOpening.current; setMenu(undefined); menu.trigger.focus();
+            void Promise.resolve().then(() => action.run()).catch(() => { if (opening === currentOpening.current) setMenu({ ...snapshot, error: 'Unable to complete this action. Please try again.' }); });
         }}>{action.icon && <action.icon size={16} strokeWidth={1.7} aria-hidden="true" />}<span>{action.label}</span></button>)}
     </div>, menu.trigger.closest('[role="dialog"], [role="alertdialog"]') || document.body) : null;
     return { open, openAt, close, view };

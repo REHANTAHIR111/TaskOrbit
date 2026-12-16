@@ -63,6 +63,7 @@ export default function SiteInteractions({ router }: { router: RouterProviderPro
 
     useEffect(() => {
         const show = (event: MouseEvent | KeyboardEvent) => {
+            if (handledContextEvents.has(event)) return;
             let element = event.target instanceof Element ? event.target : document.body;
             while (!(element instanceof HTMLElement) && element.parentElement) element = element.parentElement;
             const target = element instanceof HTMLElement ? element : document.body;

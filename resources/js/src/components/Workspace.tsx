@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from 'react';
+import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Icon, type IconName } from '../pages/dashboard/DashboardIcons';
 import { post } from '../pages/api/ApiCalls';
 
@@ -7,6 +7,7 @@ type Page = { path: string; title: string; description: string; icon: IconName }
 export const settingsLinks: Page[] = [
     { path: '/settings/profile', title: 'Profile', description: 'View your account and update your phone number', icon: 'user' },
     { path: '/slotsetting', title: 'Working hours', description: 'Set your availability and exceptions', icon: 'clock' },
+    { path: '/workspaces?section=members', title: 'Team settings', description: 'Manage workspaces, people and team policies', icon: 'layers' },
 ];
 
 export const workspaceLinks: Page[] = [
@@ -64,4 +65,24 @@ export function LoadError({ message, retry }: { message: string; retry: () => vo
 
 export function ScreenLoading() {
     return <div className="orbit-loading" role="status"><Icon name="refresh" /> Loading workspace…</div>;
+}
+
+// Clean forms reconcile socket events; dirty forms retain input until an explicit reload.
+export function useRealtimeForm(reload: () => unknown, scope: string, notificationUpdates = false) {
+    const latest = useRef(reload); latest.current = reload;
+    const dirty = useRef(false);
+    const generation = useRef(0);
+    const [newer, setNewer] = useState(false);
+    const markDirty = () => { dirty.current = true; };
+    const markSaved = () => { dirty.current = false; setNewer(false); };
+    const reloadNow = () => { const request = generation.current; markSaved(); void Promise.resolve().then(() => { if (generation.current === request) return latest.current(); }).catch(() => { if (generation.current === request) setNewer(true); }); };
+    useEffect(() => {
+        generation.current++; dirty.current = false; setNewer(false);
+        const refresh = () => { if (dirty.current) setNewer(true); else reloadNow(); };
+        window.addEventListener('taskorbit:data-changed', refresh);
+        if (notificationUpdates) window.addEventListener('taskorbit:notifications-changed', refresh);
+        return () => { generation.current++; window.removeEventListener('taskorbit:data-changed', refresh); window.removeEventListener('taskorbit:notifications-changed', refresh); };
+    }, [scope, notificationUpdates]);
+    const notice = newer ? <div className="orbit-notice" role="status"><span>Newer changes are available. Your unsaved input is preserved.</span><button type="button" className="btn btn-outline-secondary" onClick={reloadNow}>Reload latest</button></div> : null;
+    return { markDirty, markSaved, notice, reloadNow };
 }

@@ -1,3 +1,4 @@
+import { useRealtimeForm } from '../../components/Workspace';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import { WorkflowPanel } from '../../components/TaskWorkflow';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
@@ -36,7 +37,9 @@ const EditTask = (props: any) => {
     const [scheduleTimezone, setScheduleTimezone] = useState('');
     const [savedTimezone, setSavedTimezone] = useState('');
     const [datePolicy, setDatePolicy] = useState<any>(null);
-    useEffect(() => { let active = true; setDatePolicy(null); if (!assignee) return; void get(teamPath ? `workspaces/${workspace}/teams/${team}/members/${assignee}/schedule` : `get_slot_setting/${assignee}`).then((result: any) => { if (active) setDatePolicy(teamPath ? result?.data?.effective?.settings : result?.data); }); return () => { active = false; }; }, [assignee, teamPath, workspace, team]);
+    const [policyRevision, setPolicyRevision] = useState(0);
+    const live = useRealtimeForm(() => { setPolicyRevision(value => value + 1); getData(); }, `task:${workspace}:${team}:${id}`);
+    useEffect(() => { let active = true; setDatePolicy(null); if (!assignee) return; void get(teamPath ? `workspaces/${workspace}/teams/${team}/members/${assignee}/schedule` : `get_slot_setting/${assignee}`).then((result: any) => { if (active) setDatePolicy(teamPath ? result?.data?.effective?.settings : result?.data); }); return () => { active = false; }; }, [assignee, teamPath, workspace, team, policyRevision]);
     const [originalAutoSchedule, setOriginalAutoSchedule] = useState(false);
     const [assigneeBusy, setAssigneeBusy] = useState(false);
 
@@ -497,7 +500,7 @@ const EditTask = (props: any) => {
 
     return (
         <>
-            <div className="orbit-editor task-editor task-editor-edit">
+            <div className="orbit-editor task-editor task-editor-edit" onChangeCapture={live.markDirty} onClickCapture={live.markDirty}>{live.notice}
                 <Link className="editor-back" to={backPath}><Icon name="chevronRight" size={15} /> {teamPath ? 'Team tasks' : 'All tasks'}</Link>
                 <PageHeading title="Edit task" description={loadedId === id && name ? name : 'Review task details and scheduling.'} />
                 {workflowEnabled && ['in_review', 'approved', 'completed'].includes(workflowState) && <p className="qa-message">This task is protected by its QA workflow. Return it to development before editing its details or schedule.</p>}

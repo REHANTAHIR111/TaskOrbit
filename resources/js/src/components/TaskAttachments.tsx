@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Paperclip } from 'lucide-react';
 import { Api } from '../pages/api/Api';
 import './TaskAttachments.css';
@@ -9,12 +9,16 @@ export default function TaskAttachments({ taskId }: { taskId: number }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const endpoint = `${Api}task/${taskId}/attachments`;
+    const sequence = useRef(0);
+    const scope = useRef(endpoint); scope.current = endpoint;
     const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '' };
     const load = async () => {
-        try { const response = await fetch(endpoint, { headers }); const data = await response.json(); if (!response.ok || !data.success) throw new Error(); setFiles(data.data); setError(''); }
-        catch { setError('Unable to load attachments.'); }
+        if (scope.current !== endpoint) return;
+        const request = ++sequence.current;
+        try { const response = await fetch(endpoint, { headers }); const data = await response.json(); if (request !== sequence.current || scope.current !== endpoint) return; if (!response.ok || !data.success) throw new Error(); setFiles(data.data); setError(''); }
+        catch { if (request === sequence.current && scope.current === endpoint) { setFiles([]); setError('Unable to load attachments.'); } }
     };
-    useEffect(() => { setFiles(null); void load(); }, [endpoint]);
+    useEffect(() => { setFiles(null); void load(); const refresh = () => { void load(); }; window.addEventListener('taskorbit:data-changed', refresh); return () => { sequence.current++; window.removeEventListener('taskorbit:data-changed', refresh); }; }, [endpoint]);
     const upload = async (event: ChangeEvent<HTMLInputElement>) => {
         const chosen = Array.from(event.target.files || []); event.target.value = '';
         if (!chosen.length) return;

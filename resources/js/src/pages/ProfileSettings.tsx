@@ -1,10 +1,11 @@
+import { useRealtimeForm } from '../components/Workspace';
 import FontIcon from '../components/FontIcon';
 import { faFloppyDisk } from '@fortawesome/free-regular-svg-icons';
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import PhoneField, { normalizePhone, phoneError, phoneValueFromSaved } from '../components/PhoneField';
 import { FormSection, PageHeading, useWorkspaceAccount } from '../components/Workspace';
-import { post } from './api/ApiCalls';
+import { get, post } from './api/ApiCalls';
 
 type PhoneSaveResponse = { success?: boolean; phone_number?: string; message?: string; errors?: { phone_number?: string[] } };
 
@@ -16,6 +17,7 @@ export default function ProfileSettings() {
     const [feedback, setFeedback] = useState<{ message: string; success: boolean }>();
     const [saving, setSaving] = useState(false);
     const [savedPhone, setSavedPhone] = useState(() => normalizePhone(phone));
+    const live = useRealtimeForm(async () => { const result: any = await get('account/session'); if (String(result?.user_data?.id) !== localStorage.getItem('user_id')) return; if (!result?.success) { setFeedback({ message: 'Unable to reload your profile.', success: false }); return; } const number = result.user_data?.phone_number || ''; localStorage.setItem('phone_number', number); setPhone(phoneValueFromSaved(number)); setSavedPhone(number); }, 'profile');
     const normalizedPhone = normalizePhone(phone);
     const changed = normalizedPhone !== savedPhone || (!savedPhone && Boolean(phone.number.trim()));
 
@@ -47,7 +49,7 @@ export default function ProfileSettings() {
                 return;
             }
 
-            localStorage.setItem('phone_number', result.phone_number);
+            live.markSaved(); localStorage.setItem('phone_number', result.phone_number);
             setPhone(phoneValueFromSaved(result.phone_number));
             setSavedPhone(result.phone_number);
             setPassword('');
@@ -60,7 +62,7 @@ export default function ProfileSettings() {
     };
 
     return (
-        <div className="profile-settings">
+        <div className="profile-settings">{live.notice}
             <PageHeading title="Profile" description="View your account details and update your mobile number." />
             <FormSection title="Account details">
                 <dl className="profile-details">
@@ -69,7 +71,7 @@ export default function ProfileSettings() {
                 </dl>
             </FormSection>
             <FormSection title="Contact information" description="Confirm your current password to save a new number.">
-                <form onSubmit={save} noValidate aria-busy={saving}>
+                <form onSubmit={save} onChangeCapture={live.markDirty} onClickCapture={live.markDirty} noValidate aria-busy={saving}>
                     {feedback && <p className="profile-feedback" role={feedback.success ? 'status' : 'alert'}>{feedback.message}</p>}
                     <fieldset disabled={saving}>
                         <legend className="sr-only">Change mobile number</legend>

@@ -1,3 +1,4 @@
+import { useRealtimeForm } from '../components/Workspace';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../components/DateField';
 import { useEffect, useState, type FormEvent } from 'react';
 import { get } from './api/ApiCalls';
@@ -42,19 +43,20 @@ export default function WeeklyHours({ title, path, effectivePath, policySettings
         });
         return () => { active = false; };
     }, [canManage]);
+    const live = useRealtimeForm(() => setRevision(value => value + 1), `${path}:${effectivePath || ''}:${canManage}`);
+    useEffect(() => { setOwn(null); }, [path, effectivePath, canManage]);
     useEffect(() => {
         let active = true;
-        setOwn(null);
         Promise.all([get(path) as Promise<Response | undefined>, effectivePath ? get(effectivePath) as Promise<Response | undefined> : Promise.resolve(undefined)]).then(([result, inherited]) => {
             if (!active) return;
             if (!result?.success || !result.data || (effectivePath && !inherited?.success)) { setError('Unable to load working hours.'); return; }
             const settings = result.data.settings;
             const details = result.data.effective || inherited?.data || result.data;
             const effective = details.settings || settings;
-            setOwn(settings); setDays(daysFrom(settings.weekly_hours ? settings : effective)); setOverride(Boolean(settings.weekly_hours)); setHolidayOverride(Array.isArray(settings.holidays)); setUnavailable(settings.unavailable_periods || []); setEffectiveUnavailable(details.unavailable_period_sources || []); setEffectiveTimezone(String(result.data.resolved_timezone || inherited?.data?.resolved_timezone || effective.timezone || '')); setTimezoneOverride(String(settings.timezone || '')); setError('');
+            setOwn(settings); setDays(daysFrom(canManage && settings.weekly_hours ? settings : effective)); setOverride(Boolean(settings.weekly_hours)); setHolidayOverride(Array.isArray(settings.holidays)); setUnavailable(settings.unavailable_periods || []); setEffectiveUnavailable(details.unavailable_period_sources || []); setEffectiveTimezone(String(result.data.resolved_timezone || inherited?.data?.resolved_timezone || effective.timezone || '')); setTimezoneOverride(String(settings.timezone || '')); setError('');
         });
         return () => { active = false; };
-    }, [path, effectivePath, revision]);
+    }, [path, effectivePath, revision, canManage]);
     const change = (index: number, update: Partial<Day>) => setDays(previous => previous.map((day, i) => i === index ? { ...day, ...update } : day));
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -67,11 +69,11 @@ export default function WeeklyHours({ title, path, effectivePath, policySettings
         if (policySettings) {
             if (holidayOverride) settings.holidays = String(form.get('holidays') || '').split(',').map(value => value.trim()).filter(Boolean); else delete settings.holidays;
         }
-        if (await save(path, { settings })) setRevision(value => value + 1);
+        if (await save(path, { settings })) { live.markSaved(); setRevision(value => value + 1); }
     };
-    return <section className="weekly-panel"><div className="weekly-heading"><div><h3>{title}</h3><p>{override ? 'Custom weekly hours' : 'Using inherited working hours'}</p></div>{canManage && <button type="button" className={`weekly-switch ${override ? 'is-on' : ''}`} role="switch" aria-checked={override} disabled={busy || !own} onClick={() => setOverride(!override)}><span /> {override ? 'Custom' : 'Inherit'}</button>}</div>
-        {error ? <p role="alert">{error}</p> : !own ? <p role="status">Loading working hours…</p> : <form onSubmit={submit}>
-            <div className="weekly-toolbar"><p>Set a time for each day, or use the same hours across your working week.</p>{canManage && override && <button type="button" className="btn btn-outline-secondary" onClick={() => { const template = days.find(day => day.start); if (template) setDays(days.map(day => day.start ? { ...template, day: day.day } : day)); }}>Apply first working day to all</button>}</div>
+    return <section className="weekly-panel"><div className="weekly-heading"><div><h3>{title}</h3><p>{!canManage ? 'Your effective schedule, including any individual overrides' : override ? 'Custom weekly hours' : 'Using inherited working hours'}</p></div>{canManage && <button type="button" className={`weekly-switch ${override ? 'is-on' : ''}`} role="switch" aria-checked={override} disabled={busy || !own} onClick={() => { live.markDirty(); setOverride(!override); }}><span /> {override ? 'Custom' : 'Inherit'}</button>}</div>
+        {live.notice}{error ? <p role="alert">{error}</p> : !own ? <p role="status">Loading working hours…</p> : <form onSubmit={submit} onChangeCapture={live.markDirty} onClickCapture={canManage ? live.markDirty : undefined}>
+            <div className="weekly-toolbar"><p>{canManage ? 'Set a time for each day, or use the same hours across your working week.' : 'These are your available days and hours for this team. Contact your team lead to request changes.'}</p>{canManage && override && <button type="button" className="btn btn-outline-secondary" onClick={() => { const template = days.find(day => day.start); if (template) setDays(days.map(day => day.start ? { ...template, day: day.day } : day)); }}>Apply first working day to all</button>}</div>
             <div className="weekly-days">{days.map((day, i) => <div className={`weekly-day ${day.start ? '' : 'is-off'}`} key={day.day}><div className="weekly-day-name"><button type="button" className={`weekly-toggle ${day.start ? 'is-on' : ''}`} role="switch" aria-label={`${names[i]} working day`} aria-checked={Boolean(day.start)} disabled={!canManage || !override || busy} onClick={() => change(i, day.start ? blank(day.day) : { start: '09:00', end: '18:00', break_start: null, break_end: null })}><span /></button><strong>{names[i]}</strong></div>{day.start ? <div className="weekly-inputs"><label>Start<input type="time" value={day.start} required disabled={!canManage || !override || busy} onChange={event => change(i, { start: event.target.value })} /></label><label>End<input type="time" value={day.end || ''} required disabled={!canManage || !override || busy} onChange={event => change(i, { end: event.target.value })} /></label><label>Break from<input type="time" value={day.break_start || ''} disabled={!canManage || !override || busy} onChange={event => change(i, { break_start: event.target.value || null })} /></label><label>Break to<input type="time" value={day.break_end || ''} disabled={!canManage || !override || busy} onChange={event => change(i, { break_end: event.target.value || null })} /></label></div> : <span className="weekly-off-label">Unavailable</span>}</div>)}</div>
             {canManage && <div className="weekly-extra"><strong>Unavailable dates and times</strong><p>Leave both times blank for a full day off. These exceptions add to inherited unavailable periods.</p>{unavailable.map((period, index) => <div className="weekly-exception" key={index}><label>Date<DateField className="form-input"  required value={period.date} disabled={busy} onChange={event => setUnavailable(items => items.map((item, i) => i === index ? { ...item, date: event.target.value } : item))} /></label><label>From<input className="form-input" type="time" value={period.start || ''} disabled={busy} onChange={event => setUnavailable(items => items.map((item, i) => i === index ? { ...item, start: event.target.value || null } : item))} /></label><label>To<input className="form-input" type="time" value={period.end || ''} disabled={busy} onChange={event => setUnavailable(items => items.map((item, i) => i === index ? { ...item, end: event.target.value || null } : item))} /></label><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => setUnavailable(items => items.filter((_, i) => i !== index))}>Remove</button></div>)}<button type="button" className="btn btn-outline-secondary" disabled={busy || unavailable.length >= 100} onClick={() => setUnavailable(items => [...items, { date: '', start: null, end: null }])}>Add exception</button></div>}
             {effectiveUnavailable.length > 0 && <details className="weekly-effective"><summary>{effectiveUnavailable.length} saved effective {effectiveUnavailable.length === 1 ? 'exception' : 'exceptions'}</summary><ul>{effectiveUnavailable.map((period, index) => <li key={`${period.date}-${period.start}-${index}`}><span>{period.date} · {period.start && period.end ? `${period.start}–${period.end}` : 'All day'}</span><small>{period.sources.join(' + ')}</small></li>)}</ul></details>}

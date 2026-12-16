@@ -203,6 +203,34 @@ class WorkspaceTaskController extends Controller
         return response()->json(['success' => true, 'data' => $query->orderByDesc('task.deleted_at')->get(['task.id', 'task.task_name', 'task.deleted_at', 'assignment.assignee_id'])]);
     }
 
+    /** Soft-delete the entire authorized selection atomically, preserving other schedules. */
+    public function bulkRemove(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access)
+    {
+        $data = $request->validate(['ids' => 'required|array|min:1|max:100', 'ids.*' => 'required|integer|min:1|distinct']);
+        $ids = array_map('intval', $data['ids']);
+        $actor = (int) $request->user()->id;
+        return DB::transaction(function () use ($workspace, $team, $access, $ids, $actor) {
+            abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
+            $scope = $access->team($workspace, $team, $actor);
+            abort_unless($scope->can_manage || $scope->is_member, 403);
+            $assignments = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)
+                ->whereIn('task_id', $ids)->orderBy('assignee_id')->orderBy('task_id')->lockForUpdate()->get();
+            abort_unless($assignments->count() === count($ids), 404);
+            $tasks = [];
+            foreach ($assignments as $assignment) {
+                $locked = $this->lockTaskAssignee($workspace, $team, (int) $assignment->task_id);
+                $task = $this->scopedTask($workspace, $team, (int) $assignment->task_id, $actor, $access);
+                abort_unless((int) $task->user_id === (int) $locked->assignee_id, 409);
+                $tasks[] = $task;
+            }
+            foreach ($tasks as $task) {
+                $task->delete();
+                DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_trashed', 'details' => json_encode(['task_id' => $task->id, 'bulk' => true], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            }
+            return response()->json(['success' => true, 'message' => count($tasks).' tasks moved to the team recycle bin. Other schedules remain unchanged.']);
+        });
+    }
+
     public function remove(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access)
     {
         $actor = (int) $request->user()->id;

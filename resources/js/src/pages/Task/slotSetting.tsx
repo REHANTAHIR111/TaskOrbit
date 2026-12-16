@@ -1,3 +1,4 @@
+import { useRealtimeForm } from '../../components/Workspace';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import { FormSection, LoadError, ScreenLoading } from '../../components/Workspace';
 import { useEffect, useState } from 'react';
@@ -10,6 +11,7 @@ import './availability.css';
 const SlotSetting = () => {
     const { t } = useTranslation();
     const userId = localStorage.getItem('user_id');
+    const live = useRealtimeForm(() => getData(), `personal-hours:${userId}`);
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -279,7 +281,7 @@ const SlotSetting = () => {
 
         post('save_slot_setting', sendData).then((responseJson: any) => {
             if (responseJson?.success == true) {
-                setSaveFeedback({ message: 'Working hours saved.', success: true });
+                live.markSaved(); setSaveFeedback({ message: 'Working hours saved.', success: true });
                 getData();
             } else {
                 reportError(responseJson?.message || t('pleaseCheckDataAndTryAgain'));
@@ -296,11 +298,11 @@ const SlotSetting = () => {
 
     return (
         <>
-            <div className="availability-editor">
+            <div className="availability-editor">{live.notice}
                 {loading && <ScreenLoading />}
                 {loadFailed && <LoadError message="Unable to load working hours." retry={getData} />}
                 {!loading && !loadFailed && (
-                <form className="drawer-form" noValidate aria-busy={saving} onSubmit={event => { event.preventDefault(); updateData(); }}>
+                <form className="drawer-form" onChangeCapture={live.markDirty} onClickCapture={live.markDirty} noValidate aria-busy={saving} onSubmit={event => { event.preventDefault(); updateData(); }}>
                     <FormSection title="Working hours">
                         <label className="drawer-toggle">
                             <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />

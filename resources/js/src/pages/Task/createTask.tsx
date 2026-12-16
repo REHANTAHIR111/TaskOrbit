@@ -40,7 +40,9 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
 
 
     const [datePolicy, setDatePolicy] = useState<any>(null);
-    useEffect(() => { let active = true; void get(`get_slot_setting/${UserId}`).then((result: any) => { if (active) setDatePolicy(result?.data || null); }); return () => { active = false; }; }, [UserId]);
+    const [policyRevision, setPolicyRevision] = useState(0);
+    useEffect(() => { const refresh = () => { setPolicyRevision(value => value + 1); getAndCheckData(true); }; window.addEventListener('taskorbit:data-changed', refresh); return () => window.removeEventListener('taskorbit:data-changed', refresh); }, [UserId]);
+    useEffect(() => { let active = true; void get(`get_slot_setting/${UserId}`).then((result: any) => { if (active) setDatePolicy(result?.data || null); }); return () => { active = false; }; }, [UserId, policyRevision]);
     const blockedDate = (date: Date) => isSettingSaved && nonWorkingDate(datePolicy, date);
     // Use local calendar dates so the defaults are not shifted by UTC timezone conversion.
     const initializeDates = () => {
@@ -66,8 +68,8 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         return () => { mounted.current = false; };
     }, [UserId]);
 
-    const getAndCheckData = () => {
-        setScheduleMode('loading');
+    const getAndCheckData = (background = false) => {
+        if (!background) setScheduleMode('loading');
         get(`task/create?user_id=${UserId}`).then((responseJson: any) => {
             if (typeof responseJson?.setting_filled !== 'boolean') {
                 setScheduleMode(current => current === 'manual' ? current : 'unavailable');

@@ -114,6 +114,10 @@ $new = $call(3, 'POST', $base.'/qa/reviews/'.$new['review']['id'].'/assign', ['r
 $new = $call(4, 'POST', $second, ['state' => 'approved', 'expected_version' => $new['version'], 'feedback' => 'Approved']);
 $check($new['state'] === 'completed' && DB::table('task')->where('id', 102)->value('completed_at') !== null, 'Approval completion rule completes atomically.');
 $check($call(2, 'GET', $base.'/qa?task_id=102')['total'] === 1 && $call(6, 'GET', $base.'/qa?task_id=102')['total'] === 0, 'Notification deep links retain task-level queue authorization.');
+$check($call(2, 'GET', $base.'/qa?task_id=102&assignee_id=2')['total'] === 1, 'Dashboard assignee filter retains matching authorized work.');
+$check($call(2, 'GET', $base.'/qa?task_id=102&assignee_id=999')['total'] === 0, 'Dashboard assignee filter excludes other people.');
+$check($call(6, 'GET', $base.'/qa?task_id=102&assignee_id=2')['total'] === 0, 'Dashboard filters cannot grant access to another person.');
+$check($call(2, 'GET', $base.'/qa?department_id=999')['total'] === 0 && $call(2, 'GET', $base.'/qa?team_id=999')['total'] === 0, 'Department and team filters narrow the authorized QA query.');
 $call(2, 'POST', $base.'/teams/1/tasks/102/completion', ['completed' => true, 'expected_version' => $new['version']], 403);
 $call(4, 'GET', $base.'/teams/2/tasks/102/workflow', [], 404);
 // Mock the SMTP boundary: the delivery worker uses real persisted, leased outbox rows.

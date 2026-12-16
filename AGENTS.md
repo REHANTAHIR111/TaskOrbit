@@ -109,3 +109,8 @@ Tests use the environment in `phpunit.xml` and `.env`; check the configured data
 - Do not ship bare HTML-looking controls, unstyled text layouts, browser-default widgets or basic placeholder interfaces as finished UI. Functional implementation alone is insufficient; the result must look cohesive with the rest of the application.
 - Treat the Team recycle bin's overly basic appearance as an example to avoid. Supporting screens and secondary flows need the same visual quality as the main task listing and editor.
 - Verify theme consistency and interaction states before reporting a UI feature complete.
+
+## Realtime Screen Consistency
+- Every current or new data screen and settings view must consume the existing authenticated socket invalidations, refresh only its authorized API data, and reconcile reconnects. Tab focus must not act as a polling mechanism.
+- Refresh clean settings and read-only views automatically. Preserve dirty forms and show a themed newer-data notice with a working reload action. Never silently overwrite unsaved input.
+- Verify listener cleanup, revoked access, request races, and cross-account changes. Do not claim live realtime verification from mocked transport tests alone.

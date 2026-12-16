@@ -1,0 +1,5 @@
+.tippy-box { background: var(--to-panel, #183042); color: var(--to-ink, #e8f2ff); border: 1px solid var(--to-line-strong, #537084); border-radius: 9px; box-shadow: 0 8px 25px #00122326; backdrop-filter: blur(18px); font-family: inherit; font-size: 11px; font-weight: 550; line-height: 1.5; letter-spacing: .01em; }
+.tippy-content { padding: 7px 11px; }
+.tippy-arrow { color: var(--to-panel, #183042); }
+.tippy-box[data-state='hidden'] { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tippy-box { transition-duration: 0ms !important; } }

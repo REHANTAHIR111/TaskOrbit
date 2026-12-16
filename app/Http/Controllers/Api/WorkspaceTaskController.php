@@ -72,11 +72,11 @@ class WorkspaceTaskController extends Controller
         $occupied = DB::table('task_segments as s')->join('task as t', 't.id', '=', 's.task_id')->where('t.user_id', $assignment->assignee_id)->whereNull('t.deleted_at')->where('t.id', '<>', $task->id)->orderBy('t.id')->orderBy('s.segment_date')->orderBy('s.sequence')->get(array_merge(['t.id', 's.segment_date', 's.start_time', 's.end_time', 's.allocated_minutes', 's.sequence'], array_map(fn ($column) => 's.'.$column, $utcColumns)));
         return hash_hmac('sha256', json_encode(['segments' => $segments, 'assignment' => $assignment, 'policy' => $policy, 'occupied' => $occupied, 'task_constraints' => ['due_date' => $task->due_date, 'completed_at' => $task->completed_at, 'priority' => $task->priority]], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
-    private function scopedTask(int $workspace, int $team, int $taskId, int $actor, WorkspaceTaskAccess $access): Task
+    private function scopedTask(int $workspace, int $team, int $taskId, int $actor, WorkspaceTaskAccess $access, string $permission = 'tasks.view'): Task
     {
         $scope = $access->team($workspace, $team, $actor);
         $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->first();
-        abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+        abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, $permission), 404);
         return Task::with('segments')->whereKey($taskId)->firstOrFail();
     }
 
@@ -96,14 +96,14 @@ class WorkspaceTaskController extends Controller
         $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->first(['window_start_date', 'window_end_date', 'schedule_mode', 'timezone']);
         $currentPolicy = app(TeamSchedulePolicy::class)->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
         $currentTimezone = $currentPolicy['timezone'] ?? config('app.timezone');
-        $members = $scope->can_manage ? DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team)->get(['u.id', 'u.first_name', 'u.last_name', 'u.email']) : [];
+        $members = $scope->can_assign ? DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team)->get(['u.id', 'u.first_name', 'u.last_name', 'u.email']) : [];
         $segments = app(ZonedTaskPlanner::class)->displaySegments($task->segments->toArray(), $assignment->timezone ?? config('app.timezone'));
         $edit = $task->toArray();
         if (!empty($segments[0]['display_start_time'])) {
             $edit['start_time'] = $segments[0]['display_start_time'];
             $edit['end_time'] = $segments[count($segments) - 1]['display_end_time'];
         }
-        return response()->json(['success' => true, 'editdata' => $edit, 'segments' => $segments, 'schedule_timezone' => $currentTimezone, 'saved_timezone' => $assignment->timezone ?? config('app.timezone'), 'total_allocated_minutes' => $task->segments->sum('allocated_minutes'), 'schedule_hash' => $this->scheduleHash($task), 'schedule_window' => $assignment, 'can_manage' => $scope->can_manage, 'self_member_id' => $scope->is_member ? (int) $request->user()->id : null, 'team_members' => $members, 'workflow_enabled' => app(\App\Services\WorkspaceWorkflow::class)->installed() && DB::table('workspace_task_workflows')->where('task_id', $taskId)->exists(), 'workflow_state' => app(\App\Services\WorkspaceWorkflow::class)->installed() ? DB::table('workspace_task_workflows')->where('task_id', $taskId)->value('state') : null]);
+        return response()->json(['success' => true, 'editdata' => $edit, 'segments' => $segments, 'schedule_timezone' => $currentTimezone, 'saved_timezone' => $assignment->timezone ?? config('app.timezone'), 'total_allocated_minutes' => $task->segments->sum('allocated_minutes'), 'schedule_hash' => $this->scheduleHash($task), 'schedule_window' => $assignment, 'can_manage' => $scope->can_manage, 'can_assign' => $scope->can_assign, 'can_edit' => $access->allowed($scope, (int) $request->user()->id, (int) $task->user_id, 'tasks.edit'), 'can_schedule' => $access->allowed($scope, (int) $request->user()->id, (int) $task->user_id, 'schedule.manage'), 'can_complete' => $access->allowed($scope, (int) $request->user()->id, (int) $task->user_id, 'tasks.complete'), 'permissions' => $scope->permissions, 'self_member_id' => $scope->is_member ? (int) $request->user()->id : null, 'team_members' => $members, 'workflow_enabled' => app(\App\Services\WorkspaceWorkflow::class)->installed() && DB::table('workspace_task_workflows')->where('task_id', $taskId)->exists(), 'workflow_state' => app(\App\Services\WorkspaceWorkflow::class)->installed() ? DB::table('workspace_task_workflows')->where('task_id', $taskId)->value('state') : null]);
     }
 
     public function update(Request $request, int $workspace, int $team, int $taskId, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
@@ -112,10 +112,12 @@ class WorkspaceTaskController extends Controller
         return DB::transaction(function () use ($request, $workspace, $team, $taskId, $access, $data, $policies, $scheduler) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
-            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access, 'tasks.edit');
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
             app(\App\Services\WorkspaceWorkflow::class)->assertEditable($taskId);
             if (isset($data['schedule'])) {
+                $scheduleScope = $access->team($workspace, $team, (int) $request->user()->id);
+                abort_unless($access->allowed($scheduleScope, (int) $request->user()->id, (int) $assignment->assignee_id, 'schedule.manage'), 403, 'Your role cannot change task schedules.');
                 $schedule = $data['schedule'];
                 if ($task->completed_at) return response()->json(['success' => false, 'message' => 'Reopen this task before rescheduling it.'], 422);
                 if (!hash_equals($this->scheduleHash($task), $schedule['expected_hash'])) return response()->json(['success' => false, 'message' => 'The schedule changed. Reload the task before editing it.'], 409);
@@ -161,7 +163,7 @@ class WorkspaceTaskController extends Controller
         try {
             $response = $this->update($request, $workspace, $team, $taskId, $access, $policies, $scheduler);
             if ($response->getStatusCode() >= 400) return $response;
-            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access, 'tasks.edit');
             $timezone = DB::table('workspace_task_assignments')->where('task_id', $taskId)->value('timezone') ?? config('app.timezone');
             return response()->json(['success' => true, 'segments' => app(ZonedTaskPlanner::class)->displaySegments($task->segments->toArray(), $timezone), 'schedule_timezone' => $timezone, 'message' => 'Other task schedules will remain unchanged.']);
         } finally {
@@ -182,7 +184,7 @@ class WorkspaceTaskController extends Controller
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $scope = $access->team($workspace, $team, $actor);
             $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->lockForUpdate()->first();
-            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.complete'), 404);
             $task = Task::whereKey($taskId)->lockForUpdate()->firstOrFail();
             if ((bool) $task->completed_at !== $data['completed']) {
                 $task->completed_at = $data['completed'] ? now() : null;
@@ -197,9 +199,9 @@ class WorkspaceTaskController extends Controller
     {
         $actor = (int) $request->user()->id;
         $scope = $access->team($workspace, $team, $actor);
-        abort_unless($scope->can_manage || $scope->is_member, 403);
+        abort_unless($scope->can_view_all || $scope->is_member, 403);
         $query = DB::table('workspace_task_assignments as assignment')->join('task', 'task.id', '=', 'assignment.task_id')->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)->whereNotNull('task.deleted_at');
-        if (!$scope->can_manage) $query->where('assignment.assignee_id', $actor);
+        if (!$scope->can_view_all) $query->where('assignment.assignee_id', $actor);
         return response()->json(['success' => true, 'data' => $query->orderByDesc('task.deleted_at')->get(['task.id', 'task.task_name', 'task.deleted_at', 'assignment.assignee_id'])]);
     }
 
@@ -212,14 +214,14 @@ class WorkspaceTaskController extends Controller
         return DB::transaction(function () use ($workspace, $team, $access, $ids, $actor) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $scope = $access->team($workspace, $team, $actor);
-            abort_unless($scope->can_manage || $scope->is_member, 403);
+            abort_unless($scope->can_view_all || $scope->is_member, 403);
             $assignments = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)
                 ->whereIn('task_id', $ids)->orderBy('assignee_id')->orderBy('task_id')->lockForUpdate()->get();
             abort_unless($assignments->count() === count($ids), 404);
             $tasks = [];
             foreach ($assignments as $assignment) {
                 $locked = $this->lockTaskAssignee($workspace, $team, (int) $assignment->task_id);
-                $task = $this->scopedTask($workspace, $team, (int) $assignment->task_id, $actor, $access);
+                $task = $this->scopedTask($workspace, $team, (int) $assignment->task_id, $actor, $access, 'tasks.delete');
                 abort_unless((int) $task->user_id === (int) $locked->assignee_id, 409);
                 $tasks[] = $task;
             }
@@ -237,7 +239,7 @@ class WorkspaceTaskController extends Controller
         return DB::transaction(function () use ($workspace, $team, $taskId, $actor, $access) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
-            $task = $this->scopedTask($workspace, $team, $taskId, $actor, $access);
+            $task = $this->scopedTask($workspace, $team, $taskId, $actor, $access, 'tasks.delete');
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
             $task->delete();
             DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'task_trashed', 'details' => json_encode(['task_id' => $taskId], JSON_THROW_ON_ERROR), 'created_at' => now()]);
@@ -335,7 +337,7 @@ class WorkspaceTaskController extends Controller
         return DB::transaction(function () use ($request, $workspace, $team, $taskId, $access, $policies, $scheduler, $preview, $data) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
-            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access);
+            $task = $this->scopedTask($workspace, $team, $taskId, (int) $request->user()->id, $access, 'tasks.delete');
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
             $scope = $access->team($workspace, $team, (int) $request->user()->id);
             $policy = $policies->resolve($workspace, $scope->department_id, $team, (int) $task->user_id)['settings'];
@@ -412,7 +414,7 @@ class WorkspaceTaskController extends Controller
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
             $scope = $access->team($workspace, $team, $actor);
-            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.restore'), 404);
             $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
             $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
@@ -444,7 +446,7 @@ class WorkspaceTaskController extends Controller
             $actor = (int) $request->user()->id;
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
             $scope = $access->team($workspace, $team, $actor);
-            abort_unless($assignment && ($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === $actor)), 404);
+            abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.restore'), 404);
             $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
             $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
@@ -546,7 +548,7 @@ class WorkspaceTaskController extends Controller
             $assignee = (int) $data['assignee_id'];
             DB::table('users')->whereIn('id', array_unique([(int) $assignment->assignee_id, $assignee]))->orderBy('id')->lockForUpdate()->get();
             $teamScope = $access->team($workspace, $team, $actor);
-            abort_unless($teamScope->can_manage, 403);
+            abort_unless($teamScope->can_assign, 403);
             if ((int) $assignment->assignee_id !== (int) $data['expected_assignee_id']) {
                 return response()->json(['success' => false, 'message' => 'The assignment changed. Refresh and try again.'], 409);
             }
@@ -585,12 +587,12 @@ class WorkspaceTaskController extends Controller
     {
         $actor = (int) $request->user()->id;
         $teamScope = $access->team($workspace, $team, $actor);
-        abort_unless($teamScope->can_manage || $teamScope->is_member, 403);
+        abort_unless($teamScope->can_view_all || $teamScope->is_member, 403);
         $query = DB::table('workspace_task_assignments as assignment')
             ->join('task', 'task.id', '=', 'assignment.task_id')
             ->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)
             ->whereNull('task.deleted_at');
-        if (!$teamScope->can_manage) $query->where('assignment.assignee_id', $actor);
+        if (!$teamScope->can_view_all) $query->where('assignment.assignee_id', $actor);
         $tasks = $query->orderByDesc('task.id')->get(['task.id', 'task.task_name', 'task.description', 'task.priority', 'task.due_date', 'task.completed_at', 'assignment.assignee_id', 'assignment.estimated_minutes', 'assignment.schedule_mode', 'assignment.timezone']);
         $segments = DB::table('task_segments')->whereIn('task_id', $tasks->pluck('id'))->orderBy('segment_date')->orderBy('sequence')->get()->groupBy('task_id');
         $tasks->each(fn ($task) => $task->segments = app(ZonedTaskPlanner::class)->displaySegments($segments->get($task->id, collect())->values(), $task->timezone ?? config('app.timezone')));
@@ -618,7 +620,7 @@ class WorkspaceTaskController extends Controller
             $assignee = (int) $data['assignee_id'];
             abort_unless(DB::table('users')->where('id', $assignee)->lockForUpdate()->first(), 422);
             $teamScope = $access->team($workspace, $team, $actor);
-            abort_unless($teamScope->can_manage || ($teamScope->is_member && $assignee === $actor), 403);
+            abort_unless($teamScope->can_assign || ($teamScope->is_member && $assignee === $actor) || ($assignee === $actor && in_array('tasks.create', $teamScope->permissions, true)), 403);
             $access->requireEligibleAssignee($workspace, $team, $assignee);
             $policy = $policies->resolve($workspace, $teamScope->department_id, $team, $assignee)['settings'];
             $timezone = $policy['timezone'] ?? config('app.timezone');

@@ -103,7 +103,7 @@ class TeamScheduleController extends Controller
     {
         $actor = (int) $request->user()->id;
         $scope = $access->team($workspace, $team, $actor);
-        abort_unless($scope->can_manage || ($scope->is_member && $actor === $member), 403);
+        abort_unless($scope->can_manage || ($scope->is_member && $actor === $member) || in_array('schedule.manage', $scope->permissions, true) || in_array('tasks.assign', $scope->permissions, true), 403);
         $access->requireEligibleAssignee($workspace, $team, $member);
         $row = DB::table('team_member_schedule_policies')->where('team_id', $team)->where('user_id', $member)->first();
         $effective = $policies->resolve($workspace, $scope->department_id, $team, $member);
@@ -132,7 +132,7 @@ class TeamScheduleController extends Controller
         $actor = (int) $request->user()->id;
         return DB::transaction(function () use ($workspace, $team, $member, $access, $data, $actor) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
-            abort_unless($access->team($workspace, $team, $actor)->can_manage, 403);
+            abort_unless($access->team($workspace, $team, $actor)->can_manage || app(\App\Services\WorkspaceRoles::class)->allows($workspace, $team, $actor, 'schedule.manage'), 403);
             $access->requireEligibleAssignee($workspace, $team, $member);
             $keys = ['team_id' => $team, 'user_id' => $member];
             $before = DB::table('team_member_schedule_policies')->where($keys)->value('settings');
@@ -168,7 +168,7 @@ class TeamScheduleController extends Controller
         $admin = in_array($membership->role, ['owner', 'admin'], true);
         if ($scope === 'workspace') {
             abort_unless($workspace === $id, 404);
-            abort_unless(!$write || $admin, 403);
+            abort_unless(!$write || $admin || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, $scope, $id, $actor, 'schedule.manage'), 403);
             return null;
         }
         $department = $scope === 'department'
@@ -178,7 +178,7 @@ class TeamScheduleController extends Controller
         $departmentRole = DB::table('department_memberships')->where('department_id', $department->id)->where('user_id', $actor)->value('role');
         $teamRole = $scope === 'team' ? DB::table('team_memberships')->where('team_id', $id)->where('user_id', $actor)->value('role') : null;
         $allowed = $admin || $departmentRole === 'manager' || ($scope === 'team' && ($write ? $teamRole === 'lead' : $teamRole !== null));
-        abort_unless($allowed, 403);
+        abort_unless($allowed || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, $scope, $id, $actor, $write ? 'schedule.manage' : 'tasks.view'), 403);
         return (int) $department->id;
     }
 }

@@ -30,7 +30,7 @@ require.cache[require.resolve('react-apexcharts')] = { exports: { __esModule: tr
 const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { act } = React;
-const { MemoryRouter, Routes, Route } = require('react-router-dom');
+const { MemoryRouter, Routes, Route, useNavigate } = require('react-router-dom');
 const { Provider } = require('react-redux');
 const { createStore } = require('redux');
 const { I18nextProvider } = require('react-i18next');
@@ -55,6 +55,7 @@ const Workspaces = require(source('pages/Workspaces.tsx')).default;
 const WeeklyHours = require(source('pages/WeeklyHours.tsx')).default;
 const TeamTasks = require(source('pages/TeamTasks.tsx')).default;
 const TeamOverview = require(source('pages/TeamOverview.tsx')).default;
+const WorkspaceRoles = require(source('pages/WorkspaceRoles.tsx')).default;
 const RepeatedHourFields = require(source('components/RepeatedHourFields.tsx')).default;
 const { toYmd } = require(source('pages/dashboard/dashboardData.ts'));
 const container = document.getElementById('test-root');
@@ -181,7 +182,9 @@ async function verifyTeamSettings() {
         if (url === 'workspaces/9/invitations') return { success: true, data: { code: 'sample-invitation-code' } };
         return { success: false, message: 'Unexpected request.' };
     };
-    await render(React.createElement(MemoryRouter, { initialEntries: ['/workspaces'] }, React.createElement(Workspaces)));
+    let navigateWorkspace;
+    function WorkspaceTestNavigation() { navigateWorkspace = useNavigate(); return React.createElement(Workspaces); }
+    await render(React.createElement(MemoryRouter, { initialEntries: ['/workspaces'] }, React.createElement(WorkspaceTestNavigation)));
     check(container.textContent.includes('Awaiting approval') && ![...container.querySelectorAll('button')].some(button => button.textContent === 'Open'), 'Pending workspace cannot be opened');
     const workspaceName = container.querySelector('input[name="name"]');
     await act(async () => {
@@ -196,9 +199,9 @@ async function verifyTeamSettings() {
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Create invitation code'), 'click');
     check(container.querySelector('input[readonly]')?.value === 'sample-invitation-code', 'Created invitation code is shown for sharing');
     check(!container.textContent.includes('New department name'), 'Only the current setup step is shown');
-    await event([...container.querySelectorAll('.workspace-stage-nav button')].find(button => button.textContent === 'Departments & teams'), 'click');
+    await act(async () => navigateWorkspace('/workspaces?section=structure&workspace=9'));
     check(container.textContent.includes('New department name') && !container.textContent.includes('How people join'), 'Department setup opens as a separate step');
-    await event([...container.querySelectorAll('.workspace-stage-nav button')].find(button => button.textContent === 'Team tasks'), 'click');
+    await act(async () => navigateWorkspace('/workspaces?section=tasks&workspace=9'));
     check(container.textContent.includes('No team selected'), 'Task step explains why a team is required');
     const people = [{ id: 7, first_name: 'Alex', last_name: 'Lead' }, { id: 8, first_name: 'Sam', last_name: 'Member' }];
     const overviewDepartments = [{ id: 1, name: 'Engineering', teams: [{ id: 3, name: 'Platform', can_manage: true, self_member_id: 7, members: people }] }];
@@ -234,7 +237,47 @@ async function verifyTeamSettings() {
     check(Boolean(container.querySelector('[role="alert"]')), 'Retry preserves an actionable error when access remains unavailable');
 }
 
+async function verifyCustomRoles() {
+    let version = 1;
+    const roleData = { roles: [{ id: 1, name: 'Observer', scope_type: 'team', permissions: ['tasks.view'], version, archived_at: null }], grants: [{ id: 1, role_id: 1, user_id: 7, scope_id: 3, first_name: 'Alex', last_name: 'Lead' }], permissions: { 'tasks.view': 'View all tasks in scope', 'tasks.edit': 'Edit tasks in scope' } };
+    getHandler = async () => ({ success: true, data: roleData });
+    postHandler = async () => ({ success: true });
+    await render(React.createElement(MemoryRouter, null, React.createElement(WorkspaceRoles, { workspace: 9, members: [{ id: 7, first_name: 'Alex', last_name: 'Lead', status: 'active' }], departments: [{ id: 1, name: 'Engineering', teams: [{ id: 3, name: 'Platform' }] }] })));
+    check(container.textContent.includes('Observer') && container.textContent.includes('Platform'), 'Role definitions and scoped grants render together');
+    await event([...container.querySelectorAll('button')].find(node => node.textContent === 'Edit permissions'), 'click');
+    check(document.body.textContent.includes('1 existing grants will receive'), 'Permission edits show affected grants before saving');
+    await input('custom-role-name', 'Senior Observer');
+    await act(async () => window.dispatchEvent(new Event('taskorbit:data-changed')));
+    check(document.body.textContent.includes('Your unsaved input is preserved') && document.getElementById('custom-role-name').value === 'Senior Observer', 'Socket changes preserve dirty role drafts with reload notice');
+    await event([...document.querySelectorAll('.role-permission')].find(node => node.textContent === 'Edit tasks in scope'), 'click');
+    check([...document.querySelectorAll('.role-permission')].find(node => node.textContent === 'Edit tasks in scope').getAttribute('aria-pressed') === 'true', 'Permission cards support accessible toggling');
+    await event(document.getElementById('custom-role-name').closest('form'), 'submit');
+    const saved = posts.findLast(([url]) => url === 'workspaces/9/roles');
+    check(saved?.[1].expected_version === 1 && saved?.[1].permissions.includes('tasks.edit'), 'Role saves send explicit permissions and optimistic version');
+    check(!document.querySelector('[role="dialog"]'), 'Successful save closes the role drawer');
+    for (const [label, option] of [['Role grant person', 'Alex Lead'], ['Custom role', 'Observer'], ['Role grant scope', 'Engineering / Platform']]) {
+        await event(container.querySelector(`[aria-label="${label}"]`), 'keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+        await event([...document.querySelectorAll('[role="option"]')].find(node => node.textContent === option), 'click');
+    }
+    await event(container.querySelector('.role-grant-form'), 'submit');
+    const grant = posts.findLast(([url]) => url.includes('/grants'));
+    check(grant?.[1].user_id === 7 && grant?.[1].scope_id === 3 && grant?.[1].expected_version === 1, 'Grant form submits the selected person, role scope and reviewed version');
+    await event([...container.querySelectorAll('button')].find(node => node.textContent === 'Revoke'), 'click');
+    check(posts.findLast(([url]) => url.includes('/grants'))?.[1].revoke === true, 'Grant revocation calls its secured API');
+    getHandler = async () => ({ success: false, message: 'Only the workspace Owner can manage custom roles.' });
+    await act(async () => window.dispatchEvent(new Event('taskorbit:data-changed')));
+    check(container.textContent.includes('Only the workspace Owner') && !container.querySelector('.role-card'), 'Revoked access clears role information');
+    const scheduleTeam = { id: 3, name: 'Platform', can_manage: false, can_schedule: true, members: [{ id: 7, first_name: 'Alex', last_name: 'Lead' }] };
+    getHandler = async url => url === 'workspaces' ? { success: true, data: [{ id: 9, name: 'Engineering', role: 'member', status: 'active' }] } : url === 'workspaces/9' ? { success: true, data: { workspace: { id: 9, name: 'Engineering' }, role: 'member', members: [], departments: [{ id: 1, name: 'Engineering', can_manage: false, members: [], teams: [scheduleTeam] }] } } : { success: true, data: { settings: {}, effective: { settings: {} } } };
+    await render(React.createElement(MemoryRouter, { initialEntries: ['/workspaces?section=hours&workspace=9'] }, React.createElement(Workspaces)));
+    await event([...container.querySelectorAll('button')].find(node => node.textContent === 'Individual hours'), 'click');
+    check(Boolean(container.querySelector('[aria-label="Select member for individual hours"]')), 'Custom scheduling grant exposes individual hours without built-in manager privileges');
+
+}
+
 (async () => {
+    if (process.argv.includes('--roles')) { await verifyCustomRoles(); await act(async () => root.unmount()); console.log(`PASS: ${checks} custom role editor and realtime checks`); return; }
+
     if (process.argv.includes('--charts')) { await verifyDashboardCharts(); await act(async () => root.unmount()); console.log(`PASS: ${checks} chart data and theme checks`); return; }
     if (process.argv.includes('--collaboration')) { await verifyCollaboration(); await act(async () => root.unmount()); console.log(`PASS: ${checks} realtime form, exclusive menu and bulk UI checks`); return; }
     if (process.argv.includes('--team-settings')) {

@@ -46,10 +46,15 @@ Route::post('/save_slot_setting/', [TaskController::class, 'saveSlotSetting'])->
 
 Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->prefix('workspaces')->group(function () {
     Route::get('/timezones', [TeamScheduleController::class, 'timezones']);
+    Route::get('/my-access', [\App\Http\Controllers\Api\WorkspaceRoleController::class, 'mine']);
     Route::get('/', [WorkspaceController::class, 'index']);
     Route::post('/', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
     Route::post('/join', [WorkspaceController::class, 'join'])->middleware('throttle:10,1');
     Route::get('/{workspace}', [WorkspaceController::class, 'show'])->whereNumber('workspace');
+    Route::get('/{workspace}/roles', [\App\Http\Controllers\Api\WorkspaceRoleController::class, 'index'])->whereNumber('workspace');
+    Route::post('/{workspace}/roles', [\App\Http\Controllers\Api\WorkspaceRoleController::class, 'save'])->whereNumber('workspace');
+    Route::post('/{workspace}/roles/{role}/archive', [\App\Http\Controllers\Api\WorkspaceRoleController::class, 'archive'])->whereNumber('workspace')->whereNumber('role');
+    Route::post('/{workspace}/roles/{role}/grants', [\App\Http\Controllers\Api\WorkspaceRoleController::class, 'grant'])->whereNumber('workspace')->whereNumber('role');
     Route::post('/{workspace}/departments', [WorkspaceController::class, 'department'])->whereNumber('workspace');
     Route::post('/{workspace}/departments/{department}/teams', [WorkspaceController::class, 'team'])->whereNumber('workspace')->whereNumber('department');
     Route::post('/{workspace}/invitations', [WorkspaceController::class, 'invite'])->whereNumber('workspace')->middleware('throttle:15,1');

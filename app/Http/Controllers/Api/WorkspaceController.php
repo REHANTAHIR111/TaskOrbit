@@ -74,23 +74,33 @@ class WorkspaceController extends Controller
             $visibleTeams = [];
             foreach ($teams as $team) {
                 $teamRole = DB::table('team_memberships')->where('team_id', $team->id)->where('user_id', $actor)->value('role');
-                if (!$manageDepartment && !$teamRole) continue;
+                $customPermissions = app(\App\Services\WorkspaceRoles::class)->permissions($workspace, $team->id, $actor);
+                if (!$manageDepartment && !$teamRole && !in_array('tasks.view', $customPermissions, true)) continue;
+                $team->permissions = $customPermissions;
+                $team->can_report = $manageDepartment || $teamRole === 'lead' || in_array('reports.view', $customPermissions, true);
+                $team->can_report = $manageDepartment || $teamRole === 'lead' || in_array('reports.view', $customPermissions, true);
+                $team->can_view_all = $manageDepartment || $teamRole === 'lead' || in_array('tasks.view', $customPermissions, true);
+                $team->can_assign = $manageDepartment || $teamRole === 'lead' || in_array('tasks.assign', $customPermissions, true);
                 $team->can_manage = $manageDepartment || $teamRole === 'lead';
                 $team->self_member_id = $teamRole ? $actor : null;
                 $team->can_grant_lead = $manageDepartment;
+                $team->can_grant_members = $team->can_manage || in_array('members.manage', $customPermissions, true);
+                $team->can_schedule = $team->can_manage || in_array('schedule.manage', $customPermissions, true);
                 $team->members = DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team->id)->get(['u.id', 'u.first_name', 'u.last_name', 'u.email', 'm.role']);
                 $visibleTeams[] = $team;
             }
-            if (!$manageDepartment && !$departmentRole && !$visibleTeams) continue;
+            if (!$manageDepartment && !$departmentRole && !$visibleTeams && !app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'department', $department->id, $actor, 'tasks.view')) continue;
             $department->can_manage = $manageDepartment;
+            $department->can_grant_members = $manageDepartment || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'department', $department->id, $actor, 'members.manage');
+            $department->can_schedule = $manageDepartment || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'department', $department->id, $actor, 'schedule.manage');
             $department->teams = $visibleTeams;
-            $department->members = $manageDepartment ? DB::table('department_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.department_id', $department->id)->get(['u.id', 'u.first_name', 'u.last_name', 'm.role']) : [];
+            $department->members = $department->can_grant_members ? DB::table('department_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.department_id', $department->id)->get(['u.id', 'u.first_name', 'u.last_name', 'm.role']) : [];
             $visible[] = $department;
         }
-        $canManageAny = $admin || collect($visible)->contains(fn ($d) => $d->can_manage || collect($d->teams)->contains(fn ($t) => $t->can_manage));
+        $canManageAny = $admin || collect($visible)->contains(fn ($d) => $d->can_grant_members || collect($d->teams)->contains(fn ($t) => $t->can_grant_members));
         $members = $canManageAny ? DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.workspace_id', $workspace)->whereIn('m.status', $admin ? ['active', 'pending'] : ['active'])->get(['u.id', 'u.first_name', 'u.last_name', 'm.role', 'm.status']) : [];
         $activity = $admin ? DB::table('workspace_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')->where('e.workspace_id', $workspace)->orderByDesc('e.id')->limit(20)->get(['e.id', 'e.action', 'e.created_at', DB::raw("COALESCE(u.first_name, 'System') as first_name"), DB::raw("COALESCE(u.last_name, '') as last_name")]) : [];
-        return response()->json(['success' => true, 'data' => ['workspace' => DB::table('workspaces')->where('id', $workspace)->first(), 'role' => $membership->role, 'departments' => $visible, 'members' => $members, 'activity' => $activity]]);
+        return response()->json(['success' => true, 'data' => ['workspace' => DB::table('workspaces')->where('id', $workspace)->first(), 'role' => $membership->role, 'can_schedule' => $admin || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'workspace', $workspace, $actor, 'schedule.manage'), 'departments' => $visible, 'members' => $members, 'activity' => $activity]]);
     }
 
     public function department(Request $request, int $workspace)
@@ -168,6 +178,7 @@ class WorkspaceController extends Controller
             }
             DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $user)->update(['role' => $role, 'status' => $status, 'updated_at' => now()]);
             if ($status === 'revoked') {
+                if (app(\App\Services\WorkspaceRoles::class)->installed()) DB::table('workspace_custom_role_grants')->where('workspace_id', $workspace)->where('user_id', $user)->delete();
                 $departments = DB::table('departments')->where('workspace_id', $workspace)->select('id');
                 DB::table('department_memberships')->whereIn('department_id', $departments)->where('user_id', $user)->delete();
                 DB::table('team_memberships')->whereIn('team_id', DB::table('teams')->whereIn('department_id', $departments)->select('id'))->where('user_id', $user)->delete();
@@ -189,7 +200,7 @@ class WorkspaceController extends Controller
             abort_unless($department, 404);
             $manager = DB::table('department_memberships')->where('department_id', $department->id)->where('user_id', $actor)->where('role', 'manager')->exists();
             $lead = $scope === 'team' && DB::table('team_memberships')->where('team_id', $id)->where('user_id', $actor)->where('role', 'lead')->exists();
-            abort_unless($admin || $manager || $lead, 403);
+            abort_unless($admin || $manager || $lead || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, $scope, $id, $actor, 'members.manage'), 403);
             $elevated = $scope === 'team' ? 'lead' : 'manager';
             $role = $request->validate(['role' => ['required', Rule::in(['member', $elevated, 'remove'])]])['role'];
             $keys = ["{$scope}_id" => $id, 'user_id' => $user];

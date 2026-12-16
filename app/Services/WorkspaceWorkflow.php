@@ -72,10 +72,10 @@ class WorkspaceWorkflow
         $definition = $state ? DB::table('workspace_workflows')->where('id', $state->workflow_id)->where('workspace_id', $workspace)->where('team_id', $assignment->team_id)->first() : $this->active($workspace, $assignment->team_id);
         $review = $this->installed() ? DB::table('workspace_task_reviews')->where('task_id', $taskId)->orderByDesc('round')->first() : null;
         $qa = $review ? $access->team($workspace, $review->qa_team_id, $actor) : null;
-        $developer = $source->can_manage || ($source->is_member && (int) $assignment->assignee_id === $actor);
-        $reviewer = $review && $review->status !== 'cancelled' && $qa->is_member && (int) $review->reviewer_id === $actor && $actor !== (int) $assignment->assignee_id && $actor !== (int) $review->submitted_by;
-        abort_unless($developer || $reviewer || ($qa && $review->status !== 'cancelled' && $qa->can_manage), 404);
-        return compact('assignment', 'source', 'task', 'state', 'definition', 'review', 'qa', 'developer', 'reviewer');
+        $developer = $source->can_manage || ($source->is_member && (int) $assignment->assignee_id === $actor) || (bool) array_intersect(['qa.submit', 'tasks.edit', 'tasks.complete'], $source->permissions);
+        $reviewer = $review && $review->status !== 'cancelled' && ($qa->is_member || in_array('qa.approve', $qa->permissions, true) || in_array('qa.reject', $qa->permissions, true)) && (int) $review->reviewer_id === $actor && $actor !== (int) $assignment->assignee_id && $actor !== (int) $review->submitted_by;
+        abort_unless($developer || $reviewer || $source->can_view_all || ($qa && $review->status !== 'cancelled' && ($qa->can_manage || in_array('qa.assign', $qa->permissions, true))), 404);
+        return compact('assignment', 'source', 'task', 'state', 'definition', 'review', 'qa', 'developer', 'reviewer', 'actor');
     }
 
     public function actions(array $context): array
@@ -89,6 +89,20 @@ class WorkspaceWorkflow
             if (in_array($target, ['approved', 'rejected'], true) ? $reviewer && in_array($review->status, ['assigned', 'in_progress'], true) : $developer) $targets[] = $target;
         }
         if ($state === 'in_review' && $reviewer && $review->status === 'assigned') $targets[] = 'in_review';
+        $source = $context['source'];
+        $ownsTask = $source->is_member && (int) $context['assignment']->assignee_id === (int) $context['actor'];
+        if (!$source->can_manage && !$ownsTask) {
+            $targets = array_values(array_filter($targets, function ($target) use ($source, $state, $context) {
+                if (in_array($target, ['approved', 'rejected'], true) || ($target === 'in_review' && $context['reviewer'])) return true;
+                $permission = ($target === 'completed' || $state === 'completed') ? 'tasks.complete' : (in_array($target, ['ready', 'in_review'], true) ? 'qa.submit' : 'tasks.edit');
+                return in_array($permission, $source->permissions, true);
+            }));
+        }
+        // Custom review grants do not imply the opposite decision permission.
+        $qa = $context['qa'];
+        if ($qa && !$qa->can_manage && !$qa->is_member) {
+            $targets = array_values(array_filter($targets, fn ($target) => $target === 'approved' ? in_array('qa.approve', $qa->permissions, true) : ($target === 'rejected' ? in_array('qa.reject', $qa->permissions, true) : true)));
+        }
         return $targets;
     }
 
@@ -99,7 +113,7 @@ class WorkspaceWorkflow
         $history = DB::table('workspace_events as event')->leftJoin('users as actor', 'actor.id', '=', 'event.actor_id')->where('event.workspace_id', $workspace)->where('event.details->task_id', $taskId)->orderByDesc('event.id')->limit(100)->get(['event.id', 'event.action', 'event.details', 'event.created_at', DB::raw("COALESCE(actor.first_name, 'System') as first_name"), DB::raw("COALESCE(actor.last_name, '') as last_name")])->reverse()->values();
         $history->each(function ($event) { $event->created_at = \Carbon\Carbon::parse($event->created_at, config('app.timezone'))->toIso8601String(); });
         $reviewer = $review?->reviewer_id ? DB::table('users')->where('id', $review->reviewer_id)->first(['id', 'first_name', 'last_name']) : null;
-        return ['enabled' => (bool) $definition, 'task_id' => $taskId, 'task_name' => $task->task_name, 'assignee_id' => $context['assignment']->assignee_id, 'assignee' => DB::table('users')->where('id', $context['assignment']->assignee_id)->first(['id', 'first_name', 'last_name']), 'state' => $state->state ?? ($task->completed_at ? 'completed' : 'assigned'), 'version' => (int) ($state->version ?? 0), 'definition' => $definition ? json_decode($definition->definition, true, 512, JSON_THROW_ON_ERROR) : null, 'definition_version' => $definition->version ?? null, 'completion_rule' => $definition->completion_rule ?? null, 'review' => $review, 'reviewer' => $reviewer, 'description' => $task->description, 'can_edit' => (bool) $context['developer'], 'reviewers' => $qa?->can_manage && $review ? DB::table('team_memberships as member')->join('workspace_memberships as active', 'active.user_id', '=', 'member.user_id')->join('users', 'users.id', '=', 'member.user_id')->where('member.team_id', $review->qa_team_id)->where('active.workspace_id', $workspace)->where('active.status', 'active')->where('member.user_id', '<>', $context['assignment']->assignee_id)->where('member.user_id', '<>', $review->submitted_by)->get(['users.id', 'users.first_name', 'users.last_name']) : [], 'can_assign_review' => (bool) ($qa?->can_manage && $review && $review->status !== 'approved' && $review->status !== 'rejected' && $review->status !== 'cancelled'), 'allowed_transitions' => $this->actions($context), 'history' => $history];
+        return ['enabled' => (bool) $definition, 'task_id' => $taskId, 'task_name' => $task->task_name, 'assignee_id' => $context['assignment']->assignee_id, 'assignee' => DB::table('users')->where('id', $context['assignment']->assignee_id)->first(['id', 'first_name', 'last_name']), 'state' => $state->state ?? ($task->completed_at ? 'completed' : 'assigned'), 'version' => (int) ($state->version ?? 0), 'definition' => $definition ? json_decode($definition->definition, true, 512, JSON_THROW_ON_ERROR) : null, 'definition_version' => $definition->version ?? null, 'completion_rule' => $definition->completion_rule ?? null, 'review' => $review, 'reviewer' => $reviewer, 'description' => $task->description, 'can_edit' => (bool) $context['developer'], 'reviewers' => ($qa && ($qa->can_manage || in_array('qa.assign', $qa->permissions, true))) && $review ? DB::table('team_memberships as member')->join('workspace_memberships as active', 'active.user_id', '=', 'member.user_id')->join('users', 'users.id', '=', 'member.user_id')->where('member.team_id', $review->qa_team_id)->where('active.workspace_id', $workspace)->where('active.status', 'active')->where('member.user_id', '<>', $context['assignment']->assignee_id)->where('member.user_id', '<>', $review->submitted_by)->get(['users.id', 'users.first_name', 'users.last_name']) : [], 'can_assign_review' => (bool) (($qa && ($qa->can_manage || in_array('qa.assign', $qa->permissions, true))) && $review && $review->status !== 'approved' && $review->status !== 'rejected' && $review->status !== 'cancelled'), 'allowed_transitions' => $this->actions($context), 'history' => $history];
     }
 
     public function transition(int $workspace, int $team, int $taskId, int $actor, array $data): array
@@ -146,7 +160,7 @@ class WorkspaceWorkflow
             $review = DB::table('workspace_task_reviews')->where('id', $reviewId)->lockForUpdate()->first();
             abort_unless($review, 404);
             $context = $this->context($workspace, $review->task_id, $actor);
-            abort_unless((int) ($context['review']->id ?? 0) === $reviewId && $context['qa']?->can_manage, 403);
+            abort_unless((int) ($context['review']->id ?? 0) === $reviewId && ($context['qa'] && ($context['qa']->can_manage || in_array('qa.assign', $context['qa']->permissions, true))), 403);
             abort_unless((int) ($context['state']->version ?? 0) === (int) $data['expected_version'], 409, 'This review changed. Reload before assigning.');
             abort_unless($context['state']?->state === 'in_review' && in_array($review->status, ['pending', 'assigned', 'in_progress'], true), 422, 'This review is no longer awaiting QA.');
             app(WorkspaceTaskAccess::class)->requireEligibleAssignee($workspace, $review->qa_team_id, $data['reviewer_id']);

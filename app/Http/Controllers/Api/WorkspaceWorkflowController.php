@@ -14,7 +14,7 @@ class WorkspaceWorkflowController extends Controller
     public function configuration(Request $request, int $workspace, int $team, WorkspaceWorkflow $workflow, WorkspaceTaskAccess $access)
     {
         $scope = $access->team($workspace, $team, (int) $request->user()->id);
-        abort_unless($scope->can_manage || $scope->is_member, 403);
+        abort_unless($scope->can_view_all || $scope->is_member, 403);
         $definition = $workflow->active($workspace, $team);
         return response()->json(['success' => true, 'data' => ['current' => $definition, 'template' => ['states' => WorkspaceWorkflow::LABELS, 'transitions' => WorkspaceWorkflow::TRANSITIONS], 'can_manage' => $scope->can_manage, 'qa_teams' => $scope->can_manage ? DB::table('teams')->join('departments', 'departments.id', '=', 'teams.department_id')->where('departments.workspace_id', $workspace)->where('teams.is_qa', true)->get(['teams.id', 'teams.name']) : []]]);
     }
@@ -53,8 +53,8 @@ class WorkspaceWorkflowController extends Controller
         $sourceTeams = []; $qaTeams = [];
         foreach ($teams as $team) {
             $scope = $access->team($workspace, $team->id, $actor);
-            if ($scope->can_manage) $sourceTeams[] = $team->id;
-            if ($team->is_qa && $scope->can_manage) $qaTeams[] = $team->id;
+            if ($scope->can_view_all) $sourceTeams[] = $team->id;
+            if ($team->is_qa && ($scope->can_manage || in_array('qa.assign', $scope->permissions, true))) $qaTeams[] = $team->id;
         }
         $query = DB::table('workspace_task_assignments as assignment')->join('task', 'task.id', '=', 'assignment.task_id')->join('workspace_task_workflows as state', 'state.task_id', '=', 'task.id')->join('workspace_workflows as workflow', 'workflow.id', '=', 'state.workflow_id')->join('users as developer', 'developer.id', '=', 'assignment.assignee_id')->where('assignment.workspace_id', $workspace)->whereNull('task.deleted_at');
         $query->where(function ($query) use ($actor, $sourceTeams, $qaTeams) {

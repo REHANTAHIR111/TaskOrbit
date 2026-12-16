@@ -24,8 +24,17 @@ class WorkspaceTaskAccess
         $teamRole = DB::table('team_memberships')->where('team_id', $team)->where('user_id', $actor)->value('role');
         $record->can_manage = $admin || $manager || $teamRole === 'lead';
         $record->is_member = $teamRole !== null;
+        $record->permissions = app(WorkspaceRoles::class)->permissions($workspace, $team, $actor);
+        $record->can_view_all = $record->can_manage || in_array('tasks.view', $record->permissions, true);
+        $record->can_assign = $record->can_manage || in_array('tasks.assign', $record->permissions, true);
 
         return $record;
+    }
+
+    public function allowed(object $scope, int $actor, int $assignee, string $permission): bool
+    {
+        return $scope->can_manage || ($scope->is_member && $actor === $assignee)
+            || in_array($permission, $scope->permissions ?? [], true);
     }
 
     /** Eligible assignees must still have both workspace and team membership. */

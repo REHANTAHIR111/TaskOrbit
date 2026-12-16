@@ -17,7 +17,7 @@ class TaskAttachmentController extends Controller
         $assignment = DB::table('workspace_task_assignments')->where('task_id', $task)->first();
         if (!$assignment) { abort_unless((int) $record->user_id === (int) $request->user()->id, 404); return; }
         $scope = $access->team((int) $assignment->workspace_id, (int) $assignment->team_id, (int) $request->user()->id);
-        abort_unless($scope->can_manage || ($scope->is_member && (int) $assignment->assignee_id === (int) $request->user()->id), 404);
+        abort_unless($access->allowed($scope, (int) $request->user()->id, (int) $assignment->assignee_id, $request->isMethodSafe() ? 'tasks.view' : 'tasks.edit'), 404);
     }
 
     public function index(Request $request, int $task, WorkspaceTaskAccess $access)

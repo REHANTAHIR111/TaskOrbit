@@ -1,3 +1,4 @@
+import WorkspaceRoles from './WorkspaceRoles';
 import { useCallback, useEffect, useState, useRef, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, LayoutDashboard, Bell, Building2, CalendarClock, CheckCircle2, ClipboardList, History, MailPlus, Network, UsersRound } from 'lucide-react';
@@ -13,10 +14,10 @@ import { NotificationPreferences } from './Notifications';
 import './workspaces.css';
 
 type Member = { id: number; first_name: string; last_name: string; role: string; status?: string };
-type Team = { id: number; name: string; is_qa: boolean; can_manage: boolean; can_grant_lead: boolean; self_member_id?: number | null; members: Member[] };
-type Department = { id: number; name: string; can_manage: boolean; members: Member[]; teams: Team[] };
+type Team = { id: number; name: string; is_qa: boolean; can_manage: boolean; can_grant_members?: boolean; can_schedule?: boolean; can_assign?: boolean; can_view_all?: boolean; can_report?: boolean; permissions?: string[]; can_grant_lead: boolean; self_member_id?: number | null; members: Member[] };
+type Department = { id: number; name: string; can_manage: boolean; can_grant_members?: boolean; can_schedule?: boolean; members: Member[]; teams: Team[] };
 type Workspace = { id: number; name: string; role: string; status: string };
-type Detail = { workspace: Workspace; role: string; departments: Department[]; members: Member[]; activity?: { id: number; action: string; created_at: string; first_name: string; last_name: string }[] };
+type Detail = { workspace: Workspace; role: string; can_schedule?: boolean; departments: Department[]; members: Member[]; activity?: { id: number; action: string; created_at: string; first_name: string; last_name: string }[] };
 type Result<T> = { success: boolean; data?: T; message?: string; errors?: Record<string, string[]> };
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
@@ -30,7 +31,7 @@ function TeamHours({ workspace, department, team, scope = 'team', scopeId, selfM
 function MemberHours({ workspace, team, busy, save }: { workspace: number; team: Team; busy: boolean; save: Save }) {
     const [memberId, setMemberId] = useState('');
     const member = team.members.find(item => String(item.id) === memberId) || team.members[0];
-    if (!team.can_manage) return null;
+    if (!team.can_manage && !team.can_schedule) return null;
     return <div className="space-y-3"><label className="workspace-picker">Customize an individual member<SelectField aria-label="Select member for individual hours" value={String(member?.id || '')} onChange={event => setMemberId(event.target.value)}>{team.members.map(item => <option key={item.id} value={String(item.id)}>{item.first_name} {item.last_name}</option>)}</SelectField></label>{member ? <WeeklyHours key={`${team.id}-${member.id}`} title={`${member.first_name} ${member.last_name}'s hours`} path={`workspaces/${workspace}/teams/${team.id}/members/${member.id}/schedule`} canManage busy={busy} save={save} /> : <p>Add team members before setting individual hours.</p>}</div>;
 }
 
@@ -73,12 +74,12 @@ export default function Workspaces() {
     const [notice, setNotice] = useState('');
     const [invite, setInvite] = useState('');
     const [busy, setBusy] = useState(false);
-    const [step, setStep] = useState<'overview' | 'members' | 'structure' | 'hours' | 'tasks' | 'activity' | 'qa' | 'workflow' | 'notifications'>('overview');
+    const [step, setStep] = useState<'overview' | 'members' | 'structure' | 'hours' | 'tasks' | 'activity' | 'qa' | 'workflow' | 'notifications' | 'roles'>('overview');
     const [departmentId, setDepartmentId] = useState('');
     const [teamId, setTeamId] = useState('');
     const [structureView, setStructureView] = useState<'departments' | 'teams'>('departments');
     const [hoursScope, setHoursScope] = useState<'team' | 'member' | 'workspace' | 'department'>('team');
-    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (new URLSearchParams(location.search).has('choose')) { setSelected(null); setDetail(null); } if (value && ['overview', 'members', 'structure', 'hours', 'tasks', 'activity', 'qa', 'workflow', 'notifications'].includes(value)) setStep(value as typeof step); else if (!value) setStep('overview'); }, [location.search]);
+    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (new URLSearchParams(location.search).has('choose')) { setSelected(null); setDetail(null); } if (value && ['overview', 'members', 'structure', 'hours', 'tasks', 'activity', 'qa', 'workflow', 'notifications', 'roles'].includes(value)) setStep(value as typeof step); else if (!value) setStep('overview'); }, [location.search]);
     useEffect(() => { const requested = Number(new URLSearchParams(location.search).get('workspace')); if (Number.isSafeInteger(requested) && requested > 0) setSelected(requested); }, [location.search]);
     useEffect(() => { if (selected) window.sessionStorage.setItem('taskorbit.selected-workspace', String(selected)); else window.sessionStorage.removeItem('taskorbit.selected-workspace'); }, [selected]);
     const loadSequence = useRef(0);
@@ -110,12 +111,14 @@ export default function Workspaces() {
     };
     const save: Save = async (path, data) => Boolean(await run(path, data));
     const admin = detail && ['owner', 'admin'].includes(detail.role);
+    useEffect(() => { if (selected) window.dispatchEvent(new CustomEvent('taskorbit:workspace-access', { detail: { workspace: selected, role: detail?.role || '' } })); }, [selected, detail]);
     const base = `workspaces/${selected}`;
     const department = detail?.departments.find(item => String(item.id) === departmentId) || detail?.departments[0];
     const team = department?.teams.find(item => String(item.id) === teamId) || department?.teams[0];
     const steps = [
         { id: 'overview' as const, label: 'Overview', icon: LayoutDashboard, hint: 'Your workspace at a glance' },
         ...(admin ? [{ id: 'members' as const, label: 'People & roles', icon: UsersRound, hint: 'Invite and approve' }] : []),
+        ...(detail?.role === 'owner' ? [{ id: 'roles' as const, label: 'Custom roles', icon: UsersRound, hint: 'Define scoped permissions' }] : []),
         { id: 'structure' as const, label: 'Departments & teams', icon: Network, hint: 'Organize your people' },
         { id: 'hours' as const, label: 'Scheduling & availability', icon: CalendarClock, hint: 'Set availability' },
         { id: 'workflow' as const, label: 'Workflow & QA rules', icon: Network, hint: 'Choose how QA works' },
@@ -127,6 +130,7 @@ export default function Workspaces() {
     const guide: Record<string, { title: string; description: string; flow: string }> = {
         overview: { title: 'Workspace overview', description: 'Assignments, team structure and workload within your permitted scope.', flow: '' },
         members: { title: 'Bring your people into this workspace', description: 'Share an invitation code, approve the request, then choose Member or Admin access.', flow: 'Invite → Approve → Add to a team' },
+        roles: { title: 'Build roles around your workflow', description: 'Define supported permissions and grant them within a team or department.', flow: 'Create role → Preview permissions → Grant scope' },
         structure: { title: 'Put people in the right team', description: 'A department groups related teams. Add approved people to a department, then to a team.', flow: 'Workspace → Department → Team → Person' },
         hours: { title: 'Choose when work can be scheduled', description: 'Set shared hours once. Keep teams on Inherit, and only add an individual override when someone works different hours.', flow: 'Shared hours → Team hours → Individual exceptions' },
         workflow: { title: 'Decide how a task gets reviewed', description: 'Choose the team doing the work, its QA team, and whether approval should complete the task.', flow: 'Developer → QA review → Approval → Completion' },
@@ -135,8 +139,9 @@ export default function Workspaces() {
         activity: { title: 'See who changed what', description: 'Review workspace changes and task handovers with the person and time recorded.', flow: 'Action → Person → Time' },
         notifications: { title: 'Notifications', description: 'Choose assignment, deadline and review updates for this workspace.', flow: 'Bell → Settings → Your workspace' },
     };
-    const setupSteps = steps.filter(item => ['members', 'structure', 'hours', 'workflow', 'notifications'].includes(item.id));
+    const setupSteps = steps.filter(item => ['members', 'roles', 'structure', 'hours', 'workflow', 'notifications'].includes(item.id));
     const workSteps = steps.filter(item => ['overview', 'tasks', 'qa', 'activity'].includes(item.id));
+    useEffect(() => { if (detail && step === 'roles' && detail.role !== 'owner') navigate(`/workspaces?section=overview&workspace=${detail.workspace.id}`, { replace: true }); }, [detail, step, navigate]);
     useEffect(() => { if (detail && !admin && (step === 'members' || step === 'activity')) { setStep('structure'); navigate(`/workspaces?section=structure&workspace=${detail.workspace.id}`, { replace: true }); } }, [detail, admin, step, navigate]);
     const openStep = (next: typeof step) => { setStep(next); navigate(`/workspaces?section=${next}${selected ? `&workspace=${selected}` : ''}`); };
     return <div className="workspace-flow">
@@ -153,6 +158,7 @@ export default function Workspaces() {
             <section className="workspace-step-guide"><div><span className="workspace-kicker">{setupSteps.some(item => item.id === step) ? 'TEAM SETTINGS' : 'WORKSPACE'}</span><h2>{guide[step]?.title}</h2><p>{guide[step]?.description}</p></div></section>
             <main className="workspace-step-content">
                 {step === 'overview' && <TeamOverview workspace={detail.workspace.id} departments={detail.departments} onOpenTeam={(department, team) => { setDepartmentId(String(department)); setTeamId(String(team)); openStep('tasks'); }} />}
+                {step === 'roles' && detail.role === 'owner' && <WorkspaceRoles workspace={selected!} members={detail.members} departments={detail.departments} />}
                 {step === 'members' && admin && <FormSection title="Members and roles" description="Invite people first, then approve their requests and choose their access.">
                     <div className="workspace-invite-guide"><span className="workspace-guide-icon"><MailPlus size={21} /></span><div><strong>How people join</strong><p>Generate a code and share it with one person. They sign up or log in, open Workspaces, and enter it under Join your team. Approve their request here, then assign their role. Each code is single-use and expires after 7 days. Codes are not emailed automatically.</p></div></div>
                     <div><button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void run<{ code: string }>(`${base}/invitations`, {}).then(result => { if (result?.data) setInvite(result.data.code); }); }}>Create invitation code</button></div>
@@ -171,26 +177,26 @@ export default function Workspaces() {
                     {!detail.departments.length ? <div className="workspace-empty"><Network size={24} /><strong>Create your first department</strong><p>{admin ? 'For example: Engineering, Design or Operations. You can add teams next.' : 'Your workspace admin will add you to a department and team.'}</p>{structureView === 'teams' && admin && <button type="button" className="btn btn-primary" onClick={() => setStructureView('departments')}>Create a department</button>}</div> : <>
                         <label className="workspace-picker">Department<SelectField aria-label="Select department" value={String(department?.id || '')} onChange={event => { setDepartmentId(event.target.value); setTeamId(''); }}>{detail.departments.map(item => <option value={String(item.id)} key={item.id}>{item.name}</option>)}</SelectField></label>
                         {department && <><div className="workspace-context"><Building2 size={18} /><div><strong>{department.name}</strong><p>{department.teams.length} teams · {department.members.length} people</p></div></div>
-                        {structureView === 'departments' ? <>{department.can_manage ? <Grants title="Department members" roster={department.members} directory={detail.members} path={`${base}/grants/department/${department.id}`} elevated="manager" allowElevated={Boolean(admin)} busy={busy} save={save} /> : <p>{department.members.map(item => `${item.first_name} ${item.last_name}`).join(', ') || 'Your department membership is managed by an administrator.'}</p>}<div className="workspace-next-hint"><p>Department members are ready to be added to a team.</p><button type="button" className="btn btn-primary" onClick={() => setStructureView('teams')}>Next: Teams & members <ArrowRight size={14} /></button></div></> : <>
+                        {structureView === 'departments' ? <>{(department.can_manage || department.can_grant_members) ? <Grants title="Department members" roster={department.members} directory={detail.members} path={`${base}/grants/department/${department.id}`} elevated="manager" allowElevated={Boolean(admin)} busy={busy} save={save} /> : <p>{department.members.map(item => `${item.first_name} ${item.last_name}`).join(', ') || 'Your department membership is managed by an administrator.'}</p>}<div className="workspace-next-hint"><p>Department members are ready to be added to a team.</p><button type="button" className="btn btn-primary" onClick={() => setStructureView('teams')}>Next: Teams & members <ArrowRight size={14} /></button></div></> : <>
                         {department.can_manage && <NameForm label="New team name" qa busy={busy} onSave={(name, is_qa) => save(`${base}/departments/${department.id}/teams`, { name, is_qa })} />}
-                        {!department.teams.length ? <div className="workspace-empty"><UsersRound size={22} /><strong>No teams in this department yet</strong><p>Create a team above, then add the people who will work together.</p></div> : <><label className="workspace-picker">Team<SelectField aria-label="Select team" value={String(team?.id || '')} onChange={event => setTeamId(event.target.value)}>{department.teams.map(item => <option key={item.id} value={String(item.id)}>{item.name}{item.is_qa ? ' (QA)' : ''}</option>)}</SelectField></label>{team && (team.can_manage ? <Grants title={`${team.name} members`} roster={team.members} directory={detail.members} path={`${base}/grants/team/${team.id}`} elevated="lead" allowElevated={team.can_grant_lead} busy={busy} save={save} /> : <p>{team.members.map(member => `${member.first_name} ${member.last_name}`).join(', ') || 'No team members yet.'}</p>)}</>}
+                        {!department.teams.length ? <div className="workspace-empty"><UsersRound size={22} /><strong>No teams in this department yet</strong><p>Create a team above, then add the people who will work together.</p></div> : <><label className="workspace-picker">Team<SelectField aria-label="Select team" value={String(team?.id || '')} onChange={event => setTeamId(event.target.value)}>{department.teams.map(item => <option key={item.id} value={String(item.id)}>{item.name}{item.is_qa ? ' (QA)' : ''}</option>)}</SelectField></label>{team && ((team.can_manage || team.can_grant_members) ? <Grants title={`${team.name} members`} roster={team.members} directory={detail.members} path={`${base}/grants/team/${team.id}`} elevated="lead" allowElevated={team.can_grant_lead} busy={busy} save={save} /> : <p>{team.members.map(member => `${member.first_name} ${member.last_name}`).join(', ') || 'No team members yet.'}</p>)}</>}
                         </>}</>}
                     </>}
                 </FormSection>}
                 {step === 'hours' && <FormSection title="Working hours" description="Choose whose schedule you want to manage. Team hours are shared unless an individual override is set.">
                     <div className="hours-scope" role="group" aria-label="Working hours scope">
                         <button type="button" className={hoursScope === 'team' ? 'is-active' : ''} onClick={() => setHoursScope('team')}>{team?.self_member_id && !team.can_manage ? 'My working hours' : 'Team schedule'}</button>
-                        {team?.can_manage && <button type="button" className={hoursScope === 'member' ? 'is-active' : ''} onClick={() => setHoursScope('member')}>Individual hours</button>}
-                        {admin && <button type="button" className={hoursScope === 'workspace' ? 'is-active' : ''} onClick={() => setHoursScope('workspace')}>Workspace defaults</button>}
-                        {department?.can_manage && <button type="button" className={hoursScope === 'department' ? 'is-active' : ''} onClick={() => setHoursScope('department')}>Department defaults</button>}
+                        {(team?.can_manage || team?.can_schedule) && <button type="button" className={hoursScope === 'member' ? 'is-active' : ''} onClick={() => setHoursScope('member')}>Individual hours</button>}
+                        {(admin || detail.can_schedule) && <button type="button" className={hoursScope === 'workspace' ? 'is-active' : ''} onClick={() => setHoursScope('workspace')}>Workspace defaults</button>}
+                        {(department?.can_manage || department?.can_schedule) && <button type="button" className={hoursScope === 'department' ? 'is-active' : ''} onClick={() => setHoursScope('department')}>Department defaults</button>}
                     </div>
                     <p className="workspace-muted">Your own availability stays in <WorkspaceLink to="/slotsetting">Working hours</WorkspaceLink>. Workspace policies apply to team scheduling.</p>
                     {hoursScope !== 'workspace' && detail.departments.length > 0 && <label className="workspace-picker">Department<SelectField aria-label="Select department for working hours" value={String(department?.id || '')} onChange={event => { setDepartmentId(event.target.value); setTeamId(''); setHoursScope('team'); }}>{detail.departments.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</SelectField></label>}
                     {(hoursScope === 'team' || hoursScope === 'member') && department && department.teams.length > 0 && <label className="workspace-picker">Team<SelectField aria-label="Select team for working hours" value={String(team?.id || '')} onChange={event => { setTeamId(event.target.value); setHoursScope('team'); }}>{department.teams.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</SelectField></label>}
-                    {hoursScope === 'workspace' && admin && <TeamHours key={`workspace-${detail.workspace.id}`} workspace={detail.workspace.id} scope="workspace" scopeId={detail.workspace.id} canManage busy={busy} save={save} />}
-                    {hoursScope === 'department' && department?.can_manage && <TeamHours key={`department-${department.id}`} workspace={detail.workspace.id} scope="department" scopeId={department.id} canManage busy={busy} save={save} />}
-                    {hoursScope === 'team' && department && team && <TeamHours key={`team-${team.id}`} workspace={detail.workspace.id} department={department.id} team={team.id} selfMemberId={team.self_member_id} canManage={team.can_manage} busy={busy} save={save} />}
-                    {hoursScope === 'member' && team?.can_manage && <MemberHours key={team.id} workspace={detail.workspace.id} team={team} busy={busy} save={save} />}
+                    {hoursScope === 'workspace' && (admin || detail.can_schedule) && <TeamHours key={`workspace-${detail.workspace.id}`} workspace={detail.workspace.id} scope="workspace" scopeId={detail.workspace.id} canManage busy={busy} save={save} />}
+                    {hoursScope === 'department' && department && (department.can_manage || department.can_schedule) && <TeamHours key={`department-${department.id}`} workspace={detail.workspace.id} scope="department" scopeId={department.id} canManage busy={busy} save={save} />}
+                    {hoursScope === 'team' && department && team && <TeamHours key={`team-${team.id}`} workspace={detail.workspace.id} department={department.id} team={team.id} selfMemberId={team.self_member_id} canManage={Boolean(team.can_manage || team.can_schedule)} busy={busy} save={save} />}
+                    {hoursScope === 'member' && team && (team.can_manage || team.can_schedule) && <MemberHours key={team.id} workspace={detail.workspace.id} team={team} busy={busy} save={save} />}
                     {(hoursScope === 'team' || hoursScope === 'member') && !team && <div className="workspace-empty"><UsersRound size={24} /><strong>No team available</strong><p>Ask a workspace admin to add you to a team, or create a team in Departments & Teams.</p></div>}
                 </FormSection>}
                 {step === 'tasks' && <FormSection title="Team tasks" description="Choose a team to view or assign its work.">

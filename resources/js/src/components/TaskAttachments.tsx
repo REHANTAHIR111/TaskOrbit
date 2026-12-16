@@ -4,7 +4,7 @@ import { Api } from '../pages/api/Api';
 import './TaskAttachments.css';
 
 type Attachment = { id: number; original_name: string; size: number };
-export default function TaskAttachments({ taskId }: { taskId: number }) {
+export default function TaskAttachments({ taskId, readOnly = false }: { taskId: number; readOnly?: boolean }) {
     const [files, setFiles] = useState<Attachment[] | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -40,5 +40,5 @@ export default function TaskAttachments({ taskId }: { taskId: number }) {
         try { const response = await fetch(`${endpoint}/${file.id}`, { method: 'DELETE', headers }); if (!response.ok) throw new Error(); await load(); }
         catch { setError('Unable to remove the attachment.'); } finally { setBusy(false); }
     };
-    return <section className="task-attachments"><h4><Paperclip size={16} /> Attachments</h4><p>Images and documents, up to 10 MB each.</p>{error && <p role="alert">{error}</p>}{files === null ? <p role="status">Loading attachments…</p> : files.length ? <ul>{files.map(file => <li key={file.id}><a href={`${endpoint}/${file.id}`}>{file.original_name}</a><span>{Math.ceil(file.size / 1024)} KB</span><button type="button" disabled={busy} onClick={() => void remove(file)}>Remove</button></li>)}</ul> : <p>No files attached yet.</p>}<label className="btn btn-outline-secondary">{busy ? 'Uploading…' : 'Add files'}<input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={event => void upload(event)} hidden /></label></section>;
+    return <section className="task-attachments"><h4><Paperclip size={16} /> Attachments</h4><p>Images and documents, up to 10 MB each.</p>{error && <p role="alert">{error}</p>}{files === null ? <p role="status">Loading attachments…</p> : files.length ? <ul>{files.map(file => <li key={file.id}><a href={`${endpoint}/${file.id}`}>{file.original_name}</a><span>{Math.ceil(file.size / 1024)} KB</span>{!readOnly && <button type="button" disabled={busy} onClick={() => void remove(file)}>Remove</button>}</li>)}</ul> : <p>No files attached yet.</p>}{!readOnly && <label className="btn btn-outline-secondary">{busy ? 'Uploading…' : 'Add files'}<input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={event => void upload(event)} hidden /></label>}</section>;
 }

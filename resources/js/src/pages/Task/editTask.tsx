@@ -49,6 +49,9 @@ const EditTask = (props: any) => {
     const [workflowEnabled, setWorkflowEnabled] = useState(false);
     const [workflowOpen, setWorkflowOpen] = useState(false);
     const [workflowState, setWorkflowState] = useState('');
+    const [canEditTask, setCanEditTask] = useState(true);
+    const [canScheduleTask, setCanScheduleTask] = useState(true);
+    const [canCompleteTask, setCanCompleteTask] = useState(true);
     const [completed, setCompleted] = useState(false);
     const [completionBusy, setCompletionBusy] = useState(false);
     const [name, setName] = useState<any>('');
@@ -119,6 +122,9 @@ const EditTask = (props: any) => {
             setWorkflowEnabled(Boolean(responseJson?.workflow_enabled));
             setWorkflowState(responseJson?.workflow_state || '');
             setTeamMembers(responseJson?.team_members || []);
+            setCanEditTask(!teamPath || responseJson?.can_edit !== false);
+            setCanScheduleTask(!teamPath || responseJson?.can_schedule !== false);
+            setCanCompleteTask(!teamPath || responseJson?.can_complete !== false);
             setSelfMemberId(responseJson?.self_member_id || null);
             setScheduleHash(responseJson?.schedule_hash || '');
             setScheduleTimezone(responseJson?.schedule_timezone || '');
@@ -498,6 +504,8 @@ const EditTask = (props: any) => {
     }
 
 
+    if (teamPath && loadedId === id && !loadFailed && !canEditTask) return <div className="orbit-editor task-editor">{live.notice}<Link className="editor-back" to={backPath}>Team tasks</Link><PageHeading title={name || 'Task details'} description="You can view this task within your granted scope." /><FormSection title="Task details"><div className="task-progress-grid"><div><label>Progress</label><p>{completed ? 'Completed' : 'Pending'}</p></div><div><label>Estimated work</label><p>{hours} hours</p></div><div><label>Due date</label><p>{dueDate || 'No deadline'}</p></div></div><p className="workspace-muted">{description || 'No description provided.'}</p>{teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-view-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>Assignee changes save immediately.</small></div>}{workflowEnabled ? <button className="btn btn-outline-secondary" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : canCompleteTask && <button className="btn btn-outline-secondary" disabled={completionBusy} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(`${teamPath}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Reopen task' : 'Complete task'}</button>}</FormSection><FormSection title="Files"><TaskAttachments taskId={Number(id)} readOnly /></FormSection><Dialog open={workflowOpen} onClose={() => setWorkflowOpen(false)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><DialogTitle>Workflow & QA</DialogTitle><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowOpen(false)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowOpen && <WorkflowPanel workspace={Number(workspace)} team={Number(team)} task={Number(id)} onChanged={getData} />}</div></DialogPanel></Dialog></div>;
+
     return (
         <>
             <div className="orbit-editor task-editor task-editor-edit" onChangeCapture={live.markDirty} onClickCapture={live.markDirty}>{live.notice}
@@ -508,10 +516,10 @@ const EditTask = (props: any) => {
                 {loadFailed && <LoadError message="Unable to load this task." retry={getData} />}
                 {!loadFailed && loadedId !== id && <ScreenLoading />}
                 {!loadFailed && loadedId === id && <>
-                <div className="orbit-editor-grid">
+                <fieldset disabled={!canEditTask} className="orbit-editor-grid" style={{ minWidth: 0 }}>{!canEditTask && <p className="orbit-notice">You have read-only access to this task.</p>}
                     <div className="orbit-editor-main">
                     <FormSection title="Task details">
-                        <div className="task-progress-grid"><div className="task-progress-field"><label>Progress</label>{workflowEnabled ? <button type="button" className="btn btn-outline-secondary task-progress-button" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : <button type="button" className="btn btn-outline-secondary task-progress-button" disabled={completionBusy} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(teamPath ? `${teamPath}/completion` : `task/${id}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update task progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Completed · Reopen task' : 'Pending · Complete task'}</button>}<small>{workflowEnabled ? 'Use workflow actions to change QA progress.' : 'Progress changes save immediately.'}</small></div>
+                        <div className="task-progress-grid"><div className="task-progress-field"><label>Progress</label>{workflowEnabled ? <button type="button" className="btn btn-outline-secondary task-progress-button" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : <button type="button" className="btn btn-outline-secondary task-progress-button" disabled={completionBusy || !canCompleteTask} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(teamPath ? `${teamPath}/completion` : `task/${id}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update task progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Completed · Reopen task' : 'Pending · Complete task'}</button>}<small>{workflowEnabled ? 'Use workflow actions to change QA progress.' : 'Progress changes save immediately.'}</small></div>
                         {teamPath && teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-edit-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>{assigneeBusy ? 'Saving assignee…' : 'Assignee changes save immediately.'}</small></div>}</div>
                         <div className="orbit-field-grid">
                             <div className="w-full">
@@ -529,7 +537,7 @@ const EditTask = (props: any) => {
                             <div className="w-full">
                                 <label htmlFor="hours" className="mb-1">Duration (hours)</label>
                                 <input
-                                    id="hours"
+                                    id="hours" disabled={!canScheduleTask}
                                     type="number"
                                     name="hours"
                                     value={hours}
@@ -558,7 +566,7 @@ const EditTask = (props: any) => {
                     <FormSection title="Files"><TaskAttachments taskId={Number(id)} /></FormSection>
                     {teamPath && <p className="orbit-notice">Team scheduling checks availability without moving other tasks.{scheduleTimezone && ` Times use ${scheduleTimezone}.`}</p>}
                     {teamPath && savedTimezone && scheduleTimezone && savedTimezone !== scheduleTimezone && <p className="orbit-notice">The saved schedule uses {savedTimezone}. New scheduling uses {scheduleTimezone}; enter dates and times in the current timezone when changing the schedule.</p>}
-                    <FormSection title="Scheduling window">
+                    <fieldset disabled={!canScheduleTask} style={{ minWidth: 0 }}><FormSection title="Scheduling window">
                         <div className="orbit-field-grid">
                             <div className="w-full">
                                 <label htmlFor="startDate" className="mb-1">Start Date</label>
@@ -616,7 +624,7 @@ const EditTask = (props: any) => {
                         </div>
 
                         {teamPath && !willAutoSchedule && <RepeatedHourFields start={startOccurrence} end={endOccurrence} onStart={setStartOccurrence} onEnd={setEndOccurrence} />}
-                    </FormSection>
+                    </FormSection></fieldset>
                     </div>
                     <aside className="orbit-editor-aside">
                         <FormSection title="Current schedule" description={`${formatHours(segments.reduce((sum, segment) => sum + Number(segment.allocated_minutes || 0), 0))} allocated`}>
@@ -631,7 +639,7 @@ const EditTask = (props: any) => {
                             ) : <p className="editor-muted">This task has no saved schedule.</p>}
                         </FormSection>
                         <FormSection title="Scheduling and priority">
-                        {teamPath && <div className="task-scheduling-mode"><label htmlFor="team-edit-schedule-mode">Scheduling mode</label><SelectField id="team-edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => setAutoSchedule(event.target.value === 'automatic')}><option value="manual">Manual scheduling</option><option value="automatic">Automatic scheduling</option></SelectField></div>}
+                        {teamPath && <div className="task-scheduling-mode"><label htmlFor="team-edit-schedule-mode">Scheduling mode</label><SelectField disabled={!canScheduleTask} id="team-edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => setAutoSchedule(event.target.value === 'automatic')}><option value="manual">Manual scheduling</option><option value="automatic">Automatic scheduling</option></SelectField></div>}
                         {!teamPath && <><div className="orbit-setting-toggle">
 
                                 <input
@@ -689,10 +697,10 @@ const EditTask = (props: any) => {
                         </FormSection>
 
                     </aside>
-                </div>
+                </fieldset>
                 <footer className="orbit-editor-actions task-editor-footer" aria-busy={saving}>
                     <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => navigate(backPath)}>Cancel</button>
-                    <button type="button" className="btn btn-primary" disabled={saving || assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} onClick={async () => {
+                    <button type="button" className="btn btn-primary" disabled={!canEditTask || saving || assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} onClick={async () => {
                         if (saving || assigneeBusy) return;
                         setSaving(true);
                         try {

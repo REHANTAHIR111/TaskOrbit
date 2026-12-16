@@ -1,3 +1,4 @@
+import MyRoles from '../MyRoles';
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Dialog, DialogPanel, DialogTitle, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -65,7 +66,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                 <Menu>
                     <MenuButton className="orbit-account-trigger" aria-label="Account menu"><span className="orbit-avatar" aria-hidden="true">{initials}</span></MenuButton>
                     <MenuItems anchor={{ to: 'bottom end', gap: 9, padding: 12 }} portal className="orbit-account-menu">
-                        <div className="orbit-account-profile"><strong>{name}</strong>{email && <small>{email}</small>}</div>
+                        <div className="orbit-account-profile"><strong>{name}</strong>{email && <small>{email}</small>}<MyRoles compact /></div>
                         <MenuItem><WorkspaceLink to="/settings/profile"><Icon name="user" size={16} /> Profile settings</WorkspaceLink></MenuItem>
                         <MenuItem><button type="button" onClick={signOut}><IconLogout className="h-4 w-4" /> Sign out</button></MenuItem>
                     </MenuItems>

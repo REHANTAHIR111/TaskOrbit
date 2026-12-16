@@ -1,3 +1,4 @@
+import MyRoles from '../components/MyRoles';
 import { useRealtimeForm } from '../components/Workspace';
 import FontIcon from '../components/FontIcon';
 import { faFloppyDisk } from '@fortawesome/free-regular-svg-icons';
@@ -70,6 +71,7 @@ export default function ProfileSettings() {
                     <div><dt>Email address</dt><dd>{email}</dd></div>
                 </dl>
             </FormSection>
+            <FormSection title="My roles & access" description="Your active workspace roles and the teams or departments where they apply."><MyRoles /></FormSection>
             <FormSection title="Contact information" description="Confirm your current password to save a new number.">
                 <form onSubmit={save} onChangeCapture={live.markDirty} onClickCapture={live.markDirty} noValidate aria-busy={saving}>
                     {feedback && <p className="profile-feedback" role={feedback.success ? 'status' : 'alert'}>{feedback.message}</p>}

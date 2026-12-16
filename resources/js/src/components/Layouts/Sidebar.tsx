@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import MyRoles from '../MyRoles';
+import { useEffect, useId, useState } from 'react';
 import { LayoutDashboard, ClipboardList, CheckCircle2, History, UsersRound, Network, CalendarClock, GitBranch, Bell, UserRound, Timer, ArrowLeft } from 'lucide-react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -20,6 +21,13 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
     const currentPanel = activePanel(location.search);
     const workspaceId = new URLSearchParams(location.search).get('workspace') || window.sessionStorage.getItem('taskorbit.selected-workspace');
     const workspaceMode = location.pathname === '/workspaces' && Boolean(workspaceId) && !new URLSearchParams(location.search).has('choose');
+    const [workspaceRole, setWorkspaceRole] = useState('');
+    useEffect(() => {
+        setWorkspaceRole('');
+        const update = (event: Event) => { const detail = (event as CustomEvent).detail; if (String(detail?.workspace) === workspaceId) setWorkspaceRole(detail.role || ''); };
+        window.addEventListener('taskorbit:workspace-access', update);
+        return () => window.removeEventListener('taskorbit:workspace-access', update);
+    }, [workspaceId]);
     const workspaceSection = new URLSearchParams(location.search).get('section') || 'overview';
     const workspaceNavGroups = [
         { title: 'WORKSPACE', items: [
@@ -30,6 +38,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
         ]},
         { title: 'TEAM SETTINGS', items: [
             { id: 'members', label: 'People & roles', icon: UsersRound },
+            ...(workspaceRole === 'owner' ? [{ id: 'roles', label: 'Custom roles', icon: UsersRound }] : []),
             { id: 'structure', label: 'Departments & teams', icon: Network },
             { id: 'hours', label: 'Scheduling & availability', icon: CalendarClock },
             { id: 'workflow', label: 'Workflow & QA rules', icon: GitBranch },
@@ -71,7 +80,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             </div>
             <WorkspaceLink to="/settings/profile" onClick={onDismiss} className="orbit-rail-profile" aria-label="Profile settings" title={compact ? 'Profile settings' : undefined}>
                 <span className="orbit-avatar" aria-hidden="true">{initials}</span>
-                <span className="orbit-rail-account"><strong>{name}</strong><small>My account</small></span>
+                <span className="orbit-rail-account"><strong>{name}</strong><MyRoles sidebar /></span>
             </WorkspaceLink>
             <OverlayScrollbarsComponent element="nav" className="orbit-navigation" aria-label="Workspace navigation" defer options={{ scrollbars: { theme: "os-theme-taskorbit", visibility: "auto", autoHide: "scroll", autoHideDelay: 850, dragScroll: true, clickScroll: true } }}>
                 {workspaceMode ? <>

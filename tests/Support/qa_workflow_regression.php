@@ -17,6 +17,7 @@ config(['database.default' => 'sqlite', 'database.connections.sqlite.database' =
 DB::purge('sqlite');
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Refusing to use a persistent database.');
 foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php', '2026_12_10_000001_create_workspace_qa_workflows.php'] as $file) (require __DIR__.'/../../database/migrations/'.$file)->up();
+(require __DIR__.'/../../database/migrations/2026_12_16_000001_create_workspace_custom_roles.php')->up();
 foreach ([1 => 'owner', 2 => 'developer', 3 => 'qa-lead', 4 => 'reviewer', 5 => 'outsider', 6 => 'teammate'] as $id => $name) DB::table('users')->insert(['id' => $id, 'first_name' => $name, 'last_name' => 'Test', 'email' => $name.'@example.test', 'password' => Hash::make('Example-pass-1')]);
 DB::table('workspaces')->insert([['id' => 1, 'name' => 'Engineering'], ['id' => 2, 'name' => 'Other']]);
 foreach ([1, 2, 3, 4, 6] as $id) DB::table('workspace_memberships')->insert(['workspace_id' => 1, 'user_id' => $id, 'role' => $id === 1 ? 'owner' : 'member', 'status' => 'active']);
@@ -67,6 +68,13 @@ $call(2, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'e
 $call(3, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 2, 'expected_version' => $state['version']], 422);
 $state = $call(3, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']]);
 $call(5, 'GET', $task, [], 404);
+
+$coordinator = $call(1, 'POST', $base.'/roles', ['name' => 'QA Coordinator', 'scope_type' => 'team', 'permissions' => ['tasks.view', 'qa.assign'], 'expected_version' => 0])['id'];
+$call(1, 'POST', $base.'/roles/'.$coordinator.'/grants', ['user_id' => 6, 'scope_id' => 2, 'expected_version' => 1]);
+$call(6, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']]);
+$call(6, 'POST', $task, ['state' => 'approved', 'expected_version' => $state['version']], 403);
+$call(1, 'POST', $base.'/roles/'.$coordinator.'/grants', ['user_id' => 6, 'scope_id' => 2, 'expected_version' => 1, 'revoke' => true]);
+$call(6, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']], 404);
 $queue = $call(4, 'GET', $base.'/qa'); $check($queue['total'] === 1, 'Reviewer sees formally assigned QA work.');
 $transition(4, 'in_review');
 $call(4, 'POST', $task, ['state' => 'rejected', 'expected_version' => $state['version'], 'feedback' => '   '], 422);
@@ -76,6 +84,11 @@ $transition(2, 'in_progress'); $transition(2, 'ready'); $transition(2, 'in_revie
 $check($state['review']['round'] === 2 && $state['review']['reviewer_id'] === null, 'Resubmission creates a new independent review round.');
 $state = $call(3, 'POST', $base.'/qa/reviews/'.$state['review']['id'].'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']]);
 $transition(4, 'approved', 'Verified the fix.');
+$submitter = $call(1, 'POST', $base.'/roles', ['name' => 'Submission Coordinator', 'scope_type' => 'team', 'permissions' => ['tasks.view', 'qa.submit'], 'expected_version' => 0])['id'];
+$call(1, 'POST', $base.'/roles/'.$submitter.'/grants', ['user_id' => 6, 'scope_id' => 1, 'expected_version' => 1]);
+$call(6, 'POST', $task, ['state' => 'completed', 'expected_version' => $state['version']], 403);
+$call(1, 'POST', $base.'/roles/'.$submitter.'/grants', ['user_id' => 6, 'scope_id' => 1, 'expected_version' => 1, 'revoke' => true]);
+
 $check(DB::table('task')->where('id', 100)->value('completed_at') === null, 'Manual completion rule keeps approval separate from completion.');
 $transition(2, 'completed');
 $check(DB::table('task')->where('id', 100)->value('completed_at') !== null, 'Approved work can be completed.');

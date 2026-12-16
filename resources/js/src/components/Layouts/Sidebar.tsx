@@ -94,7 +94,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
                             <WorkspaceLink to="/slotsetting" onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><Timer size={18} /></span><span className="orbit-nav-label">Working hours</span></WorkspaceLink>
                         </div>
                     </section>
-                </> : {groups.map(group => {
+                </> : groups.map(group => {
                     const expanded = compact || !closed.includes(group.id);
                     const id = groupId + group.id;
                     return (

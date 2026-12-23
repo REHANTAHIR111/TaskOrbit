@@ -28,7 +28,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
     const { name, email, initials, signOut } = useWorkspaceAccount();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
-    const current = commands.find(item => item.path === pathname) ?? { title: 'Edit task', description: 'Update task details and review schedule changes' };
+    const current = pathname === '/settings/task-options' ? { title: 'Task options', description: 'Custom fields and reusable templates' } : commands.find(item => item.path === pathname) ?? { title: 'Edit task', description: 'Update task details and review schedule changes' };
     const results = commands.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()));
 
     const close = () => {
@@ -72,7 +72,7 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                     </MenuItems>
                 </Menu>
             </div>
-            <Dialog open={open} onClose={close} className="orbit-command">
+            <Dialog transition open={open} onClose={close} className="orbit-command">
                 <DialogPanel className="orbit-command-panel">
                     <DialogTitle className="sr-only">TaskOrbit command menu</DialogTitle>
                     <Combobox immediate onChange={(path: string | null) => {

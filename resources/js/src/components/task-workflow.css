@@ -46,3 +46,6 @@
 .qa-pagination > div { display: flex; gap: 8px; }
 @media(max-width:900px) { .qa-queue-row { grid-template-columns: 1fr auto; gap: 12px; } }
 @media(max-width:480px) { .qa-workflow, .qa-settings { padding: 16px; } .qa-queue-row { grid-template-columns: 1fr; } .qa-pagination { align-items: start; flex-direction: column; } .qa-review-assignment label { min-width: 100%; } }
+
+.qa-evidence { border-top: 1px solid var(--to-line); padding-top: 16px; display: grid; gap: 12px; }
+.qa-evidence h4 { margin: 0; color: var(--to-ink); font-size: 13px; font-weight: 650; }

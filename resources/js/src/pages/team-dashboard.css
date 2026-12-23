@@ -42,3 +42,5 @@
 .team-dashboard-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .team-dashboard-filters label { min-width: 0; display: grid; gap: 7px; }
 @container (max-width: 680px) { .team-dashboard-filters { grid-template-columns: minmax(0, 1fr); } }
+
+.team-capacity-metrics { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }

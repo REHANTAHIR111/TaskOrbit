@@ -34,6 +34,22 @@ class WorkspaceController extends Controller
         DB::table('workspace_events')->insert(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => $action, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now()]);
     }
 
+    private function notifyMembers(int $workspace, int $actor, string $action, string $title, array $recipients, array $details = []): void
+    {
+        app(\App\Services\RealtimeUpdates::class)->publish(array_values(array_unique(array_merge([$actor], $recipients, app(\App\Services\RealtimeUpdates::class)->recipients($actor)))), 'data.changed');
+        if (!app(\App\Services\WorkspaceNotificationService::class)->installed()) return;
+        $person = DB::table('users')->where('id', $actor)->first(\Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url') ? ['first_name', 'last_name', 'avatar_url'] : ['first_name', 'last_name']);
+        $name = trim(($person->first_name ?? '').' '.($person->last_name ?? ''));
+        $event = DB::table('workspace_events')->insertGetId(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => $action, 'details' => json_encode($details, JSON_THROW_ON_ERROR), 'created_at' => now()]);
+        $sent = [];
+        foreach (array_unique(array_map('intval', $recipients)) as $recipient) {
+            if ($recipient === $actor) continue;
+            DB::table('workspace_notifications')->insert(['workspace_id' => $workspace, 'event_id' => $event, 'task_id' => null, 'recipient_id' => $recipient, 'channel' => 'in_app', 'category' => 'membership', 'title' => $title, 'data' => json_encode(['action' => $action, 'actor_id' => $actor, 'actor_name' => $name, 'actor_avatar' => $person->avatar_url ?? null, 'workspace_id' => $workspace, 'link' => $action === 'membership_revoked' ? '/workspaces?choose=1' : '/workspaces?section=members&workspace='.$workspace] + $details, JSON_THROW_ON_ERROR), 'delivery_status' => 'ready', 'attempts' => 0, 'available_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            $sent[] = $recipient;
+        }
+        if ($sent) app(\App\Services\RealtimeUpdates::class)->publish($sent, 'notifications.changed');
+    }
+
     private function locked(int $workspace, callable $callback)
     {
         return DB::transaction(function () use ($workspace, $callback) {
@@ -52,12 +68,23 @@ class WorkspaceController extends Controller
     {
         $data = $request->validate(['name' => 'required|string|max:100']);
         $actor = (int) $request->user()->id;
-        return DB::transaction(function () use ($data, $actor) {
+        $firstWorkspace = !DB::table('workspace_memberships')->where('user_id', $actor)->where('status', 'active')->exists();
+        $response = DB::transaction(function () use ($data, $actor) {
             $id = DB::table('workspaces')->insertGetId(['name' => $data['name'], 'created_at' => now(), 'updated_at' => now()]);
             DB::table('workspace_memberships')->insert(['workspace_id' => $id, 'user_id' => $actor, 'role' => 'owner', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
             $this->audit($id, $actor, 'workspace_created', ['name' => $data['name']]);
             return response()->json(['success' => true, 'data' => ['id' => $id]], 201);
         });
+        if ($firstWorkspace && $request->user()->email) {
+            try {
+                \Illuminate\Support\Facades\Mail::send('emails.first-workspace', ['workspaceName' => $data['name'], 'userName' => $request->user()->first_name ?? $request->user()->name ?? 'there'], function ($message) use ($request) {
+                    $message->to($request->user()->email)->subject('Your first TaskOrbit workspace is ready');
+                });
+            } catch (\Throwable $exception) {
+                \Illuminate\Support\Facades\Log::warning('First workspace email failed.', ['user_id' => $actor, 'exception' => get_class($exception)]);
+            }
+        }
+        return $response;
     }
 
     public function show(Request $request, int $workspace)
@@ -75,9 +102,8 @@ class WorkspaceController extends Controller
             foreach ($teams as $team) {
                 $teamRole = DB::table('team_memberships')->where('team_id', $team->id)->where('user_id', $actor)->value('role');
                 $customPermissions = app(\App\Services\WorkspaceRoles::class)->permissions($workspace, $team->id, $actor);
-                if (!$manageDepartment && !$teamRole && !in_array('tasks.view', $customPermissions, true)) continue;
+                if (!$manageDepartment && !$teamRole && !in_array('tasks.view', $customPermissions, true) && !in_array('reports.view', $customPermissions, true)) continue;
                 $team->permissions = $customPermissions;
-                $team->can_report = $manageDepartment || $teamRole === 'lead' || in_array('reports.view', $customPermissions, true);
                 $team->can_report = $manageDepartment || $teamRole === 'lead' || in_array('reports.view', $customPermissions, true);
                 $team->can_view_all = $manageDepartment || $teamRole === 'lead' || in_array('tasks.view', $customPermissions, true);
                 $team->can_assign = $manageDepartment || $teamRole === 'lead' || in_array('tasks.assign', $customPermissions, true);
@@ -142,6 +168,47 @@ class WorkspaceController extends Controller
         });
     }
 
+    public function inviteEmail(Request $request, int $workspace)
+    {
+        $data = $request->validate(['email' => ['required', 'email', 'max:254']]);
+        $actor = (int) $request->user()->id;
+        $this->manage($workspace, $actor);
+        $workspaceName = DB::table('workspaces')->where('id', $workspace)->value('name');
+        abort_unless($workspaceName, 404);
+        $token = Str::random(48);
+        $recipient = $data['email'];
+        $existingUser = DB::table('users')->where('email', $recipient)->value('id');
+        abort_if($existingUser && DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $existingUser)->where('status', 'active')->exists(), 422, 'This person is already in the workspace.');
+        DB::transaction(function () use ($workspace, $actor, $token) {
+            DB::table('workspace_invitations')->insert(['workspace_id' => $workspace, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7), 'created_at' => now()]);
+        });
+        try {
+            \Illuminate\Support\Facades\Mail::send('emails.workspace-invitation', ['workspaceName' => $workspaceName, 'code' => $token, 'senderName' => trim(($request->user()->first_name ?? '').' '.($request->user()->last_name ?? '')) ?: ($request->user()->name ?? 'A teammate')], function ($message) use ($recipient, $workspaceName) {
+                $message->to($recipient)->subject('Invitation to join '.$workspaceName.' on TaskOrbit');
+            });
+        } catch (\Throwable $exception) {
+            DB::table('workspace_invitations')->where('workspace_id', $workspace)->where('token_hash', hash('sha256', $token))->delete();
+            \Illuminate\Support\Facades\Log::warning('Workspace invitation email failed.', ['workspace_id' => $workspace, 'exception' => get_class($exception)]);
+            return response()->json(['success' => false, 'message' => 'Invitation email could not be sent. Please try again.'], 503);
+        }
+        $this->audit($workspace, $actor, 'invitation_emailed', []);
+        $recipientUser = $existingUser ? (object) ['id' => $existingUser] : null;
+        if ($recipientUser && app(\App\Services\WorkspaceNotificationService::class)->installed()) {
+            try {
+                DB::transaction(function () use ($workspace, $actor, $recipientUser, $workspaceName, $token) {
+                $event = DB::table('workspace_events')->insertGetId(['workspace_id' => $workspace, 'actor_id' => $actor, 'action' => 'workspace_invited', 'details' => json_encode(['recipient_id' => $recipientUser->id], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+                $sender = DB::table('users')->where('id', $actor)->first(\Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url') ? ['first_name', 'last_name', 'avatar_url'] : ['first_name', 'last_name']);
+                $senderName = trim(($sender->first_name ?? '').' '.($sender->last_name ?? ''));
+                DB::table('workspace_notifications')->insert(['workspace_id' => $workspace, 'event_id' => $event, 'task_id' => null, 'recipient_id' => $recipientUser->id, 'channel' => 'in_app', 'category' => 'invitation', 'title' => $senderName.' invited you to '.$workspaceName, 'data' => json_encode(['action' => 'workspace_invited', 'actor_id' => $actor, 'actor_name' => $senderName, 'actor_avatar' => $sender->avatar_url ?? null, 'workspace_name' => $workspaceName, 'code' => $token, 'link' => '/workspaces?section=members&workspace='.$workspace], JSON_THROW_ON_ERROR), 'delivery_status' => 'ready', 'attempts' => 0, 'available_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+                app(\App\Services\RealtimeUpdates::class)->publish([(int) $recipientUser->id], 'notifications.changed');
+                });
+            } catch (\Throwable $exception) {
+                \Illuminate\Support\Facades\Log::warning('Invitation email sent but in-app alert failed.', ['workspace_id' => $workspace, 'exception' => get_class($exception)]);
+            }
+        }
+        return response()->json(['success' => true, 'message' => 'Invitation email sent.', 'data' => ['code' => $token]], 201);
+    }
+
     public function join(Request $request)
     {
         $data = $request->validate(['code' => 'required|string|size:48|alpha_num:ascii']);
@@ -157,6 +224,9 @@ class WorkspaceController extends Controller
             DB::table('workspace_memberships')->updateOrInsert(['workspace_id' => $workspace, 'user_id' => $actor], ['role' => 'member', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
             DB::table('workspace_invitations')->where('id', $invite->id)->update(['used_at' => now(), 'used_by' => $actor]);
             $this->audit($workspace, $actor, 'membership_requested', []);
+            $name = DB::table('workspaces')->where('id', $workspace)->value('name');
+            $admins = DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('status', 'active')->whereIn('role', ['owner', 'admin'])->pluck('user_id')->all();
+            $this->notifyMembers($workspace, $actor, 'membership_requested', 'New join request for '.$name, $admins, ['member_id' => $actor]);
             return response()->json(['success' => true, 'data' => ['status' => 'pending']], 201);
         });
     }
@@ -184,6 +254,10 @@ class WorkspaceController extends Controller
                 DB::table('team_memberships')->whereIn('team_id', DB::table('teams')->whereIn('department_id', $departments)->select('id'))->where('user_id', $user)->delete();
             }
             $this->audit($workspace, $actor, 'membership_updated', ['user_id' => $user, 'before' => ['role' => $member->role, 'status' => $member->status], 'after' => ['role' => $role, 'status' => $status]]);
+            $change = $data['action'] === 'approve' ? 'membership_approved' : ($data['action'] === 'revoke' ? 'membership_revoked' : 'member_role_changed');
+            $workspaceName = DB::table('workspaces')->where('id', $workspace)->value('name');
+            $title = $change === 'membership_approved' ? 'Your request to join '.$workspaceName.' was approved' : ($change === 'membership_revoked' ? 'Your access to '.$workspaceName.' was removed' : 'Your role in '.$workspaceName.' changed');
+            $this->notifyMembers($workspace, $actor, $change, $title, [$user]);
             return response()->json(['success' => true]);
         });
     }

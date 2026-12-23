@@ -1,5 +1,6 @@
+import TaskModalExpand from '../TaskModalExpand';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ScreenLoading } from '../Workspace';
 import { activePanel } from '../WorkspaceLink';
@@ -16,7 +17,10 @@ export default function WorkspaceDrawer() {
     const location = useLocation();
     const navigate = useNavigate();
     const panel = activePanel(location.search);
-    if (!panel) return null;
+    const [visiblePanel, setVisiblePanel] = useState(panel);
+    useEffect(() => { if (panel) { setVisiblePanel(panel); return; } const timer = setTimeout(() => setVisiblePanel(null), 260); return () => clearTimeout(timer); }, [panel]);
+    const currentPanel = panel || visiblePanel;
+    if (!currentPanel) return null;
     if (!localStorage.getItem('user_id')) return <Navigate to="/auth/login" replace />;
     const close = () => {
         if (location.state?.closePanelWithBack) {
@@ -29,20 +33,20 @@ export default function WorkspaceDrawer() {
     };
 
     return (
-        <Dialog open onClose={close} className="workspace-drawer">
+        <Dialog transition open={Boolean(panel)} onClose={close} className="workspace-drawer">
             <div className="workspace-drawer-backdrop" aria-hidden="true" />
-            <DialogPanel className="workspace-drawer-panel">
+            <DialogPanel className={`workspace-drawer-panel${currentPanel === 'create' ? ' task-create-panel' : ''}`}>
                 <header className="workspace-drawer-header">
-                    <div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><SidebarIcon name={panel === 'create' ? 'create' : panel === 'hours' ? 'hours' : 'profile'} size={18} /></span><DialogTitle>{panel === 'create' ? 'New task' : 'Settings'}</DialogTitle></div>
-                    <button type="button" autoFocus className="orbit-icon-button" aria-label="Close panel" onClick={close}>
+                    <div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><SidebarIcon name={currentPanel === 'create' ? 'create' : currentPanel === 'hours' ? 'hours' : 'profile'} size={18} /></span><DialogTitle>{currentPanel === 'create' ? 'New task' : 'Settings'}</DialogTitle></div>
+                    <div className="task-modal-header-actions"><div data-task-tools-host />{currentPanel === 'create' && <TaskModalExpand />}<button type="button" autoFocus className="orbit-icon-button" aria-label="Close panel" onClick={close}>
                         <Icon name="close" size={19} />
-                    </button>
+                    </button></div>
                 </header>
                 <div className="workspace-drawer-body">
                     <Suspense fallback={<ScreenLoading />}>
-                        {panel === 'create' ? <CreateTask onClose={close} /> : (
-                            <SettingsLayout selected={panel}>
-                                {panel === 'hours' ? <SlotSetting /> : <ProfileSettings />}
+                        {currentPanel === 'create' ? <CreateTask onClose={close} /> : (
+                            <SettingsLayout selected={currentPanel}>
+                                {currentPanel === 'hours' ? <SlotSetting /> : <ProfileSettings />}
                             </SettingsLayout>
                         )}
                     </Suspense>

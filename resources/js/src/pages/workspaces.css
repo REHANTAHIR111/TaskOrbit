@@ -101,3 +101,35 @@
 
 /* Workspace navigation now lives in the primary application sidebar. */
 .workspace-flow-layout { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 540px) {
+    .team-tasks-heading { flex-wrap: wrap; align-items: center; }
+    .team-heading-copy { flex: 1 1 calc(100% - 56px); min-width: 0; }
+    .team-tasks-heading > .btn { flex: 1 1 100%; width: 100%; justify-content: center; min-height: 42px; }
+    .team-tasks-heading h3 { line-height: 1.45; }
+    .team-tasks-heading p { line-height: 1.6; }
+}
+
+.workspace-name-form > label:first-child { min-width: min(220px, 100%); }
+@media (max-width: 540px) { .workspace-name-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }.workspace-name-form > label, .workspace-name-form > button { width: 100%; min-width: 0; }.workspace-name-form > button { min-height: 42px; justify-content: center; } }
+
+.workspace-invite-trigger { display: inline-flex; align-items: center; gap: 9px; margin-top: 11px; }
+.workspace-invite-dialog .workspace-drawer-panel { width: min(calc(100% - 24px), 460px); }
+.workspace-invite-dialog-body { display: grid; align-content: start; gap: 13px; padding: 24px; }
+.workspace-invite-dialog-body > p { margin: 0; color: var(--to-muted); line-height: 1.5; }
+.workspace-invite-dialog-body > label { margin: 8px 0 0; }
+.workspace-invite-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+.workspace-invite-dialog-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+.workspace-invite-confirmation { position: fixed; z-index: 220; right: clamp(14px, 3vw, 32px); bottom: 22px; display: flex; align-items: flex-start; gap: 13px; width: min(410px, calc(100vw - 28px)); padding: 17px; border: 1px solid var(--to-glass-edge); border-radius: 14px; background: var(--to-overlay); box-shadow: var(--to-shadow-pop); color: var(--to-text); backdrop-filter: blur(18px); animation: orbit-loading-rise .25s ease both; }
+.workspace-invite-confirmation > svg { flex: none; color: var(--to-brand); }
+.workspace-invite-confirmation > div { flex: 1; min-width: 0; }
+.workspace-invite-confirmation strong { display: block; font-size: 14px; }
+.workspace-invite-confirmation p { margin: 4px 0 12px; overflow-wrap: anywhere; color: var(--to-muted); font-size: 12px; }
+.workspace-invite-confirmation div div { display: flex; flex-wrap: wrap; gap: 15px; }
+.workspace-invite-confirmation div div button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--to-brand); font-size: 12px; font-weight: 700; cursor: pointer; }
+.workspace-invite-confirmation > .orbit-icon-button { width: 26px; height: 26px; flex: none; }
+:root:not(.dark) .workspace-invite-confirmation { border-color: var(--to-line-strong); background: #f8fbff; color: var(--to-ink); box-shadow: 0 18px 52px #173e5b38, 0 1px 4px #173e5b18; }
+:root:not(.dark) .workspace-invite-confirmation p { color: var(--to-text); }
+:root:not(.dark) .workspace-invite-confirmation div div button { color: var(--to-brand-hover); }
+@media (max-width: 540px) { .workspace-invite-trigger { width: 100%; justify-content: center; } .workspace-invite-dialog .workspace-drawer-panel { width: 100%; } .workspace-invite-dialog-actions .btn { flex: 1 1 120px; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .workspace-invite-confirmation { animation: none; } }

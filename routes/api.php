@@ -26,7 +26,7 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
 });
 
 // Authenticated workspace routes share the browser session and CSRF protection.
-Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\AuthorizeTaskWorkspace::class])->group(function () {
+Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\AuthorizeTaskWorkspace::class, \App\Http\Middleware\PersistTaskDetails::class])->group(function () {
 Route::post('/task/{id}/restore-preview', [TaskController::class, 'previewRestore'])->name('api.restorePreview');
 Route::post('/task/{id}/schedule-preview', [TaskController::class, 'previewTaskSchedule'])->name('api.taskSchedulePreview');
 Route::post('/task/{id}/calendar-move', [TaskController::class, 'moveCalendarTask'])->name('api.taskCalendarMove');
@@ -58,6 +58,7 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
     Route::post('/{workspace}/departments', [WorkspaceController::class, 'department'])->whereNumber('workspace');
     Route::post('/{workspace}/departments/{department}/teams', [WorkspaceController::class, 'team'])->whereNumber('workspace')->whereNumber('department');
     Route::post('/{workspace}/invitations', [WorkspaceController::class, 'invite'])->whereNumber('workspace')->middleware('throttle:15,1');
+    Route::post('/{workspace}/invitations/email', [WorkspaceController::class, 'inviteEmail'])->whereNumber('workspace')->middleware('throttle:5,1');
     Route::post('/{workspace}/members/{user}', [WorkspaceController::class, 'member'])->whereNumber('workspace')->whereNumber('user');
     Route::post('/{workspace}/grants/{scope}/{id}/{user}', [WorkspaceController::class, 'grant'])->whereNumber('workspace')->where('scope', 'department|team')->whereNumber('id')->whereNumber('user');
     Route::get('/{workspace}/departments/{department}/teams/{team}/schedule', [TeamScheduleController::class, 'show'])->whereNumber('workspace')->whereNumber('department')->whereNumber('team');
@@ -65,6 +66,9 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
     Route::post('/{workspace}/schedule/{scope}/{id}', [TeamScheduleController::class, 'save'])->whereNumber('workspace')->where('scope', 'workspace|department|team')->whereNumber('id');
     Route::get('/{workspace}/teams/{team}/members/{member}/schedule', [TeamScheduleController::class, 'memberPolicy'])->whereNumber('workspace')->whereNumber('team')->whereNumber('member');
     Route::post('/{workspace}/teams/{team}/members/{member}/schedule', [TeamScheduleController::class, 'saveMemberPolicy'])->whereNumber('workspace')->whereNumber('team')->whereNumber('member');
+    Route::get('/{workspace}/departments/{department}/members/{member}/capacity', [WorkspaceTaskController::class, 'combinedCapacity'])->whereNumber(['workspace', 'department', 'member']);
+    Route::get('/{workspace}/teams/{team}/members/{member}/capacity', [WorkspaceTaskController::class, 'capacity'])->whereNumber(['workspace', 'team', 'member']);
+    Route::get('/{workspace}/teams/{team}/activity', [WorkspaceTaskController::class, 'activity'])->whereNumber(['workspace', 'team']);
     Route::get('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'index'])->whereNumber('workspace')->whereNumber('team');
     Route::post('/{workspace}/teams/{team}/tasks', [WorkspaceTaskController::class, 'store'])->whereNumber('workspace')->whereNumber('team');
     Route::get('/{workspace}/teams/{team}/trash', [WorkspaceTaskController::class, 'trash'])->whereNumber('workspace')->whereNumber('team');
@@ -84,8 +88,18 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
 
 // Phase 3 resources retain session identity, CSRF and explicit workspace authorization.
 Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
+    Route::post('/task-resources/{kind}', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'save'])->where('kind', 'fields|templates|forms');
+    Route::get('/task-forms', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'forms']);
+    Route::get('/task-forms/{form}/submissions', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'submissions'])->whereNumber('form');
+    Route::post('/task-forms/{form}/submissions/{submission}/review', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'review'])->whereNumber(['form', 'submission']);
+    Route::get('/task-resources', [\App\Http\Controllers\Api\TaskDetailsController::class, 'resources']);
+    Route::get('/task/{task}/details', [\App\Http\Controllers\Api\TaskDetailsController::class, 'show'])->whereNumber('task');
+    Route::post('/task/{task}/details', [\App\Http\Controllers\Api\TaskDetailsController::class, 'save'])->whereNumber('task');
+    Route::post('/task/{task}/comments', [\App\Http\Controllers\Api\TaskDetailsController::class, 'comment'])->whereNumber('task');
+    Route::post('/task/{task}/comments/{comment}/remove', [\App\Http\Controllers\Api\TaskDetailsController::class, 'removeComment'])->whereNumber(['task', 'comment']);
     Route::get('/notifications', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'index']);
     Route::post('/notifications/{notification}/read', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'read'])->whereNumber('notification');
+    Route::post('/notifications/{notification}/invitation', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'invitation'])->whereNumber('notification');
     Route::match(['get', 'post'], '/workspaces/{workspace}/notification-preferences', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'preferences'])->whereNumber('workspace');
     Route::get('/workspaces/{workspace}/teams/{team}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'configuration'])->whereNumber(['workspace', 'team']);
     Route::post('/workspaces/{workspace}/teams/{team}/workflow', [\App\Http\Controllers\Api\WorkspaceWorkflowController::class, 'configure'])->whereNumber(['workspace', 'team']);
@@ -104,3 +118,5 @@ Route::get('/realtime/config', function (Request $request) {
         'host' => $connection['options']['host'] ?? null, 'port' => (int) ($connection['options']['port'] ?? 443),
         'scheme' => $connection['options']['scheme'] ?? 'https', 'auth_endpoint' => url('/broadcasting/auth')]);
 })->middleware(['web', \App\Http\Middleware\RequireApiSession::class]);
+
+Route::match(['get', 'post'], '/request-forms/{token}', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'requestForm'])->middleware(['web', 'throttle:10,1'])->where('token', '[A-Za-z0-9]{48}');

@@ -1,8 +1,11 @@
+import TaskModalExpand from '../components/TaskModalExpand';
+import { uploadTaskFile } from '../components/uploadTaskFile';
+import { TaskAdvancedDraft, type AdvancedValues } from '../components/TaskAdvanced';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../components/DateField';
 import { WorkflowPanel, workflowLabels } from '../components/TaskWorkflow';
 import { GitBranch, X } from 'lucide-react';
 import RepeatedHourFields from '../components/RepeatedHourFields';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ClipboardList, UsersRound, Search, Plus, Trash2, RotateCcw } from 'lucide-react';
 import SelectField from '../components/SelectField';
 import { get, post } from './api/ApiCalls';
@@ -39,6 +42,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [workflowTask, setWorkflowTask] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
     const [creationAttempted, setCreationAttempted] = useState(false);
+    const creationForm = useRef<HTMLFormElement>(null);
+    const [advanced, setAdvanced] = useState<AdvancedValues>({});
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
     const [files, setFiles] = useState<File[]>([]);
     const [fileNotice, setFileNotice] = useState('');
     const [uploading, setUploading] = useState(false);
@@ -143,6 +149,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         const minutes = Math.round(Number(payload.duration_hours) * 60);
         if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) return;
         delete payload.duration_hours;
+        payload.advanced = advanced;
         payload.assignee_id = Number(assignee); payload.schedule_mode = mode; payload.estimated_minutes = minutes; payload.priority = priority || null; payload.expected_timezone = assigneeTimezone;
         setCreationAttempted(true);
         setUploading(true);
@@ -150,8 +157,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         if (taskId) {
             let failed = 0;
             for (const file of files) {
-                try { const body = new FormData(); body.append('file', file); const result = await fetch(`${Api}task/${taskId}/attachments`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '' }, body }); if (!result.ok) failed++; } catch { failed++; }
+                try { await uploadTaskFile(taskId, file, setUploadProgress); } catch { failed++; }
             }
+            setUploadProgress(null);
             setFileNotice(failed ? `Task created, but ${failed} file(s) failed to upload. Open its details to retry.` : '');
             form.reset(); setFiles([]); setMode('automatic'); setPriority(''); setAssignee(''); setCreating(false); refresh();
         } else setTimezoneRevision(value => value + 1); } finally { setUploading(false); }
@@ -200,12 +208,12 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     return <div className="team-tasks" onContextMenu={event => {
         if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
         context.open(event, team.name, [
-            { label: 'New team task', icon: Plus, disabled: busy || !(can('tasks.create') || team.can_assign) || !team.members.length, run: () => { setCreating(true); setCreationAttempted(false); } },
+            { label: 'New team task', icon: Plus, disabled: busy || !(can('tasks.create') || team.can_assign) || !team.members.length, run: () => { setAdvanced({}); setCreating(true); setCreationAttempted(false); } },
             { label: 'Refresh tasks', icon: RefreshCw, run: refresh },
             { label: showTrash ? 'Back to tasks' : 'Team recycle bin', icon: Trash2, run: () => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); } },
         ]);
     }}>{context.view}
-        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setCreating(true); setCreationAttempted(false); }}><Plus size={16} /> New task</button>}</div>
+        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setAdvanced({}); setCreating(true); setCreationAttempted(false); }}><Plus size={16} /> New task</button>}</div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
         <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Sort team tasks" value={sort.columnAccessor} onChange={event => setSort({ columnAccessor: event.target.value, direction: 'asc' })}><option value="manual">Manual order</option><option value="task_name">Task name</option><option value="estimated_minutes">Duration</option><option value="due_date">Due date</option><option value="priority">Priority</option></SelectField><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
         {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : trashed.length ? <div className="team-trash-list">{trashed.map(task => <div className="team-trash-row" key={task.id} onContextMenu={event => context.open(event, task.task_name, [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }])}><span className="team-trash-row-icon"><ClipboardList size={17} /></span><div className="team-trash-copy"><strong>{task.task_name}</strong><span>{team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team task'}<i />Deleted {new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || !can('tasks.restore', task)} onClick={() => void restoreTask(task)}><RotateCcw size={15} /> Restore</button></div>)}</div> : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>Your team recycle bin is clear</strong><p>Tasks moved to the recycle bin will appear here. You can restore them whenever needed.</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
@@ -233,12 +241,10 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             ]} />
         </>}
         {team.can_manage && team.members.length === 0 && <div className="team-members-empty"><UsersRound size={20} /><div><strong>Add people to this team first</strong><p>Only active members of this team can be assigned tasks. Workspace or department membership alone does not add them to a team.</p><button type="button" className="btn btn-outline-secondary" onClick={onManageMembers}>Manage team members</button></div></div>}
-        <Dialog open={workflowTask !== null} onClose={() => setWorkflowTask(null)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><GitBranch size={19} /></span><DialogTitle>Workflow & QA</DialogTitle></div><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowTask(null)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowTask !== null && <WorkflowPanel workspace={workspace} team={team.id} task={workflowTask} onChanged={refresh} />}</div></DialogPanel></Dialog>
-        <Dialog open={creating} onClose={() => { if (!uploading) setCreating(false); }} className="workspace-drawer team-create-drawer"><div className="workspace-drawer-backdrop" aria-hidden="true" /><DialogPanel className="workspace-drawer-panel team-create-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><Plus size={18} /></span><DialogTitle>New task</DialogTitle></div><button type="button" className="orbit-icon-button" aria-label="Close panel" disabled={uploading} onClick={() => setCreating(false)}>×</button></header><form onSubmit={submit} className="drawer-form team-create-form"><div className="workspace-drawer-body team-create-body">
+        <Dialog transition open={workflowTask !== null} onClose={() => setWorkflowTask(null)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><GitBranch size={19} /></span><DialogTitle>Workflow & QA</DialogTitle></div><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowTask(null)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowTask !== null && <WorkflowPanel workspace={workspace} team={team.id} task={workflowTask} onChanged={refresh} />}</div></DialogPanel></Dialog>
+        <Dialog transition open={creating} onClose={() => { if (!uploading) setCreating(false); }} className="workspace-drawer team-create-drawer"><div className="workspace-drawer-backdrop" aria-hidden="true" /><DialogPanel className="workspace-drawer-panel team-create-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><Plus size={18} /></span><DialogTitle>New task</DialogTitle></div><div className="task-modal-header-actions"><div data-task-tools-host /><TaskModalExpand /><button type="button" className="orbit-icon-button" aria-label="Close panel" disabled={uploading} onClick={() => setCreating(false)}><span aria-hidden="true" style={{ fontSize: 25, lineHeight: 1 }}>×</span></button></div></header><form ref={creationForm} onSubmit={submit} className="drawer-form team-create-form"><div className="workspace-drawer-body team-create-body">
             <div className="team-create-intro"><h4>Task details</h4><p>Add the information your team needs to get started.</p></div>
             <label>Task name<input className="form-input mt-1 w-full" name="task_name" required maxLength={255} disabled={busy} /></label>
-            <label>Description<textarea className="form-textarea mt-1 w-full" name="description" rows={3} placeholder="Add context or instructions" disabled={busy} /></label>
-            <AttachmentPicker files={files} onChange={setFiles} disabled={busy || uploading} />
             <AssigneePicker id="team-task-assignee" members={team.members.filter(member => team.can_manage || team.can_assign || member.id === team.self_member_id)} value={assignee} onChange={setAssignee} disabled={busy || !(team.can_manage || team.can_assign)} selfId={team.self_member_id} />
             <label>Priority<SelectField aria-label="Task priority" value={priority} onChange={event => setPriority(event.target.value)} disabled={busy}><option value="">No priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></SelectField></label>
             <div className="team-form-grid"><label>Duration (hours)<input className="form-input mt-1 w-full" type="number" name="duration_hours" min="0.0166666667" max="168" step="any" placeholder="e.g. 1.5" required disabled={busy} /></label><label>Scheduling<SelectField aria-label="Scheduling mode" value={mode} onChange={event => setMode(event.target.value)} disabled={busy}><option value="automatic">Automatic</option><option value="manual">Manual</option></SelectField></label></div>
@@ -247,6 +253,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             {mode === 'manual' && <div className="team-form-grid"><label>Start time<input className="form-input mt-1 w-full" type="time" name="start_time" required disabled={busy} /></label><label>End time<input className="form-input mt-1 w-full" type="time" name="end_time" required disabled={busy} /></label></div>}
             {mode === 'manual' && <RepeatedHourFields disabled={busy} />}
             <label>Deadline (optional)<DateField className="form-input mt-1 w-full"  name="due_date" disabled={busy} /></label>
+            <label>Description<textarea className="form-textarea mt-1 w-full" name="description" rows={3} placeholder="Add context or instructions" disabled={busy} /></label>
+            <section className="task-create-advanced"><div className="advanced-section-body"><TaskAdvancedDraft workspace={workspace} team={team.id} value={advanced} onChange={setAdvanced} onTemplate={template => { const form = creationForm.current; if (!form) return; for (const key of ['task_name', 'description', 'duration_hours'] as const) { const input = form.elements.namedItem(key) as HTMLInputElement | null; if (input) input.value = String(template.definition[key] || ''); } }} /></div></section>
+            <AttachmentPicker files={files} onChange={setFiles} disabled={busy || uploading} />{uploadProgress !== null && <div className="advanced-upload-progress" role="progressbar" aria-label="File upload progress" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span>Uploading files {uploadProgress}%</span><i style={{ width: `${uploadProgress}%` }} /></div>}
             </div><div className="drawer-form-footer" style={{ flexWrap: 'wrap' }}>{creationAttempted && !busy && creationError && <div className="qa-message is-error" role="alert" style={{ width: '100%', margin: 0 }}>{creationError}</div>}<button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
         </form></DialogPanel></Dialog>
     </div>;

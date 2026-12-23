@@ -41,13 +41,14 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
             ...(workspaceRole === 'owner' ? [{ id: 'roles', label: 'Custom roles', icon: UsersRound }] : []),
             { id: 'structure', label: 'Departments & teams', icon: Network },
             { id: 'hours', label: 'Scheduling & availability', icon: CalendarClock },
+            { id: 'task-options', label: 'Request forms', icon: ClipboardList },
             { id: 'workflow', label: 'Workflow & QA rules', icon: GitBranch },
             { id: 'notifications', label: 'Notifications', icon: Bell },
         ]},
     ];
     const workspaceNavLink = (id: string) => `/workspaces?section=${id}&workspace=${workspaceId}`;
 
-    const teamSettingsActive = location.pathname === '/workspaces' && ['members', 'structure', 'hours', 'workflow', 'notifications'].includes(new URLSearchParams(location.search).get('section') || '');
+    const teamSettingsActive = location.pathname === '/workspaces' && ['members', 'roles', 'task-options', 'structure', 'hours', 'workflow', 'notifications'].includes(new URLSearchParams(location.search).get('section') || '');
     const groupId = useId();
     const [closed, setClosed] = useState(() => (localStorage.getItem('sidebar-sections') ?? '').split(',').filter(Boolean));
     const link = (item: (typeof workspaceLinks)[number]) => (
@@ -61,7 +62,7 @@ export default function Sidebar({ compact = false, onDismiss, onToggleCompact }:
         <NavLink key={item.path} to={item.path} onClick={onDismiss} aria-current={teamSettingsActive && !currentPanel ? 'page' : false} className={() => `orbit-nav-link${teamSettingsActive && !currentPanel ? ' active' : ''}`} title={compact ? item.title : undefined}><span className="orbit-nav-icon"><SidebarIcon name="workspace" /></span><span className="orbit-nav-label">{item.title}</span></NavLink>
     ) : (
         <WorkspaceLink key={item.path} to={item.path as '/slotsetting' | '/settings/profile'} title={compact ? item.title : undefined}
-            aria-current={currentPanel === panels[item.path as keyof typeof panels] ? 'page' : undefined}
+            aria-current={Boolean(currentPanel) && currentPanel === panels[item.path as keyof typeof panels] ? 'page' : undefined}
             onClick={onDismiss} className="orbit-nav-link"><span className="orbit-nav-icon"><SidebarIcon name={sidebarIconForPath(item.path)} /></span><span className="orbit-nav-label">{item.title}</span></WorkspaceLink>
     );
 

@@ -43,6 +43,7 @@ $call = function (?int $client, string $method, string $path, array $payload = [
 };
 $base = '/api/workspaces';
 $call(null, 'GET', $base, [], 401);
+$call(null, 'GET', '/api/workspaces/1/teams/1/members/4/capacity?start_date=2026-12-16&end_date=2026-12-22', [], 401);
 $call(null, 'POST', '/api/workspaces/1/teams/1/tasks/bulk-delete', ['ids' => [1001]], 401);
 $call(null, 'GET', $base.'/timezones', [], 401);
 $call(null, 'GET', '/api/task/11/attachments', [], 401);
@@ -67,8 +68,50 @@ $backend = $call(2, 'POST', "{$scope}/departments/{$dev}/teams", ['name' => 'Bac
 $call(2, 'POST', "{$scope}/departments/{$qa}/teams", ['name' => 'Not allowed'], 403);
 $call(2, 'POST', "{$scope}/grants/team/{$backend}/3", ['role' => 'lead']);
 $call(3, 'POST', "{$scope}/grants/team/{$backend}/4", ['role' => 'member']);
+
+$capacityPath = "{$scope}/teams/{$backend}/members/4/capacity?start_date=2026-12-16&end_date=2026-12-22";
+$call(5, 'GET', $capacityPath, [], 404);
+$call(4, 'GET', "{$scope}/teams/{$backend}/members/3/capacity?start_date=2026-12-16&end_date=2026-12-22", [], 403);
+$capacity = $call(4, 'GET', $capacityPath);
+if ($capacity['available_minutes'] != 0 || $capacity['occupied_minutes'] != 0 || $capacity['utilization_percent'] !== null) throw new RuntimeException('Empty policy must report no capacity and no utilization.');
+$call(3, 'GET', $capacityPath);
+
+$call(4, 'GET', "{$scope}/teams/{$backend}/members/3/capacity?start_date=2026-12-16&end_date=2026-12-22&format=csv", [], 403);
+$app['auth']->forgetGuards();
+$exportRequest = Request::create($capacityPath.'&format=csv', 'GET', [], $cookies[4] ?? [], [], ['HTTP_ACCEPT' => 'text/csv', 'REMOTE_ADDR' => '127.0.0.1']);
+$exportResponse = $kernel->handle($exportRequest);
+if ($exportResponse->getStatusCode() !== 200 || !str_contains($exportResponse->headers->get('Content-Type'), 'text/csv')) throw new RuntimeException('Authorized capacity export failed.');
+ob_start(); $exportResponse->sendContent(); $csv = ob_get_clean(); $kernel->terminate($exportRequest, $exportResponse);
+$lines = array_map('str_getcsv', array_values(array_filter(explode("\n", trim($csv)))));
+$exported = array_combine($lines[0], $lines[1]);
+if ((float) $exported['available_minutes'] !== (float) $capacity['available_minutes'] || (float) $exported['occupied_minutes'] !== (float) $capacity['occupied_minutes']) throw new RuntimeException('CSV capacity differs from the authorized report.');
+$checks++;
+
+$call(4, 'GET', "{$scope}/teams/{$backend}/members/4/capacity?start_date=2026-01-01&end_date=2026-03-01", [], 422);
+
 DB::table('task')->insert(['id' => 12, 'user_id' => 4, 'task_name' => 'Team-only work']);
 DB::table('workspace_task_assignments')->insert(['task_id' => 12, 'workspace_id' => $workspace, 'department_id' => $dev, 'team_id' => $backend, 'assignee_id' => 4, 'created_by' => 1, 'estimated_minutes' => 60, 'schedule_mode' => 'manual', 'timezone' => 'Asia/Karachi', 'created_at' => now(), 'updated_at' => now()]);
+
+DB::table('task')->where('id', 12)->update(['task_name' => '=1+1', 'priority' => '+unsafe']);
+$app['auth']->forgetGuards();
+$taskExportRequest = Request::create("{$scope}/teams/{$backend}/tasks?format=csv&assignee=4", 'GET', [], $cookies[4] ?? [], [], ['HTTP_ACCEPT' => 'text/csv', 'REMOTE_ADDR' => '127.0.0.1']);
+$taskExportResponse = $kernel->handle($taskExportRequest);
+if ($taskExportResponse->getStatusCode() !== 200) throw new RuntimeException('Authorized task export failed.');
+ob_start(); $taskExportResponse->sendContent(); $taskCsv = ob_get_clean(); $kernel->terminate($taskExportRequest, $taskExportResponse);
+$taskLines = array_map('str_getcsv', array_values(array_filter(explode("\n", trim($taskCsv)))));
+$taskExport = array_combine($taskLines[0], $taskLines[1]);
+if (count($taskLines) !== 2 || $taskExport['task_name'] !== "'=1+1" || $taskExport['priority'] !== "'+unsafe" || (float) $taskExport['completed_scheduled_minutes'] !== 0.0 || str_contains($taskCsv, 'Private work')) throw new RuntimeException('Task CSV leaked private work or did not escape spreadsheet formulas.');
+DB::table('task')->where('id', 12)->update(['task_name' => 'Team-only work', 'priority' => null]);
+$checks++;
+
+DB::table('workspace_events')->insert([
+    ['workspace_id' => $workspace, 'actor_id' => 1, 'action' => 'task_updated', 'details' => json_encode(['task_id' => 12]), 'created_at' => now()],
+    ['workspace_id' => $workspace, 'actor_id' => 1, 'action' => 'private_fixture', 'details' => json_encode(['task_id' => 11]), 'created_at' => now()],
+]);
+$visibleActivity = $call(4, 'GET', "{$scope}/teams/{$backend}/activity");
+if (count($visibleActivity) !== 1 || $visibleActivity[0]['action'] !== 'task_updated' || $visibleActivity[0]['task_name'] !== 'Team-only work' || $visibleActivity[0]['task_id'] !== 12 || isset($visibleActivity[0]['details'])) throw new RuntimeException('Scoped task activity leaked unrelated details.');
+$call(5, 'GET', "{$scope}/teams/{$backend}/activity", [], 404);
+
 $personal = $call(4, 'GET', '/api/getTask/4');
 if (array_column($personal, 'id') !== [11]) throw new RuntimeException('Team tasks leaked into the personal task list.');
 $call(4, 'GET', '/api/task/12/edit', [], 404);
@@ -128,6 +171,37 @@ try {
     if ($exception->getStatusCode() !== 422) throw $exception;
 }
 $call(1, 'POST', "{$scope}/schedule/workspace/{$workspace}", ['settings' => ['timezone' => 'Asia/Karachi', 'working_days' => [1, 2, 3, 4, 5], 'start_work_time' => '09:00', 'end_work_time' => '17:00']]);
+
+DB::table('task_segments')->insert(['task_id' => 11, 'segment_date' => '2026-12-16', 'start_time' => '09:00:00', 'end_time' => '10:00:00', 'allocated_minutes' => 60, 'sequence' => 1, 'starts_at_utc' => '2026-12-16 04:00:00', 'ends_at_utc' => '2026-12-16 05:00:00']);
+DB::table('task_segments')->insert(['task_id' => 12, 'segment_date' => '2026-12-16', 'start_time' => '09:30:00', 'end_time' => '10:30:00', 'allocated_minutes' => 60, 'sequence' => 1, 'starts_at_utc' => '2026-12-16 04:30:00', 'ends_at_utc' => '2026-12-16 05:30:00']);
+$realCapacity = $call(4, 'GET', "{$scope}/teams/{$backend}/members/4/capacity?start_date=2026-12-16&end_date=2026-12-16");
+if ($realCapacity['available_minutes'] != 480 || $realCapacity['occupied_minutes'] != 90 || $realCapacity['remaining_minutes'] != 390 || $realCapacity['scheduled_minutes'] != 60 || $realCapacity['timezone'] !== 'Asia/Karachi') throw new RuntimeException('Capacity did not reconcile with working hours and private occupancy.');
+
+DB::beginTransaction();
+$secondTeam = $call(2, 'POST', "{$scope}/departments/{$dev}/teams", ['name' => 'Capacity fixture'], 201)['id'];
+$call(2, 'POST', "{$scope}/grants/team/{$secondTeam}/4", ['role' => 'member']);
+$combinedPath = "{$scope}/departments/{$dev}/members/4/capacity?start_date=2026-12-16&end_date=2026-12-16";
+$call(5, 'GET', $combinedPath, [], 404);
+$call(3, 'GET', $combinedPath, [], 403);
+$combined = $call(2, 'GET', $combinedPath);
+if ($combined['available_minutes'] != 480 || $combined['occupied_minutes'] != 90 || $combined['scheduled_minutes'] != 60) throw new RuntimeException('Combined team policies double-counted capacity or occupancy.');
+$call(4, 'GET', $combinedPath);
+
+$call(3, 'GET', $combinedPath.'&format=csv', [], 403);
+$app['auth']->forgetGuards();
+$combinedRequest = Request::create($combinedPath.'&format=csv', 'GET', [], $cookies[2] ?? [], [], ['HTTP_ACCEPT' => 'text/csv', 'REMOTE_ADDR' => '127.0.0.1']);
+$combinedResponse = $kernel->handle($combinedRequest);
+if ($combinedResponse->getStatusCode() !== 200 || !str_contains($combinedResponse->headers->get('Content-Type'), 'text/csv')) throw new RuntimeException('Combined capacity export failed.');
+ob_start(); $combinedResponse->sendContent(); $combinedCsv = ob_get_clean(); $kernel->terminate($combinedRequest, $combinedResponse);
+$combinedLines = array_map('str_getcsv', array_values(array_filter(explode("\n", trim($combinedCsv)))));
+$combinedExport = array_combine($combinedLines[0], $combinedLines[1]);
+if ((float) $combinedExport['available_minutes'] !== (float) $combined['available_minutes'] || (float) $combinedExport['occupied_minutes'] !== (float) $combined['occupied_minutes']) throw new RuntimeException('Combined CSV differs from the report.');
+$checks++;
+
+DB::rollBack();
+
+DB::table('task_segments')->whereIn('task_id', [11, 12])->delete();
+
 $call(2, 'POST', "{$scope}/schedule/department/{$dev}", ['settings' => ['working_days' => [1, 2, 3, 4]]]);
 $call(3, 'POST', "{$scope}/schedule/team/{$backend}", ['settings' => ['start_break_time' => '13:00', 'end_break_time' => '14:00']]);
 $weekly = [];

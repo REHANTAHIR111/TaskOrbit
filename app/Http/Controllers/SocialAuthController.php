@@ -94,6 +94,7 @@ class SocialAuthController extends Controller
                 if ($account) {
                     $linkedUser = User::find($account->user_id);
                     if ($linkedUser) {
+                        if (!empty($profile['avatar_url']) && \Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url')) $linkedUser->update(['avatar_url' => $profile['avatar_url']]);
                         return $linkedUser;
                     }
                     // A restored database or removed user can leave an orphaned
@@ -112,6 +113,7 @@ class SocialAuthController extends Controller
                     'phone_number' => null,
                     'password' => Hash::make(Str::random(64)),
                 ]);
+                if (!empty($profile['avatar_url']) && \Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url')) $user->update(['avatar_url' => $profile['avatar_url']]);
                 if ($account) {
                     DB::table('social_accounts')->where('id', $account->id)->update([
                         'user_id' => $user->id,
@@ -136,20 +138,9 @@ class SocialAuthController extends Controller
 
             \Illuminate\Support\Facades\Auth::login($user);
             $request->session()->regenerate();
-            $nonce = base64_encode(random_bytes(24));
 
-            // Match the existing password login's browser state. OAuth credentials never reach it.
-            return response()->view('auth.social-complete', [
-                'userData' => [
-                    'user_id' => (string) $user->id,
-                    'username' => trim($user->first_name.' '.$user->last_name),
-                    'email' => $user->email,
-                    'phone_number' => $user->phone_number ?? '',
-                ],
-                'nonce' => $nonce,
-            ])->header('Cache-Control', 'no-store, private')
-                ->header('Referrer-Policy', 'no-referrer')
-                ->header('Content-Security-Policy', "default-src 'none'; script-src 'nonce-{$nonce}'; style-src 'nonce-{$nonce}'; base-uri 'none'; frame-ancestors 'none'");
+            // The app verifies this server session and displays the same welcome screen as password login.
+            return redirect('/')->header('Cache-Control', 'no-store, private');
         } catch (Throwable $exception) {
             // Provider exceptions can contain access tokens, codes and client secrets.
             Log::warning('Social sign-in failed.', ['provider' => $provider, 'exception' => get_class($exception)]);
@@ -194,7 +185,7 @@ class SocialAuthController extends Controller
         }
 
         return $this->profile($claims['sub'] ?? null, $claims['email'] ?? null,
-            $claims['given_name'] ?? '', $claims['family_name'] ?? '');
+            $claims['given_name'] ?? '', $claims['family_name'] ?? '', $claims['picture'] ?? null);
     }
 
     private function facebookProfile(string $code): array
@@ -221,7 +212,7 @@ class SocialAuthController extends Controller
         }
 
         $profile = Http::withToken($token)->acceptJson()->timeout(15)->get($base.'/me', [
-            'fields' => 'id,email,first_name,last_name',
+            'fields' => 'id,email,first_name,last_name,picture.type(small)',
             'appsecret_proof' => hash_hmac('sha256', $token, $secret),
         ])->throw()->json();
         if ((string) ($profile['id'] ?? '') !== (string) $identity['user_id']) {
@@ -229,10 +220,10 @@ class SocialAuthController extends Controller
         }
 
         return $this->profile($profile['id'] ?? null, $profile['email'] ?? null,
-            $profile['first_name'] ?? '', $profile['last_name'] ?? '');
+            $profile['first_name'] ?? '', $profile['last_name'] ?? '', $profile['picture']['data']['url'] ?? null);
     }
 
-    private function profile($id, $email, $firstName, $lastName): array
+    private function profile($id, $email, $firstName, $lastName, $picture = null): array
     {
         if (!is_string($email) || strlen($email) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('email_required');
@@ -241,7 +232,8 @@ class SocialAuthController extends Controller
             throw new RuntimeException('Invalid provider identity.');
         }
 
-        return ['id' => $id, 'email' => $email, 'first_name' => (string) $firstName, 'last_name' => (string) $lastName];
+        $avatar = is_string($picture) && strlen($picture) <= 512 && filter_var($picture, FILTER_VALIDATE_URL) && str_starts_with($picture, 'https://') ? $picture : null;
+        return ['id' => $id, 'email' => $email, 'first_name' => (string) $firstName, 'last_name' => (string) $lastName, 'avatar_url' => $avatar];
     }
 
     private function configured(string $provider): bool

@@ -37,3 +37,58 @@ small.drawer-error { display: block; margin-top: 4px; }
     .workspace-drawer-panel .orbit-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .workspace-drawer-panel .form-input { padding-inline: 7px; }
 }
+
+.workspace-drawer-panel:is(.task-edit-panel, .task-create-panel, .team-create-panel) { width: min(calc(100% - 24px), 740px); }
+.task-edit-panel .task-editor { padding: 0; max-width: none; }
+.task-edit-panel .task-editor > .editor-back, .task-edit-panel .task-editor > .orbit-page-heading { display: none; }
+.task-edit-panel .orbit-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border: 0; padding: 0; }
+.task-edit-panel .orbit-editor-main, .task-edit-panel .orbit-editor-aside { min-width: 0; }
+.task-edit-panel .task-editor-footer { position: sticky; bottom: 0; background: var(--to-overlay); border-top: 1px solid var(--to-line); padding: 14px 20px; margin: 0; z-index: 2; }
+.task-edit-panel .task-editor > .qa-message, .task-edit-panel .task-editor > .orbit-notice { margin: 14px 20px; }
+@media (max-width: 640px) { .task-edit-panel { inset: 0; width: 100%; border-radius: 0; } }
+
+@media (max-width: 640px) { .workspace-drawer-panel:is(.task-edit-panel, .task-create-panel, .team-create-panel) { inset: 0; width: 100%; border-radius: 0; } }
+
+.task-modal-header-actions { display: flex; align-items: center; gap: 5px; }
+.workspace-drawer-panel.is-maximized { position: absolute; inset: 0; width: 100%; height: 100dvh; max-width: none; border-radius: 0; }
+.task-edit-panel { grid-template-rows: auto minmax(0,1fr) auto; }
+.task-edit-actions-host { min-width: 0; background: var(--to-overlay); border-top: 1px solid var(--to-line); }
+.task-edit-actions-host:empty { display: none; }
+.task-edit-actions-host .task-editor-footer { position: static; inset: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 13px 21px; background: transparent; }
+.task-edit-panel .task-editor .orbit-form-section > header h2, .task-create-panel .orbit-form-section > header h2 { font-size: 13px; }
+.task-edit-panel .orbit-field-grid:has(#name), .task-create-panel .orbit-field-grid:has(#create-name) { grid-template-columns: minmax(0,1fr); }
+.task-edit-panel .orbit-form-section { border: 0; }
+.task-edit-panel .orbit-form-section + .orbit-form-section { border-top: 1px solid var(--to-line); }
+.task-edit-panel .orbit-editor-main, .task-edit-panel .orbit-editor-aside { display: block; }
+@media (min-width: 1000px) { .workspace-drawer-panel.is-maximized .task-editor, .workspace-drawer-panel.is-maximized .drawer-form > .workspace-drawer-body { width: min(100%, 1100px); margin-inline: auto; } }
+
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea) { font-size: 13px; padding: 9px 11px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .workspace-select__control { min-height: 38px; font-size: 13px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .workspace-select__value-container { padding-block: 2px; }
+
+.task-modal-header-actions .task-inline-toolbar { padding: 0; }
+.task-related-details { grid-column: 1 / -1; min-width: 0; }
+.task-description-block, .task-file-block { padding: 18px 21px; border-top: 1px solid var(--to-line); }
+.task-description-block label { font-size: 12px; font-weight: 650; margin-bottom: 8px; color: var(--to-ink); }
+
+.task-create-panel .drawer-form > .orbit-form-section:first-of-type > header, .task-edit-panel .orbit-editor-main > .orbit-form-section:first-child > header, .team-create-panel .team-create-intro { display: none; }
+
+/* Shared task field layout: stacked labels, full-width title, paired metadata. */
+.task-edit-panel .orbit-field-grid.task-core-fields { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+.task-core-fields > .task-title-field { grid-column: 1 / -1; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.orbit-form-fields,.team-create-body) { gap: 16px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .orbit-field-grid > div { min-width: 0; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .orbit-field-grid > div > label { display: block; margin-bottom: 7px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea) { border: 1px solid var(--to-line-strong); background: var(--to-input); }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea):focus { border-color: var(--to-brand); outline: 2px solid var(--to-brand-soft); outline-offset: 1px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea):disabled { background: var(--to-panel-2); color: var(--to-muted); }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .form-input[aria-invalid=true] { border-color: var(--to-red); }
+@media (max-width: 560px) { .task-edit-panel .orbit-field-grid.task-core-fields, .workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .orbit-field-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* Headless UI keeps the dialog mounted during exit so the whole drawer can leave smoothly. */
+.workspace-drawer .workspace-drawer-backdrop { animation: none; opacity: 1; transition: opacity 210ms ease; }
+.workspace-drawer .workspace-drawer-panel { animation: none; opacity: 1; transform: translateX(0); transition: opacity 230ms ease, transform 230ms cubic-bezier(.2,.8,.2,1), width 260ms ease, inset 260ms ease, border-radius 260ms ease; }
+.workspace-drawer[data-closed] .workspace-drawer-backdrop { opacity: 0; }
+.workspace-drawer[data-closed] .workspace-drawer-panel { opacity: 0; transform: translateX(28px); }
+@starting-style { .workspace-drawer .workspace-drawer-backdrop { opacity: 0; } .workspace-drawer .workspace-drawer-panel { opacity: 0; transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { .workspace-drawer .workspace-drawer-backdrop, .workspace-drawer .workspace-drawer-panel { transition: none; } }

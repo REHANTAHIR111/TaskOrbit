@@ -1,3 +1,5 @@
+import { uploadTaskFile } from '../../components/uploadTaskFile';
+import { TaskAdvancedDraft, type AdvancedValues } from '../../components/TaskAdvanced';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import SidebarIcon from '../../components/Layouts/SidebarIcon';
 import { FormSection, LoadError, taskCreatedEvent } from '../../components/Workspace';
@@ -19,6 +21,8 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const mounted = useRef(true);
     const [name, setName] = useState<any>('');
     const [description, setDescription] = useState<any>('');
+    const [advanced, setAdvanced] = useState<AdvancedValues>({});
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
     const [files, setFiles] = useState<File[]>([]);
     const [dueDate, setDueDate] = useState('');
     const [hours, setHours] = useState<any>('');
@@ -116,6 +120,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             user_id: UserId,
             task_name: name,
             description,
+            advanced,
             due_date: dueDate || null,
             priority: priority?.value,
             status: status ? '1' : '0',
@@ -135,9 +140,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                 for (const file of files) {
                     if (!taskId) { failedFiles++; continue; }
                     try {
-                        const body = new FormData(); body.append('file', file);
-                        const upload = await fetch(`${Api}task/${taskId}/attachments`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '' }, body });
-                        if (!upload.ok) failedFiles++;
+                        await uploadTaskFile(Number(taskId), file, progress => { if (mounted.current) setUploadProgress(progress); });
                     } catch { failedFiles++; }
                 }
                 if (mounted.current) onClose();
@@ -174,12 +177,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                         onChange={editField('name', setName)} placeholder="What needs to be done?" required {...fieldA11y('name')} />
                     {fieldFeedback('name')}
                 </div>
-                <div>
-                    <label htmlFor="create-description">Description</label>
-                    <textarea id="create-description" className="form-textarea" rows={3} value={description}
-                        onChange={event => setDescription(event.target.value)} placeholder="Add details or instructions" />
-                </div>
-                <AttachmentPicker files={files} onChange={setFiles} disabled={saving} />
+
                 <div className="orbit-field-grid">
                     <div>
                         <label htmlFor="create-hours">Duration (hours) <span className="drawer-error">*</span></label>
@@ -242,6 +240,15 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                 </div>}
                 {scheduleMode === 'loading' && <p role="status">Checking working hours…</p>}
             </FormSection>
+            <div className="task-description-block">
+                <div>
+                    <label htmlFor="create-description">Description</label>
+                    <textarea id="create-description" className="form-textarea" rows={3} value={description}
+                        onChange={event => setDescription(event.target.value)} placeholder="Add details or instructions" />
+                </div>
+            </div>
+                <section className="task-create-advanced"><div className="advanced-section-body"><TaskAdvancedDraft value={advanced} onChange={setAdvanced} onTemplate={template => { setName(template.definition.task_name || ''); setDescription(template.definition.description || ''); if (template.definition.duration_hours) setHours(String(template.definition.duration_hours)); }} /></div></section>
+            <div className="task-file-block">                <AttachmentPicker files={files} onChange={setFiles} disabled={saving} />{uploadProgress !== null && <div className="advanced-upload-progress" role="progressbar" aria-label="File upload progress" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span>Uploading files {uploadProgress}%</span><i style={{ width: `${uploadProgress}%` }} /></div>}</div>
             <footer className="drawer-form-footer">
                 <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={onClose}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving || !scheduleReady}>{!saving && <SidebarIcon name="create" size={15} />}{saving ? 'Creating…' : 'Create task'}</button>

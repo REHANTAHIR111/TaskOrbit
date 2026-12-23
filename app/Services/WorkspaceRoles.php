@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 class WorkspaceRoles
 {
     public const PERMISSIONS = [
+        'tasks.configure' => 'Manage task fields, templates and request forms',
         'tasks.view' => 'View all tasks in scope',
         'tasks.edit' => 'Edit tasks in scope',
         'tasks.create' => 'Create tasks for myself',

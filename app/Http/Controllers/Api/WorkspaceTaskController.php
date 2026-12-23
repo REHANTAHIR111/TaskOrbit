@@ -77,6 +77,7 @@ class WorkspaceTaskController extends Controller
         $scope = $access->team($workspace, $team, $actor);
         $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->first();
         abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, $permission), 404);
+        app(\App\Services\TaskDetails::class)->assertVisible($taskId, $actor, $scope);
         return Task::with('segments')->whereKey($taskId)->firstOrFail();
     }
 
@@ -185,8 +186,10 @@ class WorkspaceTaskController extends Controller
             $scope = $access->team($workspace, $team, $actor);
             $assignment = DB::table('workspace_task_assignments')->where('workspace_id', $workspace)->where('team_id', $team)->where('task_id', $taskId)->lockForUpdate()->first();
             abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.complete'), 404);
+            app(\App\Services\TaskDetails::class)->assertVisible($taskId, $actor, $scope);
             $task = Task::whereKey($taskId)->lockForUpdate()->firstOrFail();
             if ((bool) $task->completed_at !== $data['completed']) {
+                if ($data['completed']) app(\App\Services\TaskDetails::class)->assertReady($taskId);
                 $task->completed_at = $data['completed'] ? now() : null;
                 $task->save();
                 app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $taskId, $data['completed'] ? 'task_completed' : 'task_reopened', [], 'updates');
@@ -201,6 +204,7 @@ class WorkspaceTaskController extends Controller
         $scope = $access->team($workspace, $team, $actor);
         abort_unless($scope->can_view_all || $scope->is_member, 403);
         $query = DB::table('workspace_task_assignments as assignment')->join('task', 'task.id', '=', 'assignment.task_id')->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)->whereNotNull('task.deleted_at');
+        if (!$scope->can_manage) app(\App\Services\TaskDetails::class)->filterVisible($query, $actor);
         if (!$scope->can_view_all) $query->where('assignment.assignee_id', $actor);
         return response()->json(['success' => true, 'data' => $query->orderByDesc('task.deleted_at')->get(['task.id', 'task.task_name', 'task.deleted_at', 'assignment.assignee_id'])]);
     }
@@ -415,6 +419,7 @@ class WorkspaceTaskController extends Controller
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
             $scope = $access->team($workspace, $team, $actor);
             abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.restore'), 404);
+            app(\App\Services\TaskDetails::class)->assertVisible($taskId, $actor, $scope);
             $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
             $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
@@ -447,6 +452,7 @@ class WorkspaceTaskController extends Controller
             $assignment = $this->lockTaskAssignee($workspace, $team, $taskId);
             $scope = $access->team($workspace, $team, $actor);
             abort_unless($assignment && $access->allowed($scope, $actor, (int) $assignment->assignee_id, 'tasks.restore'), 404);
+            app(\App\Services\TaskDetails::class)->assertVisible($taskId, $actor, $scope);
             $access->requireEligibleAssignee($workspace, $team, (int) $assignment->assignee_id);
             $task = Task::onlyTrashed()->with('segments')->whereKey($taskId)->lockForUpdate()->firstOrFail();
             abort_unless((int) $task->user_id === (int) $assignment->assignee_id, 409);
@@ -549,6 +555,7 @@ class WorkspaceTaskController extends Controller
             DB::table('users')->whereIn('id', array_unique([(int) $assignment->assignee_id, $assignee]))->orderBy('id')->lockForUpdate()->get();
             $teamScope = $access->team($workspace, $team, $actor);
             abort_unless($teamScope->can_assign, 403);
+            app(\App\Services\TaskDetails::class)->assertVisible($taskId, $actor, $teamScope);
             if ((int) $assignment->assignee_id !== (int) $data['expected_assignee_id']) {
                 return response()->json(['success' => false, 'message' => 'The assignment changed. Refresh and try again.'], 409);
             }
@@ -583,6 +590,115 @@ class WorkspaceTaskController extends Controller
         });
     }
 
+    public function activity(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access)
+    {
+        $actor = (int) $request->user()->id;
+        $scope = $access->team($workspace, $team, $actor);
+        abort_unless($scope->can_view_all || $scope->is_member, 403);
+        $data = $request->validate(['assignee' => 'sometimes|integer|min:1']);
+        $query = DB::table('workspace_task_assignments as assignment')->join('task', 'task.id', '=', 'assignment.task_id')
+            ->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)->whereNull('task.deleted_at');
+        if (!$scope->can_manage) app(\App\Services\TaskDetails::class)->filterVisible($query, $actor);
+        if (!$scope->can_view_all) $query->where('assignment.assignee_id', $actor);
+        if (isset($data['assignee'])) $query->where('assignment.assignee_id', $data['assignee']);
+        $names = $query->pluck('task.task_name', 'task.id');
+        $ids = $names->keys();
+        $events = DB::table('workspace_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')
+            ->where('e.workspace_id', $workspace)->whereIn('e.details->task_id', $ids)
+            ->orderByDesc('e.id')->limit(20)->get(['e.id', 'e.action', 'e.created_at', 'e.details', DB::raw("COALESCE(u.first_name, 'System') as first_name"), DB::raw("COALESCE(u.last_name, '') as last_name")]);
+        $events->each(function ($event) use ($names, $team) {
+            $taskId = (int) (json_decode($event->details, true)['task_id'] ?? 0);
+            $event->task_id = $taskId;
+            $event->team_id = $team;
+            $event->task_name = $names->get($taskId);
+            unset($event->details);
+        });
+        return response()->json(['success' => true, 'data' => $events]);
+    }
+
+    public function combinedCapacity(Request $request, int $workspace, int $department, int $member, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies)
+    {
+        $actor = (int) $request->user()->id;
+        $membership = DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $actor)->where('status', 'active')->first();
+        abort_unless($membership, 404);
+        abort_unless(DB::table('departments')->where('workspace_id', $workspace)->where('id', $department)->exists(), 404);
+        $canReport = in_array($membership->role, ['owner', 'admin'], true)
+            || DB::table('department_memberships')->where('department_id', $department)->where('user_id', $actor)->where('role', 'manager')->exists()
+            || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'department', $department, $actor, 'reports.view');
+        abort_unless($canReport || $actor === $member, 403);
+        $data = $request->validate(['start_date' => 'required|date_format:Y-m-d', 'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date']);
+        abort_if(\Carbon\CarbonImmutable::parse($data['start_date'])->diffInDays(\Carbon\CarbonImmutable::parse($data['end_date'])) > 31, 422, 'Choose a range of at most 32 days.');
+        $teams = DB::table('team_memberships as tm')->join('teams as t', 't.id', '=', 'tm.team_id')->where('t.department_id', $department)->where('tm.user_id', $member)->pluck('t.id');
+        abort_if($teams->isEmpty(), 404);
+        $windows = []; $timezones = []; $configured = true; $scheduledMinutes = 0;
+        try {
+            foreach ($teams as $team) {
+                $access->requireEligibleAssignee($workspace, (int) $team, $member);
+                $policy = $policies->resolve($workspace, $department, (int) $team, $member)['settings'];
+                $timezone = $policy['timezone'] ?? config('app.timezone');
+                $timezones[] = $timezone;
+                $configured = $configured && (isset($policy['weekly_hours']) || (!empty($policy['working_days']) && !empty($policy['start_work_time']) && !empty($policy['end_work_time'])));
+                $windows = array_merge($windows, app(\App\Services\ZonedAvailability::class)->intervals($data['start_date'], $data['end_date'], $policy, $timezone));
+                $start = \Carbon\CarbonImmutable::parse($data['start_date'], $timezone)->startOfDay()->getTimestamp();
+                $end = \Carbon\CarbonImmutable::parse($data['end_date'], $timezone)->addDay()->startOfDay()->getTimestamp();
+                $segments = DB::table('task_segments as s')->join('task as t', 't.id', '=', 's.task_id')->join('workspace_task_assignments as a', 'a.task_id', '=', 't.id')->where('a.workspace_id', $workspace)->where('a.team_id', $team)->where('a.assignee_id', $member)->whereNull('t.deleted_at')->get(['s.segment_date', 's.start_time', 's.end_time', 's.allocated_minutes', 's.starts_at_utc', 's.ends_at_utc']);
+                foreach (app(\App\Services\ZonedTaskPlanner::class)->utcIntervals($segments, config('app.timezone')) as $interval) $scheduledMinutes += max(0, min($end, $interval['end']) - max($start, $interval['start'])) / 60;
+            }
+            $occupied = app(\App\Services\ZonedTaskPlanner::class)->occupied($member, config('app.timezone'));
+            $totals = app(\App\Services\WorkloadIntervals::class)->summarize($windows, $occupied);
+        } catch (\DomainException $exception) {
+            return response()->json(['success' => false, 'message' => 'Capacity is unavailable because an existing schedule requires review.'], 409);
+        }
+        $report = array_merge($totals, ['scheduled_minutes' => $scheduledMinutes, 'timezone' => count(array_unique($timezones)) === 1 ? $timezones[0] : 'Team timezones', 'start_date' => $data['start_date'], 'end_date' => $data['end_date'], 'schedule_configured' => $configured]);
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($report) {
+                $stream = fopen('php://output', 'w');
+                fputcsv($stream, array_keys($report));
+                fputcsv($stream, array_values($report));
+                fclose($stream);
+            }, 'department-member-capacity.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
+        return response()->json(['success' => true, 'data' => $report]);
+    }
+
+    public function capacity(Request $request, int $workspace, int $team, int $member, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)
+    {
+        $scope = $access->team($workspace, $team, (int) $request->user()->id);
+        abort_unless($scope->can_manage || ($scope->is_member && (int) $request->user()->id === $member) || in_array('reports.view', $scope->permissions, true), 403);
+        $access->requireEligibleAssignee($workspace, $team, $member);
+        $data = $request->validate(['start_date' => 'required|date_format:Y-m-d', 'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date']);
+        $start = \Carbon\CarbonImmutable::parse($data['start_date']);
+        $end = \Carbon\CarbonImmutable::parse($data['end_date']);
+        abort_if($start->diffInDays($end) > 31, 422, 'Choose a range of at most 32 days.');
+        $policy = $policies->resolve($workspace, $scope->department_id, $team, $member)['settings'];
+        $timezone = $policy['timezone'] ?? config('app.timezone');
+        try {
+            $windows = app(\App\Services\ZonedAvailability::class)->intervals($data['start_date'], $data['end_date'], $policy, $timezone);
+            $busy = app(\App\Services\ZonedTaskPlanner::class)->occupied($member, config('app.timezone'));
+            $totals = app(\App\Services\WorkloadIntervals::class)->summarize($windows, $busy);
+            $rangeStart = \Carbon\CarbonImmutable::parse($data['start_date'], $timezone)->startOfDay()->getTimestamp();
+            $rangeEnd = \Carbon\CarbonImmutable::parse($data['end_date'], $timezone)->addDay()->startOfDay()->getTimestamp();
+            $segments = DB::table('task_segments as s')->join('task as t', 't.id', '=', 's.task_id')
+                ->join('workspace_task_assignments as a', 'a.task_id', '=', 't.id')
+                ->where('a.workspace_id', $workspace)->where('a.team_id', $team)->where('a.assignee_id', $member)
+                ->whereNull('t.deleted_at')->get(['s.segment_date', 's.start_time', 's.end_time', 's.allocated_minutes', 's.starts_at_utc', 's.ends_at_utc']);
+            $scheduled = app(\App\Services\ZonedTaskPlanner::class)->utcIntervals($segments, config('app.timezone'));
+            $totals['scheduled_minutes'] = array_sum(array_map(fn ($interval) => max(0, min($rangeEnd, $interval['end']) - max($rangeStart, $interval['start'])) / 60, $scheduled));
+        } catch (\DomainException $exception) {
+            return response()->json(['success' => false, 'message' => 'Capacity is unavailable because an existing schedule requires review.'], 409);
+        }
+        $report = array_merge($totals, ['timezone' => $timezone, 'start_date' => $data['start_date'], 'end_date' => $data['end_date'], 'schedule_configured' => isset($policy['weekly_hours']) || (!empty($policy['working_days']) && !empty($policy['start_work_time']) && !empty($policy['end_work_time']))]);
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($report) {
+                $stream = fopen('php://output', 'w');
+                fputcsv($stream, array_keys($report));
+                fputcsv($stream, array_values($report));
+                fclose($stream);
+            }, 'working-capacity.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
+        return response()->json(['success' => true, 'data' => $report]);
+    }
+
     public function index(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access)
     {
         $actor = (int) $request->user()->id;
@@ -592,6 +708,7 @@ class WorkspaceTaskController extends Controller
             ->join('task', 'task.id', '=', 'assignment.task_id')
             ->where('assignment.workspace_id', $workspace)->where('assignment.team_id', $team)
             ->whereNull('task.deleted_at');
+        if (!$teamScope->can_manage) app(\App\Services\TaskDetails::class)->filterVisible($query, $actor);
         if (!$teamScope->can_view_all) $query->where('assignment.assignee_id', $actor);
         $tasks = $query->orderByDesc('task.id')->get(['task.id', 'task.task_name', 'task.description', 'task.priority', 'task.due_date', 'task.completed_at', 'assignment.assignee_id', 'assignment.estimated_minutes', 'assignment.schedule_mode', 'assignment.timezone']);
         $segments = DB::table('task_segments')->whereIn('task_id', $tasks->pluck('id'))->orderBy('segment_date')->orderBy('sequence')->get()->groupBy('task_id');
@@ -599,6 +716,21 @@ class WorkspaceTaskController extends Controller
         if (app(\App\Services\WorkspaceWorkflow::class)->installed()) {
             $states = DB::table('workspace_task_workflows')->whereIn('task_id', $tasks->pluck('id'))->get()->keyBy('task_id');
             $tasks->each(function ($task) use ($states) { $state = $states->get($task->id); $task->workflow_enabled = (bool) $state; $task->workflow_state = $state->state ?? null; $task->workflow_version = $state->version ?? null; });
+        }
+        if ($request->query('format') === 'csv') {
+            $assignee = $request->validate(['assignee' => 'sometimes|integer|min:1'])['assignee'] ?? null;
+            if ($assignee !== null) $tasks = $tasks->where('assignee_id', (int) $assignee)->values();
+            return response()->streamDownload(function () use ($tasks) {
+                $stream = fopen('php://output', 'w');
+                fputcsv($stream, ['task_id', 'task_name', 'assignee_id', 'priority', 'due_date', 'completed_at', 'estimated_minutes', 'scheduled_minutes', 'completed_scheduled_minutes', 'workflow_state']);
+                foreach ($tasks as $task) {
+                    $scheduled = collect($task->segments)->sum('allocated_minutes');
+                    $row = [$task->id, $task->task_name, $task->assignee_id, $task->priority, $task->due_date, $task->completed_at, $task->estimated_minutes, $scheduled, $task->completed_at ? $scheduled : 0, $task->workflow_state ?? ''];
+                    $row = array_map(fn ($value) => is_string($value) && preg_match('/^[\s]*[=+@\-\t\r]/u', $value) ? "'".$value : $value, $row);
+                    fputcsv($stream, $row);
+                }
+                fclose($stream);
+            }, 'team-tasks.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
         return response()->json(['success' => true, 'data' => $tasks]);
     }
@@ -615,7 +747,7 @@ class WorkspaceTaskController extends Controller
             return response()->json(['success' => false, 'message' => 'The scheduling window must end by the task deadline.'], 422);
         }
         $actor = (int) $request->user()->id;
-        return DB::transaction(function () use ($data, $workspace, $team, $actor, $access, $policies, $scheduler) {
+        return DB::transaction(function () use ($data, $workspace, $team, $actor, $access, $policies, $scheduler, $request) {
             abort_unless(DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->first(), 404);
             $assignee = (int) $data['assignee_id'];
             abort_unless(DB::table('users')->where('id', $assignee)->lockForUpdate()->first(), 422);
@@ -657,6 +789,7 @@ class WorkspaceTaskController extends Controller
                 'assignee_id' => $assignee, 'created_by' => $actor, 'estimated_minutes' => $data['estimated_minutes'], 'schedule_mode' => $data['schedule_mode'], 'timezone' => $timezone, 'window_start_date' => $data['start_date'], 'window_end_date' => $data['end_date'], 'created_at' => now(), 'updated_at' => now()]);
             $scheduler->writeSegments($task, $segments);
             app(\App\Services\WorkspaceWorkflow::class)->initialize($workspace, $team, $task);
+            if (app(\App\Services\TaskDetails::class)->installed()) app(\App\Services\TaskDetails::class)->save($task->id, $actor, $request->input('advanced', []), 0, true);
             app(\App\Services\WorkspaceNotificationService::class)->event($workspace, $actor, $task->id, 'task_assigned', ['assignee_id' => $assignee], 'assignment');
             return response()->json(['success' => true, 'data' => ['id' => $task->id]], 201);
         });

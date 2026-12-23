@@ -18,7 +18,12 @@ const TaskList = lazy(() => import('../pages/Task/tasklist'));
 const RecycleBin = lazy(() => import('../pages/Task/recyleBin'));
 const EditTask = lazy(() => import('../pages/Task/editTask'));
 
+const TaskOptions = lazy(() => import('../pages/TaskOptions'));
+const RequestForm = lazy(() => import('../pages/RequestForm'));
+
 const routes = [
+    { path: '/settings/task-options', element: <TaskOptions /> },
+    { path: '/request/:token', element: <RequestForm />, layout: 'blank' },
     // dashboard
     {
         path: '/',

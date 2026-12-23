@@ -67,6 +67,7 @@ class WorkspaceWorkflow
         abort_unless($assignment, 404);
         $access = app(WorkspaceTaskAccess::class);
         $source = $access->team($workspace, $assignment->team_id, $actor);
+        app(TaskDetails::class)->assertVisible($taskId, $actor, $source);
         $task = Task::whereKey($taskId)->firstOrFail();
         $state = $this->installed() ? DB::table('workspace_task_workflows')->where('task_id', $taskId)->first() : null;
         $definition = $state ? DB::table('workspace_workflows')->where('id', $state->workflow_id)->where('workspace_id', $workspace)->where('team_id', $assignment->team_id)->first() : $this->active($workspace, $assignment->team_id);
@@ -131,6 +132,7 @@ class WorkspaceWorkflow
             abort_unless((int) ($state->version ?? 0) === (int) $data['expected_version'], 409, 'This task changed. Reload before changing its workflow.');
             $before = $state->state ?? ($context['task']->completed_at ? 'completed' : 'assigned');
             $target = $data['state'];
+            if (in_array($target, ['ready', 'in_review', 'completed'], true)) app(TaskDetails::class)->assertReady($taskId, $target !== 'completed');
             abort_unless(in_array($target, $this->actions($context), true), 403, 'You cannot perform this workflow transition.');
             if ($target === 'rejected' && trim($data['feedback'] ?? '') === '') throw ValidationException::withMessages(['feedback' => 'Explain what needs to change before returning this task.']);
             $review = $context['review'];

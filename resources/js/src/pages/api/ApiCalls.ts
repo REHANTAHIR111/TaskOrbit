@@ -1,5 +1,12 @@
 import { Api } from "./Api";
 
+const actionFeedback = (url: string, data: any, payload?: any) => {
+    if (!data?.success || /preview/i.test(url)) return;
+    if (/delete|restore|remove|trash/i.test(url) || payload?.archive || payload?.restore) {
+        window.dispatchEvent(new CustomEvent('taskorbit:action-feedback', { detail: { restore: /restore/i.test(url) || payload?.restore } }));
+    }
+};
+
 const csrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
 
 const get = async (url: any) => {
@@ -19,6 +26,7 @@ const get = async (url: any) => {
     .then((responseJson) => {
       //console.log(responseJson)
       data = responseJson;
+      actionFeedback(String(url), responseJson);
     })
     .catch((error) => console.error(error));
   return data
@@ -53,7 +61,9 @@ const post = async <T = any>(url: string, formdata: unknown): Promise<T | undefi
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
             body: JSON.stringify(formdata),
         });
-        return await response.json() as T;
+        const data = await response.json();
+        actionFeedback(url, data, formdata);
+        return data as T;
     } catch (error) {
         console.error(error);
     }

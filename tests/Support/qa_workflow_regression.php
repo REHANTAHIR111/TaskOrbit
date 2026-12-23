@@ -18,6 +18,7 @@ DB::purge('sqlite');
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Refusing to use a persistent database.');
 foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php', '2026_12_10_000001_create_workspace_qa_workflows.php'] as $file) (require __DIR__.'/../../database/migrations/'.$file)->up();
 (require __DIR__.'/../../database/migrations/2026_12_16_000001_create_workspace_custom_roles.php')->up();
+(require __DIR__.'/../../database/migrations/2026_12_16_000002_create_advanced_task_resources.php')->up();
 foreach ([1 => 'owner', 2 => 'developer', 3 => 'qa-lead', 4 => 'reviewer', 5 => 'outsider', 6 => 'teammate'] as $id => $name) DB::table('users')->insert(['id' => $id, 'first_name' => $name, 'last_name' => 'Test', 'email' => $name.'@example.test', 'password' => Hash::make('Example-pass-1')]);
 DB::table('workspaces')->insert([['id' => 1, 'name' => 'Engineering'], ['id' => 2, 'name' => 'Other']]);
 foreach ([1, 2, 3, 4, 6] as $id) DB::table('workspace_memberships')->insert(['workspace_id' => 1, 'user_id' => $id, 'role' => $id === 1 ? 'owner' : 'member', 'status' => 'active']);
@@ -55,6 +56,15 @@ $call(4, 'GET', $task, [], 404); $call(6, 'GET', $task, [], 404);
 $call(2, 'POST', $base.'/teams/1/tasks/100/completion', ['completed' => true], 422);
 $transition = function (int $actor, string $target, ?string $feedback = null) use ($call, $task, &$state) { $state = $call($actor, 'POST', $task, ['state' => $target, 'expected_version' => $state['version'], 'feedback' => $feedback, 'actor_id' => 5]); return $state; };
 $transition(2, 'in_progress');
+$call(4, 'GET', '/api/task/100/attachments', [], 404);
+$requirements = ['checklist' => [['id' => 'qa-check', 'text' => 'Review evidence', 'done' => false, 'required' => true]], 'qa_required_files' => 1];
+$call(2, 'POST', '/api/task/100/details', ['expected_version' => 0, 'attributes' => $requirements]);
+$call(2, 'POST', $task, ['state' => 'ready', 'expected_version' => $state['version']], 422);
+$requirements['checklist'][0]['done'] = true;
+$call(2, 'POST', '/api/task/100/details', ['expected_version' => 1, 'attributes' => $requirements]);
+$call(2, 'POST', $task, ['state' => 'ready', 'expected_version' => $state['version']], 422);
+DB::table('task_attachments')->insert(['task_id' => 100, 'uploaded_by' => 2, 'original_name' => 'qa-evidence.txt', 'path' => 'fixture-only/evidence.txt', 'mime_type' => 'text/plain', 'size' => 8, 'created_at' => now(), 'updated_at' => now()]);
+
 $count = DB::table('workspace_events')->count(); $notices = DB::table('workspace_notifications')->count();
 $call(2, 'POST', $task, ['state' => 'ready', 'expected_version' => 0], 409);
 $check(DB::table('workspace_events')->count() === $count && DB::table('workspace_notifications')->count() === $notices, 'Stale transition creates no history or alerts.');
@@ -67,6 +77,13 @@ $review = $state['review']['id'];
 $call(2, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']], 403);
 $call(3, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 2, 'expected_version' => $state['version']], 422);
 $state = $call(3, 'POST', $base.'/qa/reviews/'.$review.'/assign', ['reviewer_id' => 4, 'expected_version' => $state['version']]);
+$evidence = $call(4, 'GET', '/api/task/100/attachments');
+$check(count($evidence) === 1 && $evidence[0]['original_name'] === 'qa-evidence.txt' && !isset($evidence[0]['path']), 'Routed QA reviewer can read evidence metadata without private storage paths.');
+$call(4, 'DELETE', '/api/task/100/attachments/'.$evidence[0]['id'], [], 404);
+$call(2, 'DELETE', '/api/task/100/attachments/'.$evidence[0]['id'], [], 422);
+$check(DB::table('task_attachments')->where('id', $evidence[0]['id'])->exists(), 'Evidence cannot be removed while QA review is protected.');
+$call(5, 'GET', '/api/task/100/attachments', [], 404);
+
 $call(5, 'GET', $task, [], 404);
 
 $coordinator = $call(1, 'POST', $base.'/roles', ['name' => 'QA Coordinator', 'scope_type' => 'team', 'permissions' => ['tasks.view', 'qa.assign'], 'expected_version' => 0])['id'];

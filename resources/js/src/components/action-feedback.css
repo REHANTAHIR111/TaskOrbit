@@ -1,0 +1,15 @@
+.orbit-action-flight { position: fixed; inset: 0; z-index: 25000; pointer-events: none; }
+.orbit-flying-card { position: absolute; left: var(--flight-x); top: var(--flight-y); display: grid; place-items: center; width: 38px; height: 44px; border: 1px solid var(--to-brand); border-radius: 9px; color: var(--to-brand); background: var(--to-panel); box-shadow: 0 5px 20px #0003; animation: orbit-trash-flight .85s cubic-bezier(.4,0,.25,1) both; }
+.orbit-flight-bin { position: absolute; right: 32px; bottom: 32px; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--to-line); border-radius: 16px; background: var(--to-panel); color: var(--to-brand); animation: orbit-bin-catch .9s ease both; }
+.is-restore .orbit-flying-card { animation-direction: reverse; }
+@keyframes orbit-trash-flight { 0% { transform: translate(-50%,-50%) rotate(-12deg); opacity: 1; } 45% { transform: translate(0,-85px) rotate(12deg); opacity: 1; } 100% { left: calc(100vw - 58px); top: calc(100vh - 58px); transform: translate(-50%,-50%) scale(.15) rotate(40deg); opacity: 0; } }
+@keyframes orbit-bin-catch { 0%,65%,100% { transform: rotate(0); } 75% { transform: rotate(-12deg) scale(1.08); } 87% { transform: rotate(8deg); } }
+.workspace-drawer-header .orbit-icon-button { min-width: 34px; min-height: 34px; font-size: 24px; }
+.workspace-drawer-header .orbit-icon-button > svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: reduce) { .orbit-action-flight { display: none; } }
+
+button[data-orbit-loading="true"], a[data-orbit-loading="true"] { display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: progress; }
+[data-orbit-loading="true"]::before { content: ''; display: inline-block; flex: 0 0 15px; width: 15px; height: 15px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: orbit-button-loading .7s linear infinite; }
+[data-orbit-loading="true"] > svg { display: none; }
+@keyframes orbit-button-loading { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-orbit-loading="true"]::before { animation: none; border-right-color: currentColor; opacity: .65; } }

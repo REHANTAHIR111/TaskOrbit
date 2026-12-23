@@ -55,6 +55,17 @@ DB::table('task')->insert(['id' => 101, 'user_id' => 2, 'task_name' => 'Role pro
 DB::table('workspace_task_assignments')->insert(['task_id' => 101, 'workspace_id' => 1, 'department_id' => 1, 'team_id' => 1, 'assignee_id' => 2, 'created_by' => 1, 'timezone' => 'UTC', 'estimated_minutes' => 60, 'schedule_mode' => 'manual']);
 $base = '/api/workspaces/1';
 
+$reportRole = $call(1, 'POST', $base.'/roles', ['name' => 'Capacity reporter', 'scope_type' => 'team', 'permissions' => ['reports.view'], 'expected_version' => 0])['id'];
+$reportGrant = ['user_id' => 4, 'scope_id' => 1, 'expected_version' => 1];
+$call(1, 'POST', $base.'/roles/'.$reportRole.'/grants', $reportGrant);
+$reportWorkspace = $call(4, 'GET', $base);
+$assert(count($reportWorkspace['departments'][0]['teams']) === 1 && $reportWorkspace['departments'][0]['teams'][0]['can_report'], 'Report-only team is discoverable.');
+$call(4, 'GET', $base.'/teams/1/members/2/capacity?start_date=2026-12-16&end_date=2026-12-16');
+$call(4, 'GET', $base.'/teams/1/tasks', [], 403);
+$call(4, 'GET', $base.'/teams/2/members/2/capacity?start_date=2026-12-16&end_date=2026-12-16', [], 403);
+$call(1, 'POST', $base.'/roles/'.$reportRole.'/grants', array_replace($reportGrant, ['revoke' => true]));
+$call(4, 'GET', $base.'/teams/1/members/2/capacity?start_date=2026-12-16&end_date=2026-12-16', [], 403);
+
 $call(5, 'GET', $base.'/roles', [], 404);
 $call(4, 'GET', $base.'/roles', [], 403);
 $definition = ['name' => 'Observer', 'scope_type' => 'team', 'permissions' => ['tasks.view', 'reports.view'], 'expected_version' => 0];

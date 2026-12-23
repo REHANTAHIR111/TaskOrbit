@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Icon, type IconName } from '../pages/dashboard/DashboardIcons';
 import { post } from '../pages/api/ApiCalls';
+import TaskOrbitMark from './TaskOrbitMark';
 
 type Page = { path: string; title: string; description: string; icon: IconName };
 
@@ -63,8 +64,9 @@ export function LoadError({ message, retry }: { message: string; retry: () => vo
     return <div className="orbit-notice" role="alert"><span>{message}</span><button className="btn btn-outline-secondary" type="button" onClick={retry}>Try again</button></div>;
 }
 
-export function ScreenLoading() {
-    return <div className="orbit-loading" role="status"><Icon name="refresh" /> Loading workspace…</div>;
+export function ScreenLoading({ welcome = false }: { welcome?: boolean }) {
+    if (!welcome) return <div className="orbit-loading" role="status"><Icon name="refresh" /> Loading workspace…</div>;
+    return <div className="orbit-loading orbit-loading-welcome" role="status" aria-live="polite"><span className="orbit-loading-mark" aria-hidden="true"><span className="orbit-loading-ring" /><TaskOrbitMark /></span><span className="orbit-loading-copy"><small>YOUR WORKSPACE IS READY</small><strong>Welcome to TaskOrbit</strong><span>Bringing your work together…</span></span><span className="orbit-loading-progress" aria-hidden="true" /></div>;
 }
 
 // Clean forms reconcile socket events; dirty forms retain input until an explicit reload.

@@ -1,3 +1,4 @@
+import ActionFeedback from './components/ActionFeedback';
 import { PropsWithChildren, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IRootState } from './store';
@@ -23,5 +24,5 @@ export default function App({ children }: PropsWithChildren) {
         dispatch(toggleLocale(locale));
     }, [dispatch, rtlClass, locale]);
 
-    return <LockScreenRoute><ThemeTooltips />{children}</LockScreenRoute>;
+    return <LockScreenRoute><ThemeTooltips /><ActionFeedback />{children}</LockScreenRoute>;
 }

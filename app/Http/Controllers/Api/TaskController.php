@@ -18,8 +18,9 @@ class TaskController extends Controller
     {
         $data = $request->validate(['completed' => ['required', 'boolean']]);
         return DB::transaction(function () use ($request, $id, $data) {
-            $task = Task::where('user_id', $request->user()->id)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $task = Task::personal()->where('user_id', $request->user()->id)->whereKey($id)->lockForUpdate()->firstOrFail();
             if ((bool) $task->completed_at !== $data['completed']) {
+                if ($data['completed']) app(\App\Services\TaskDetails::class)->assertReady((int) $id);
                 $task->completed_at = $data['completed'] ? now() : null;
                 $task->save();
             }

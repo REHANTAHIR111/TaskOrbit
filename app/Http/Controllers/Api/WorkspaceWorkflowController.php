@@ -50,9 +50,10 @@ class WorkspaceWorkflowController extends Controller
         abort_unless($workflow->installed(), 503, 'Apply the Phase 3 migration.');
         $request->validate(['page' => 'sometimes|integer|min:1', 'state' => ['nullable', Rule::in(array_keys(WorkspaceWorkflow::LABELS))], 'search' => 'nullable|string|max:100', 'task_id' => 'sometimes|integer|min:1', 'department_id' => 'sometimes|integer|min:1', 'team_id' => 'sometimes|integer|min:1', 'assignee_id' => 'sometimes|integer|min:1']);
         $teams = DB::table('teams')->join('departments', 'departments.id', '=', 'teams.department_id')->where('departments.workspace_id', $workspace)->get(['teams.id', 'teams.is_qa']);
-        $sourceTeams = []; $qaTeams = [];
+        $sourceTeams = []; $qaTeams = []; $privateManagers = [];
         foreach ($teams as $team) {
             $scope = $access->team($workspace, $team->id, $actor);
+            if ($scope->can_manage) $privateManagers[] = $team->id;
             if ($scope->can_view_all) $sourceTeams[] = $team->id;
             if ($team->is_qa && ($scope->can_manage || in_array('qa.assign', $scope->permissions, true))) $qaTeams[] = $team->id;
         }
@@ -66,6 +67,7 @@ class WorkspaceWorkflowController extends Controller
             });
         });
         // Additional dashboard filters only narrow the authorized query above.
+        if (app(\App\Services\TaskDetails::class)->installed()) $query->where(function ($q) use ($actor, $privateManagers) { $q->whereIn('assignment.team_id', $privateManagers)->orWhere(function ($visible) use ($actor) { app(\App\Services\TaskDetails::class)->filterVisible($visible, $actor); }); });
         if ($request->filled('department_id')) $query->whereIn('assignment.team_id', DB::table('teams')->where('department_id', $request->integer('department_id'))->select('id'));
         if ($request->filled('team_id')) $query->where('assignment.team_id', $request->integer('team_id'));
         if ($request->filled('assignee_id')) $query->where('assignment.assignee_id', $request->integer('assignee_id'));

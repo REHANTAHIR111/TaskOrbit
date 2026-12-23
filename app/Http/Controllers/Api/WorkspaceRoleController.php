@@ -68,7 +68,7 @@ class WorkspaceRoleController extends Controller
             'permissions' => 'required|array|min:1', 'permissions.*' => ['required', 'string', 'distinct', Rule::in(array_keys(WorkspaceRoles::PERMISSIONS))],
         ]);
         abort_if(in_array(mb_strtolower(trim($data['name'])), ['owner', 'admin', 'member', 'department manager', 'team lead'], true), 422, 'Built-in role names are protected.');
-        abort_unless(in_array('tasks.view', $data['permissions'], true), 422, 'Include task visibility so members can reach permitted actions.');
+        abort_unless(in_array('tasks.view', $data['permissions'], true) || $data['permissions'] === ['reports.view'], 422, 'Include task visibility for task actions, or choose report access only.');
         return DB::transaction(function () use ($request, $workspace, $actor, $roles, $data) {
             DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->firstOrFail();
             $this->owner($request, $workspace, $roles);

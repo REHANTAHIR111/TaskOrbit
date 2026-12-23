@@ -1,6 +1,7 @@
 import { useRealtimeForm } from '../components/Workspace';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
+import { createPortal } from 'react-dom';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import { Bell, Check, ArrowUpRight, Settings2, ArrowLeft, RefreshCw, CheckCheck, Wifi, WifiOff } from 'lucide-react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -9,7 +10,7 @@ import SelectField from '../components/SelectField';
 import '../components/task-workflow.css';
 import './notifications.css';
 
-type Notice = { id: number; title: string; created_at: string; read_at: string | null; data: { link: string; action: string; changes?: Record<string, unknown> } };
+type Notice = { id: number; title: string; created_at: string; read_at: string | null; data: { link: string; action: string; actor_name?: string; actor_avatar?: string | null; workspace_id?: number; member_id?: number; changes?: Record<string, unknown> } };
 /** Mark only genuinely displayed rows, not every item fetched for pagination. */
 function ViewedNotice({ children, unread, onSeen }: { children: React.ReactNode; unread: boolean; onSeen: () => void }) {
     const element = useRef<HTMLElement>(null);
@@ -28,12 +29,27 @@ function ViewedNotice({ children, unread, onSeen }: { children: React.ReactNode;
     return <article ref={element} className={'notification-item ' + (unread ? 'is-unread' : '')}>{children}</article>;
 }
 
+let notificationAudio: AudioContext | null = null;
+const audioContext = () => notificationAudio ?? (notificationAudio = new AudioContext());
+async function playNotificationSound(): Promise<boolean> {
+    try {
+        const context = audioContext();
+        await context.resume();
+        if (context.state !== 'running') return false;
+        const tone = context.createOscillator(); const volume = context.createGain();
+        tone.type = 'sine'; tone.frequency.setValueAtTime(660, context.currentTime); tone.frequency.exponentialRampToValueAtTime(880, context.currentTime + .14);
+        volume.gain.setValueAtTime(.0001, context.currentTime); volume.gain.exponentialRampToValueAtTime(.055, context.currentTime + .025); volume.gain.exponentialRampToValueAtTime(.0001, context.currentTime + .28);
+        tone.connect(volume); volume.connect(context.destination); tone.start(); tone.stop(context.currentTime + .3);
+        tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+        return true;
+    } catch { return false; }
+}
 type WorkspaceOption = { id: number; name: string; status: string };
 const announceChange = () => {
     window.dispatchEvent(new Event('taskorbit:notifications-changed'));
     if ('BroadcastChannel' in window) { const channel = new BroadcastChannel('taskorbit-updates'); channel.postMessage('notifications'); channel.close(); }
 };
-const actionLabel = (value: string) => ({ task_assigned: 'New assignment', task_reassigned: 'Assignment changed', task_schedule_updated: 'Schedule changed', review_assigned: 'Review assigned', workflow_transitioned: 'Workflow update', review_started: 'Review started', task_due_today: 'Due today', task_overdue: 'Overdue' }[value] || value.replace(/_/g, ' '));
+const actionLabel = (value: string) => ({ task_assigned: 'New assignment', task_reassigned: 'Assignment changed', task_schedule_updated: 'Schedule changed', review_assigned: 'Review assigned', workflow_transitioned: 'Workflow update', review_started: 'Review started', task_due_today: 'Due today', task_overdue: 'Overdue', task_due_soon: 'Deadline approaching', task_end_soon: 'Scheduled work ending', workspace_invited: 'Workspace invitation', invitation_accepted: 'Invitation accepted', invitation_declined: 'Invitation declined', membership_requested: 'Join request', membership_approved: 'Access approved', membership_revoked: 'Access removed', member_role_changed: 'Role updated' }[value] || value.replace(/_/g, ' '));
 function timeLabel(value: string) {
     const date = new Date(value); const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
     if (!Number.isFinite(minutes)) return '';
@@ -50,6 +66,19 @@ export function NotificationBell() {
     const [workspace, setWorkspace] = useState(''); const [workspaces, setWorkspaces] = useState<WorkspaceOption[] | null>(null);
     const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [busy, setBusy] = useState<number | null>(null);
     const [connection, setConnection] = useState('offline');
+    const [arrival, setArrival] = useState<Notice | null>(null);
+    useEffect(() => {
+        if (!arrival) return;
+        const timeout = window.setTimeout(() => setArrival(null), 7000);
+        return () => window.clearTimeout(timeout);
+    }, [arrival]);
+    const newestNoticeId = useRef<number | null>(null);
+    useEffect(() => {
+        const unlock = () => { try { void audioContext().resume().catch(() => {}); } catch { /* Audio may be unavailable. */ } };
+        window.addEventListener('pointerdown', unlock, { once: true });
+        window.addEventListener('keydown', unlock, { once: true });
+        return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+    }, []);
     const sequence = useRef(0); const pending = useRef(false);
     const markingSeen = useRef(new Set<number>());
     const keepUnread = useRef(new Set<number>());
@@ -58,7 +87,14 @@ export function NotificationBell() {
         try { const result: any = await get(`notifications?page=${page}${unread ? '&unread=1' : ''}`);
             if (request !== sequence.current) return;
             if (!result?.success || !Array.isArray(result.data?.items)) throw new Error();
-            setItems(result.data.items); setCount(result.data.unread_count); setLastPage(result.data.last_page);
+            const nextCount = Number(result.data.unread_count) || 0;
+            if (page === 1) {
+                const newest = result.data.items[0] as Notice | undefined;
+                const fresh = newest && !newest.read_at && (newestNoticeId.current === null ? Date.now() - new Date(newest.created_at).getTime() < 10000 : newest.id > newestNoticeId.current);
+                if (fresh) { void playNotificationSound(); setArrival(newest); }
+                if (newest) newestNoticeId.current = Math.max(newest.id, newestNoticeId.current ?? 0);
+            }
+            setItems(result.data.items); setCount(nextCount); setLastPage(result.data.last_page);
             if (page > result.data.last_page) setPage(Math.max(1, result.data.last_page));
         } catch { if (request === sequence.current) setError('Could not load updates. Try again.'); }
         finally { if (request === sequence.current) { pending.current = false; setLoading(false); } }
@@ -106,7 +142,29 @@ export function NotificationBell() {
             announceChange(); if (open) { close(); navigate(item.data.link); }
         } catch { setError('Could not update this notification. Try again.'); } finally { setBusy(null); }
     };
+    const decideJoinRequest = async (item: Notice, action: 'approve' | 'revoke') => {
+        if (busy !== null || !item.data.workspace_id || !item.data.member_id) return;
+        setBusy(item.id); setError('');
+        try {
+            const result: any = await post(`workspaces/${item.data.workspace_id}/members/${item.data.member_id}`, { action });
+            if (!result?.success) { setError(result?.message || 'Unable to update this request.'); return; }
+            setArrival(null); announceChange(); window.dispatchEvent(new Event('taskorbit:data-changed')); void load();
+        } catch { setError('Unable to update this request.'); }
+        finally { setBusy(null); }
+    };
+    const respondInvitation = async (item: Notice, action: 'accept' | 'decline') => {
+        if (busy !== null) return;
+        setBusy(item.id); setError('');
+        try {
+            const result: any = await post(`notifications/${item.id}/invitation`, { action });
+            if (!result?.success) { setError(result?.message || 'Unable to respond to this invitation.'); return; }
+            setArrival(null); announceChange(); window.dispatchEvent(new Event('taskorbit:data-changed')); void load();
+        } catch { setError('Unable to respond to this invitation.'); }
+        finally { setBusy(null); }
+    };
     return <Popover className="notification-anchor">{({ close }) => <>
+        {arrival && createPortal(<aside className="notification-arrival" role="status"><span className="notification-arrival-avatar">{arrival.data.actor_avatar ? <img src={arrival.data.actor_avatar} alt="" /> : arrival.data.actor_name ? arrival.data.actor_name.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') : <Bell size={17} />}</span><div><strong>{actionLabel(arrival.data.action)}</strong><p>{arrival.title}</p>{arrival.data.action === 'membership_requested' ? <div className="notification-arrival-actions"><button type="button" onClick={() => void decideJoinRequest(arrival, 'approve')} disabled={busy !== null}>Approve</button><button type="button" onClick={() => void decideJoinRequest(arrival, 'revoke')} disabled={busy !== null}>Decline</button></div> : arrival.data.action === 'workspace_invited' ? <div className="notification-arrival-actions"><button type="button" onClick={() => void respondInvitation(arrival, 'accept')} disabled={busy !== null}>Accept</button><button type="button" onClick={() => void respondInvitation(arrival, 'decline')} disabled={busy !== null}>Decline</button></div> : <button type="button" onClick={() => { setArrival(null); trigger.current?.click(); }}>View notification <ArrowUpRight size={13} /></button>}</div><button type="button" className="notification-arrival-close" aria-label="Dismiss notification" onClick={() => setArrival(null)}>×</button></aside>, document.body)}
+
         <PopoverButton ref={trigger} className="orbit-icon-button notification-bell" aria-label={`Notifications${count ? `, ${count} unread` : ''}`} onClick={() => { keepUnread.current.clear(); setView('activity'); void load(); }}>
             <Bell size={19} strokeWidth={1.7} />{count > 0 && <span className={'notification-badge ' + (count > 99 ? 'is-wide' : '')}><span className="notification-ping" aria-hidden="true" /><b>{count > 99 ? '99+' : count}</b></span>}
         </PopoverButton>
@@ -115,7 +173,7 @@ export function NotificationBell() {
             {view === 'activity' && <div className="notification-popover-toolbar"><div role="group" aria-label="Notification filter"><button className={!unread ? 'is-active' : ''} onClick={() => { setUnread(false); setPage(1); }}>All updates</button><button className={unread ? 'is-active' : ''} onClick={() => { setUnread(true); setPage(1); }}>Unread</button></div><button className="orbit-icon-button" aria-label="Refresh notifications" disabled={loading} onClick={() => void load()}><RefreshCw size={15} className={loading ? 'is-spinning' : ''} /></button></div>}
             {error && <p className="notification-inline-error" role="alert">{error}</p>}
             <OverlayScrollbarsComponent className="notification-scroll" options={{ scrollbars: { theme: 'os-theme-light', autoHide: 'leave' } }} defer>
-            {view === 'settings' ? <div className="notification-settings-body">{!workspaces ? <p role="status">Loading workspace settings…</p> : !workspaces.length ? <div className="notification-empty"><Settings2 size={25} /><h3>No workspace yet</h3><p>Join or create a workspace to choose your notification preferences.</p><button className="btn btn-primary" onClick={() => { close(); navigate('/workspaces'); }}>Open workspaces</button></div> : <><label>Workspace<SelectField aria-label="Notification settings workspace" value={workspace} onChange={event => setWorkspace(event.target.value)}>{workspaces.map(item => <option value={String(item.id)} key={item.id}>{item.name}</option>)}</SelectField></label>{workspace && <NotificationPreferences key={workspace} workspace={Number(workspace)} />}</>}</div> : loading && !items.length ? <div className="notification-empty" role="status"><RefreshCw size={22} className="is-spinning" /><p>Loading updates…</p></div> : !items.length ? <div className="notification-empty"><CheckCheck size={29} /><h3>{unread ? 'You are all caught up' : 'Your updates will appear here'}</h3><p>Assignments, review decisions and schedule changes stay together.</p></div> : <div className="notification-list" aria-busy={loading}>{items.map(item => <ViewedNotice unread={!item.read_at} onSeen={() => void markSeen(item)} key={item.id}><span className="notification-item-icon"><Bell size={16} /></span><button className="notification-open" disabled={busy !== null} onClick={() => void read(item, true, close)} aria-label={`Open notification: ${item.title}`}><span className="notification-action-label">{actionLabel(item.data.action)}</span><strong>{item.title.includes(': ') ? item.title.slice(item.title.indexOf(': ') + 2) : item.title}</strong><time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString()}>{timeLabel(item.created_at)} <ArrowUpRight size={11} /></time></button><button type="button" className="notification-read-button" disabled={busy !== null} onClick={() => void read(item, false, close)} aria-label={item.read_at ? `Mark unread: ${item.title}` : `Mark read: ${item.title}`} title={item.read_at ? 'Mark unread' : 'Mark read'}>{item.read_at ? <span className="notification-unread-dot" /> : <Check size={15} />}</button></ViewedNotice>)}</div>}
+            {view === 'settings' ? <div className="notification-settings-body">{!workspaces ? <p role="status">Loading workspace settings…</p> : !workspaces.length ? <div className="notification-empty"><Settings2 size={25} /><h3>No workspace yet</h3><p>Join or create a workspace to choose your notification preferences.</p><button className="btn btn-primary" onClick={() => { close(); navigate('/workspaces'); }}>Open workspaces</button></div> : <><label>Workspace<SelectField aria-label="Notification settings workspace" value={workspace} onChange={event => setWorkspace(event.target.value)}>{workspaces.map(item => <option value={String(item.id)} key={item.id}>{item.name}</option>)}</SelectField></label>{workspace && <NotificationPreferences key={workspace} workspace={Number(workspace)} />}</>}</div> : loading && !items.length ? <div className="notification-empty" role="status"><RefreshCw size={22} className="is-spinning" /><p>Loading updates…</p></div> : !items.length ? <div className="notification-empty"><CheckCheck size={29} /><h3>{unread ? 'You are all caught up' : 'Your updates will appear here'}</h3><p>Assignments, review decisions and schedule changes stay together.</p></div> : <div className="notification-list" aria-busy={loading}>{items.map(item => <ViewedNotice unread={!item.read_at} onSeen={() => void markSeen(item)} key={item.id}><span className="notification-item-icon">{item.data.actor_avatar ? <img src={item.data.actor_avatar} alt="" /> : item.data.actor_name ? item.data.actor_name.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') : <Bell size={16} />}</span><button className="notification-open" disabled={busy !== null} onClick={() => void read(item, true, close)} aria-label={`Open notification: ${item.title}`}><span className="notification-action-label">{actionLabel(item.data.action)}</span><strong>{item.title.includes(': ') ? item.title.slice(item.title.indexOf(': ') + 2) : item.title}</strong><time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString()}>{timeLabel(item.created_at)} <ArrowUpRight size={11} /></time></button>{item.data.action === 'membership_requested' && <div className="notification-invite-actions"><button type="button" disabled={busy !== null} onClick={() => void decideJoinRequest(item, 'approve')}>Approve</button><button type="button" disabled={busy !== null} onClick={() => void decideJoinRequest(item, 'revoke')}>Decline</button></div>}{item.data.action === 'workspace_invited' && <div className="notification-invite-actions"><button type="button" disabled={busy !== null} onClick={() => void respondInvitation(item, 'accept')}>Accept</button><button type="button" disabled={busy !== null} onClick={() => void respondInvitation(item, 'decline')}>Decline</button></div>}<button type="button" className="notification-read-button" disabled={busy !== null} onClick={() => void read(item, false, close)} aria-label={item.read_at ? `Mark unread: ${item.title}` : `Mark read: ${item.title}`} title={item.read_at ? 'Mark unread' : 'Mark read'}>{item.read_at ? <span className="notification-unread-dot" /> : <Check size={15} />}</button></ViewedNotice>)}</div>}
             </OverlayScrollbarsComponent>
             <footer className="notification-popover-footer"><span className="notification-connection">{connection === 'connected' ? <Wifi size={12} /> : <WifiOff size={12} />}{connection === 'connected' ? 'Live updates' : 'Periodic updates'}</span>{view === 'activity' && lastPage > 1 && <div><button aria-label="Previous notifications" disabled={loading || page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button><span>{page}/{lastPage}</span><button aria-label="Next notifications" disabled={loading || page >= lastPage} onClick={() => setPage(value => value + 1)}>Next</button></div>}<span>Only updates you can access</span></footer>
         </PopoverPanel>
@@ -126,12 +184,12 @@ export function NotificationBell() {
 export default function Notifications() { return <Navigate to="/?notifications=open" replace />; }
 
 export function NotificationPreferences({ workspace }: { workspace: number }) {
-    const [data, setData] = useState<{ in_app: boolean; email: boolean; categories: Record<string, boolean>; reminders_active: boolean } | null>(null);
-    const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
+    const [data, setData] = useState<{ in_app: boolean; email: boolean; categories: Record<string, boolean | number | string | null>; reminders_active: boolean } | null>(null);
+    const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [soundNotice, setSoundNotice] = useState(''); const [busy, setBusy] = useState(false);
     const path = `workspaces/${workspace}/notification-preferences`;
     const [revision, setRevision] = useState(0);
     const live = useRealtimeForm(() => setRevision(value => value + 1), path, true);
     useEffect(() => { let active = true; setData(null); void get(path).then((result: any) => { if (!active) return; if (result?.success) setData(result.data); else setError('Unable to load notification preferences.'); }); return () => { active = false; }; }, [path, revision]);
     const save = async () => { if (!data || busy) return; setBusy(true); setError(''); setNotice(''); try { const result: any = await post(path, { in_app: data.in_app, email: data.email, categories: data.categories }); if (!result?.success) { setError(result?.message || 'Unable to save preferences.'); return; } setData(result.data); live.markSaved(); setNotice('Notification preferences saved.'); } catch { setError('Unable to save preferences.'); } finally { setBusy(false); } };
-    return <section className="notification-preferences" onChangeCapture={live.markDirty} onClickCapture={live.markDirty}>{live.notice}{error && <p className="qa-message is-error" role="alert">{error}</p>}{notice && <p className="qa-message is-success" role="status">{notice}</p>}{!data ? <p role="status">Loading preferences…</p> : <><div className="notification-preference-group"><h3>Delivery channels</h3>{([['in_app', 'In-app inbox'], ['email', 'Email updates']] as const).map(([key, title]) => <div className="notification-preference-row" key={key}><strong>{title}</strong><button type="button" role="switch" aria-label={title} aria-checked={data[key]} className="notification-switch" disabled={busy} onClick={() => setData(value => value ? { ...value, [key]: !value[key] } : value)}><span /></button></div>)}</div><div className="notification-preference-group"><h3>What you receive</h3>{Object.entries({ assignment: 'Assignments and reassignments', updates: 'Task details, schedules and completion', workflow: 'QA handovers and review decisions', deadlines: 'Deadline changes and reminders' }).map(([key, title]) => <div className="notification-preference-row" key={key}><strong>{title}</strong><button type="button" role="switch" aria-label={title} aria-checked={data.categories[key]} className="notification-switch" disabled={busy} onClick={() => setData(value => value ? { ...value, categories: { ...value.categories, [key]: !value.categories[key] } } : value)}><span /></button></div>)}</div>{!data.reminders_active && <p className="notification-hint">Scheduled upcoming/overdue reminders are not enabled on this host yet. A verified worker is required; deadline-change notifications remain available.</p>}<button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save preferences'}</button></>}</section>;
+    return <section className="notification-preferences" onChangeCapture={live.markDirty} onClickCapture={live.markDirty}>{live.notice}{error && <p className="qa-message is-error" role="alert">{error}</p>}{notice && <p className="qa-message is-success" role="status">{notice}</p>}{!data ? <p role="status">Loading preferences…</p> : <><div className="notification-preference-group"><h3>Delivery channels</h3>{([['in_app', 'In-app inbox'], ['email', 'Email updates']] as const).map(([key, title]) => <div className="notification-preference-row" key={key}><strong>{title}</strong><button type="button" role="switch" aria-label={title} aria-checked={data[key]} className="notification-switch" disabled={busy} onClick={() => setData(value => value ? { ...value, [key]: !value[key] } : value)}><span /></button></div>)}</div><div className="notification-preference-group"><h3>Notification sound</h3><p className="notification-hint">New alerts play a soft sound after you interact with this browser tab. Your device volume and browser permissions still apply.</p><button type="button" className="btn btn-outline-secondary" onClick={() => void playNotificationSound().then(played => setSoundNotice(played ? "Sound played. Check your device volume if you did not hear it." : "Browser audio is unavailable. Interact with the page and try again."))}>Play test sound</button>{soundNotice && <p className="notification-hint" role="status">{soundNotice}</p>}</div><div className="notification-preference-group"><h3>What you receive</h3>{Object.entries({ assignment: 'Assignments and reassignments', updates: 'Task details, schedules and completion', workflow: 'QA handovers and review decisions', deadlines: 'Deadline changes and reminders' }).map(([key, title]) => <div className="notification-preference-row" key={key}><strong>{title}</strong><button type="button" role="switch" aria-label={title} aria-checked={Boolean(data.categories[key])} className="notification-switch" disabled={busy} onClick={() => setData(value => value ? { ...value, categories: { ...value.categories, [key]: !Boolean(value.categories[key]) } } : value)}><span /></button></div>)}</div><div className="notification-preference-group"><h3>Deadline alerts</h3>{([['deadline_upcoming_in_app', 'Approaching deadline · in app'], ['deadline_upcoming_email', 'Approaching deadline · email'], ['deadline_expired_in_app', 'Expired deadline · in app'], ['deadline_expired_email', 'Expired deadline · email'], ['task_end_in_app', 'Task end approaching · in app'], ['task_end_email', 'Task end approaching · email']] as const).map(([key, title]) => <div className="notification-preference-row" key={key}><strong>{title}</strong><button type="button" role="switch" aria-label={title} aria-checked={Boolean(data.categories[key] ?? true)} className="notification-switch" disabled={busy} onClick={() => setData(value => value ? { ...value, categories: { ...value.categories, [key]: !Boolean(value.categories[key] ?? true) } } : value)}><span /></button></div>)}</div><div className="notification-preference-group"><h3>Reminder timing</h3><label>Before task deadline<SelectField aria-label="Reminder lead time" value={String(data.categories.reminder_minutes ?? 60)} onChange={event => setData(value => value ? { ...value, categories: { ...value.categories, reminder_minutes: Number(event.target.value) } } : value)}><option value="0">At deadline</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="180">3 hours before</option><option value="1440">1 day before</option></SelectField></label><label>Or at a specific time on the due date<input className="form-input" type="time" value={String(data.categories.reminder_time ?? '')} onChange={event => setData(value => value ? { ...value, categories: { ...value.categories, reminder_time: event.target.value } } : value)} /></label><p className="notification-hint">A specific time replaces the lead-time reminder. Times use the task assignee’s timezone.</p></div>{!data.reminders_active && <p className="notification-scheduler-status" role="status">Timed reminders paused · background scheduler is offline. Preferences can still be saved.</p>}<button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save preferences'}</button></>}</section>;
 }

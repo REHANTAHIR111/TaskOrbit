@@ -1,7 +1,11 @@
+import TaskOptions from './TaskOptions';
 import WorkspaceRoles from './WorkspaceRoles';
 import { useCallback, useEffect, useState, useRef, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, LayoutDashboard, Bell, Building2, CalendarClock, CheckCircle2, ClipboardList, History, MailPlus, Network, UsersRound } from 'lucide-react';
+import { ArrowRight, LayoutDashboard, Bell, Building2, CalendarClock, CheckCircle2, ClipboardList, History, MailPlus, Network, UsersRound, X, Copy } from 'lucide-react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import Swal from 'sweetalert2';
+import Alerts from '../components/Alerts';
 import SelectField from '../components/SelectField';
 import { FormSection, LoadError, PageHeading, ScreenLoading } from '../components/Workspace';
 import { get, post } from './api/ApiCalls';
@@ -43,7 +47,7 @@ function NameForm({ label, onSave, busy, qa = false }: { label: string; onSave: 
         const name = String(data.get('name') || '').trim();
         if (name && await onSave(name, data.has('qa'))) form.reset();
     };
-    return <form onSubmit={submit} className="flex flex-wrap items-end gap-2"><label className="flex-1">{label}<input className="form-input mt-1 w-full" name="name" required maxLength={100} disabled={busy} /></label>{qa && <label className="workspace-qa-choice"><input type="checkbox" name="qa" disabled={busy} /><span><strong>QA review team</strong><small>This team checks submitted work</small></span></label>}<button className="btn btn-outline-secondary" disabled={busy}>{label === 'Workspace name' ? 'Create workspace' : label === 'New department name' ? 'Create department' : 'Create team'}</button></form>;
+    return <form onSubmit={submit} className="workspace-name-form flex flex-wrap items-end gap-2"><label className="flex-1">{label}<input className="form-input mt-1 w-full" name="name" required maxLength={100} disabled={busy} /></label>{qa && <label className="workspace-qa-choice"><input type="checkbox" name="qa" disabled={busy} /><span><strong>QA review team</strong><small>This team checks submitted work</small></span></label>}<button className="btn btn-outline-secondary" disabled={busy}>{label === 'Workspace name' ? 'Create workspace' : label === 'New department name' ? 'Create department' : 'Create team'}</button></form>;
 }
 
 function Grants({ title, roster, directory, path, elevated, allowElevated, busy, save }: { title: string; roster: Member[]; directory: Member[]; path: string; elevated: string; allowElevated: boolean; busy: boolean; save: Save }) {
@@ -52,7 +56,7 @@ function Grants({ title, roster, directory, path, elevated, allowElevated, busy,
     return <div className="space-y-3 border-t border-[var(--to-line)] pt-4"><h3 className="font-semibold">{title}</h3>
         {roster.length ? roster.map(member => <div className="flex flex-wrap items-center justify-between gap-2" key={member.id}>
             <span>{member.first_name} {member.last_name} <small>({member.role})</small></span>
-            {(allowElevated || member.role !== elevated) && <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => { if (window.confirm('Remove this member from the group?')) void save(`${path}/${member.id}`, { role: 'remove' }); }}>Remove</button>}
+            {(allowElevated || member.role !== elevated) && <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={async () => { const confirmation = await Swal.fire({ title: 'Remove from group?', text: `${member.first_name} ${member.last_name} will lose this group access.`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Remove member', cancelButtonText: 'Keep member', customClass: { popup: 'orbit-destructive' } }); if (confirmation.isConfirmed) void save(`${path}/${member.id}`, { role: 'remove' }); }}>Remove</button>}
         </div>) : <p>No members yet.</p>}
         <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (user) void save(`${path}/${user}`, { role }); }}>
             <label className="min-w-40 flex-1">Member<SelectField aria-label={`${title} member`} value={user} onChange={event => setUser(event.target.value)} disabled={busy}>
@@ -73,13 +77,30 @@ export default function Workspaces() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [invite, setInvite] = useState('');
+    const [inviteEmail, setInviteEmail] = useState('');
+    const [inviteDialog, setInviteDialog] = useState(false);
+    const [inviteSent, setInviteSent] = useState<{ email: string; code: string } | null>(null);
+    useEffect(() => {
+        if (!inviteSent) return;
+        const timeout = window.setTimeout(() => setInviteSent(null), 7000);
+        return () => window.clearTimeout(timeout);
+    }, [inviteSent]);
     const [busy, setBusy] = useState(false);
-    const [step, setStep] = useState<'overview' | 'members' | 'structure' | 'hours' | 'tasks' | 'activity' | 'qa' | 'workflow' | 'notifications' | 'roles'>('overview');
+    const [step, setStep] = useState<'overview' | 'members' | 'structure' | 'hours' | 'tasks' | 'activity' | 'qa' | 'workflow' | 'notifications' | 'roles' | 'task-options'>('overview');
     const [departmentId, setDepartmentId] = useState('');
     const [teamId, setTeamId] = useState('');
+    const restoredTeamLocation = useRef('');
+    useEffect(() => {
+        if (!detail || restoredTeamLocation.current === location.key) return;
+        const requested = new URLSearchParams(location.search).get('team');
+        restoredTeamLocation.current = location.key;
+        if (!requested) return;
+        const department = detail.departments.find(item => item.teams.some(team => String(team.id) === requested));
+        if (department) { setDepartmentId(String(department.id)); setTeamId(requested); }
+    }, [detail, location.key, location.search]);
     const [structureView, setStructureView] = useState<'departments' | 'teams'>('departments');
     const [hoursScope, setHoursScope] = useState<'team' | 'member' | 'workspace' | 'department'>('team');
-    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (new URLSearchParams(location.search).has('choose')) { setSelected(null); setDetail(null); } if (value && ['overview', 'members', 'structure', 'hours', 'tasks', 'activity', 'qa', 'workflow', 'notifications', 'roles'].includes(value)) setStep(value as typeof step); else if (!value) setStep('overview'); }, [location.search]);
+    useEffect(() => { const value = new URLSearchParams(location.search).get('section'); if (new URLSearchParams(location.search).has('choose')) { setSelected(null); setDetail(null); } if (value && ['overview', 'members', 'structure', 'hours', 'tasks', 'activity', 'qa', 'workflow', 'notifications', 'roles', 'task-options'].includes(value)) setStep(value as typeof step); else if (!value) setStep('overview'); }, [location.search]);
     useEffect(() => { const requested = Number(new URLSearchParams(location.search).get('workspace')); if (Number.isSafeInteger(requested) && requested > 0) setSelected(requested); }, [location.search]);
     useEffect(() => { if (selected) window.sessionStorage.setItem('taskorbit.selected-workspace', String(selected)); else window.sessionStorage.removeItem('taskorbit.selected-workspace'); }, [selected]);
     const loadSequence = useRef(0);
@@ -90,6 +111,13 @@ export default function Workspaces() {
         if (!response?.success || !response.data) { setError('Unable to load workspaces.'); return; }
         setItems(response.data);
         if (selected) {
+            if (!response.data.some(item => item.id === selected)) {
+                setDetail(null);
+                setSelected(null);
+                setError('');
+                setNotice('Your access to this workspace has been removed. You can choose another workspace or ask an admin for a new invitation.');
+                return;
+            }
             const record = await get(`workspaces/${selected}`) as Result<Detail> | undefined;
             if (sequence !== loadSequence.current) return;
             if (!record?.success || !record.data) { setDetail(null); setSelected(null); setError('Workspace unavailable or access changed.'); return; }
@@ -121,6 +149,7 @@ export default function Workspaces() {
         ...(detail?.role === 'owner' ? [{ id: 'roles' as const, label: 'Custom roles', icon: UsersRound, hint: 'Define scoped permissions' }] : []),
         { id: 'structure' as const, label: 'Departments & teams', icon: Network, hint: 'Organize your people' },
         { id: 'hours' as const, label: 'Scheduling & availability', icon: CalendarClock, hint: 'Set availability' },
+        { id: 'task-options' as const, label: 'Request forms', icon: ClipboardList, hint: 'Collect and review requests' },
         { id: 'workflow' as const, label: 'Workflow & QA rules', icon: Network, hint: 'Choose how QA works' },
         { id: 'tasks' as const, label: 'Team tasks', icon: ClipboardList, hint: 'Assign work' },
         { id: 'qa' as const, label: 'QA queue', icon: CheckCircle2, hint: 'Review and hand over' },
@@ -130,6 +159,7 @@ export default function Workspaces() {
     const guide: Record<string, { title: string; description: string; flow: string }> = {
         overview: { title: 'Workspace overview', description: 'Assignments, team structure and workload within your permitted scope.', flow: '' },
         members: { title: 'Bring your people into this workspace', description: 'Share an invitation code, approve the request, then choose Member or Admin access.', flow: 'Invite → Approve → Add to a team' },
+        'task-options': { title: 'Request intake', description: 'Collect and review team requests. Fields and templates are configured directly inside task drawers.', flow: 'Choose team → Publish form → Review requests' },
         roles: { title: 'Build roles around your workflow', description: 'Define supported permissions and grant them within a team or department.', flow: 'Create role → Preview permissions → Grant scope' },
         structure: { title: 'Put people in the right team', description: 'A department groups related teams. Add approved people to a department, then to a team.', flow: 'Workspace → Department → Team → Person' },
         hours: { title: 'Choose when work can be scheduled', description: 'Set shared hours once. Keep teams on Inherit, and only add an individual override when someone works different hours.', flow: 'Shared hours → Team hours → Individual exceptions' },
@@ -139,7 +169,7 @@ export default function Workspaces() {
         activity: { title: 'See who changed what', description: 'Review workspace changes and task handovers with the person and time recorded.', flow: 'Action → Person → Time' },
         notifications: { title: 'Notifications', description: 'Choose assignment, deadline and review updates for this workspace.', flow: 'Bell → Settings → Your workspace' },
     };
-    const setupSteps = steps.filter(item => ['members', 'roles', 'structure', 'hours', 'workflow', 'notifications'].includes(item.id));
+    const setupSteps = steps.filter(item => ['members', 'roles', 'task-options', 'structure', 'hours', 'workflow', 'notifications'].includes(item.id));
     const workSteps = steps.filter(item => ['overview', 'tasks', 'qa', 'activity'].includes(item.id));
     useEffect(() => { if (detail && step === 'roles' && detail.role !== 'owner') navigate(`/workspaces?section=overview&workspace=${detail.workspace.id}`, { replace: true }); }, [detail, step, navigate]);
     useEffect(() => { if (detail && !admin && (step === 'members' || step === 'activity')) { setStep('structure'); navigate(`/workspaces?section=structure&workspace=${detail.workspace.id}`, { replace: true }); } }, [detail, admin, step, navigate]);
@@ -147,6 +177,8 @@ export default function Workspaces() {
     return <div className="workspace-flow">
         <PageHeading title={detail ? detail.workspace.name : 'Workspaces'} description={detail ? `${detail.role.charAt(0).toUpperCase() + detail.role.slice(1)} access · Manage work and team settings in one place.` : 'Work on your own, or create a workspace to collaborate with your team.'} actions={<><Link to="/" className="btn btn-outline-secondary">My tasks & overview</Link>{detail && <button type="button" className="btn btn-outline-secondary" onClick={() => { setSelected(null); setDetail(null); setInvite(''); navigate('/workspaces?choose=1'); }}>Switch workspace</button>}</>} />
         {error && <LoadError message={error} retry={() => void load()} />}{notice && <p role="status" className="orbit-notice">{notice}</p>}
+        {inviteSent && <aside className="workspace-invite-confirmation" role="status"><MailPlus size={20} /><div><strong>Invite sent!</strong><p>Invitation email sent to {inviteSent.email}.</p><div><button type="button" onClick={() => { void navigator.clipboard.writeText(inviteSent.code).then(() => Alerts().coloredToast('success', 'Invitation code copied.')); }}><Copy size={14} /> Copy invite code</button><button type="button" onClick={() => { setInviteSent(null); openStep('members'); }}>View people <ArrowRight size={14} /></button></div></div><button type="button" className="orbit-icon-button" aria-label="Dismiss invitation confirmation" onClick={() => setInviteSent(null)}><X size={16} /></button></aside>}
+        <Dialog transition open={inviteDialog} onClose={() => !busy && setInviteDialog(false)} className="workspace-drawer workspace-invite-dialog"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><MailPlus size={19} /></span><DialogTitle>Invite a teammate</DialogTitle></div><button type="button" className="orbit-icon-button" aria-label="Close invitation" onClick={() => setInviteDialog(false)}><X size={20} /></button></header><form className="workspace-drawer-body workspace-invite-dialog-body" onSubmit={async event => { event.preventDefault(); const recipient = inviteEmail.trim(); setBusy(true); setError(''); try { const result = await post<Result<{ code: string }>>(`${base}/invitations/email`, { email: recipient }); if (!result?.success || !result.data?.code) { Alerts().coloredToast('danger', result?.message || 'Could not send invitation.'); return; } setInviteDialog(false); setInviteSent({ email: recipient, code: result.data.code }); setInviteEmail(''); } catch { Alerts().coloredToast('danger', 'Could not send invitation. Please try again.'); } finally { setBusy(false); } }}><p>Send a one-time invitation code to join {detail?.workspace.name || 'your workspace'}.</p><label htmlFor="workspace-invite-email">Email address</label><input id="workspace-invite-email" className="form-input" type="email" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="teammate@example.com" required disabled={busy} /><p className="workspace-muted">This invite expires in 7 days. You’ll approve their request before they join.</p><div className="workspace-invite-dialog-actions"><button type="button" className="btn btn-outline-secondary" onClick={() => setInviteDialog(false)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={busy || !inviteEmail.trim()}><MailPlus size={16} />{busy ? 'Sending…' : 'Send invitation'}</button></div></form></DialogPanel></Dialog>
         {!items ? <ScreenLoading /> : !selected ? <div className="workspace-welcome">
             <FormSection title="Your workspaces" description="Choose a workspace to continue.">
                 {items.map(item => <div className="workspace-list-item" key={item.id}><span className="workspace-list-icon"><Building2 size={19} /></span><span className="workspace-list-copy"><strong>{item.name}</strong><small>{item.status === 'pending' ? 'Awaiting approval' : item.role}</small></span>{item.status === 'active' && <button type="button" className="btn btn-outline-secondary" onClick={() => { setSelected(item.id); setDetail(null); setInvite(''); const requested = new URLSearchParams(location.search).get('section'); navigate(`/workspaces?section=${requested || 'overview'}&workspace=${item.id}`); }}>Open</button>}</div>)}
@@ -157,18 +189,20 @@ export default function Workspaces() {
         </div> : !detail ? <ScreenLoading /> : <div className="workspace-flow-layout">
             <section className="workspace-step-guide"><div><span className="workspace-kicker">{setupSteps.some(item => item.id === step) ? 'TEAM SETTINGS' : 'WORKSPACE'}</span><h2>{guide[step]?.title}</h2><p>{guide[step]?.description}</p></div></section>
             <main className="workspace-step-content">
-                {step === 'overview' && <TeamOverview workspace={detail.workspace.id} departments={detail.departments} onOpenTeam={(department, team) => { setDepartmentId(String(department)); setTeamId(String(team)); openStep('tasks'); }} />}
+                {step === 'overview' && <TeamOverview workspace={detail.workspace.id} departments={detail.departments} activity={detail.activity} onOpenTeam={(department, team) => { setDepartmentId(String(department)); setTeamId(String(team)); openStep('tasks'); }} />}
+                {step === 'task-options' && <FormSection title="Request form team" description="Choose the team that will review incoming requests.">{department && <label className="workspace-picker">Department<SelectField value={String(department.id)} onChange={event => { setDepartmentId(event.target.value); setTeamId(''); }}>{detail.departments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></label>}{department && <label className="workspace-picker">Team<SelectField value={teamId === 'workspace-defaults' ? 'workspace-defaults' : String(team?.id || '')} onChange={event => setTeamId(event.target.value)}>{department.teams.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField></label>}<TaskOptions formsOnly key={`${detail.workspace.id}:${teamId}`} workspace={detail.workspace.id} team={teamId === 'workspace-defaults' ? undefined : team?.id} /></FormSection>}
                 {step === 'roles' && detail.role === 'owner' && <WorkspaceRoles workspace={selected!} members={detail.members} departments={detail.departments} />}
                 {step === 'members' && admin && <FormSection title="Members and roles" description="Invite people first, then approve their requests and choose their access.">
-                    <div className="workspace-invite-guide"><span className="workspace-guide-icon"><MailPlus size={21} /></span><div><strong>How people join</strong><p>Generate a code and share it with one person. They sign up or log in, open Workspaces, and enter it under Join your team. Approve their request here, then assign their role. Each code is single-use and expires after 7 days. Codes are not emailed automatically.</p></div></div>
-                    <div><button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void run<{ code: string }>(`${base}/invitations`, {}).then(result => { if (result?.data) setInvite(result.data.code); }); }}>Create invitation code</button></div>
+                    <div className="workspace-invite-guide"><span className="workspace-guide-icon"><MailPlus size={21} /></span><div><strong>How people join</strong><p>Generate a code and share it with one person. They sign up or log in, open Workspaces, and enter it under Join your team. Approve their request here, then assign their role. Each code is single-use and expires after 7 days. You can share a code or email an invitation directly.</p></div></div>
+                    <div><button type="button" className="btn btn-primary" disabled={busy} onClick={() => { setBusy(true); setError(''); void post<Result<{ code: string }>>(`${base}/invitations`, {}).then(result => { if (result?.success && result.data?.code) { setInvite(result.data.code); Alerts().coloredToast('success', 'Invitation code created.'); } else Alerts().coloredToast('danger', result?.message || 'Could not create invitation code.'); }).finally(() => setBusy(false)); }}>Create invitation code</button></div>
+                    <button type="button" className="btn btn-outline-secondary workspace-invite-trigger" onClick={() => setInviteDialog(true)}><MailPlus size={17} /> Invite by email</button>
                     {invite && <label className="block">Share this code privately<input className="form-input mt-1 w-full" value={invite} readOnly onFocus={event => event.currentTarget.select()} /></label>}
                     <div className="workspace-subheading"><h3>People</h3><span>{detail.members.length} total</span></div><p className="workspace-muted">Workspace roles control overall access. Department managers and team leads are assigned in the next step.</p>
                     {!detail.members.length && <p>No members yet. Share an invitation code to get started.</p>}
                     {detail.members.map(member => <div className="workspace-member" key={member.id}><span className="workspace-avatar">{`${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}`.toUpperCase()}</span><span className="workspace-list-copy"><strong>{member.first_name} {member.last_name}</strong><small>{member.status === 'pending' ? 'Awaiting approval' : member.role}</small></span><div className="workspace-member-actions">
                         {member.status === 'pending' && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(`${base}/members/${member.id}`, { action: 'approve' })}>Approve</button>}
                         {member.status === 'active' && (detail.role === 'owner' || member.role !== 'owner') && <SelectField aria-label={`Workspace role for ${member.first_name} ${member.last_name}`} value={member.role} disabled={busy} onChange={event => void save(`${base}/members/${member.id}`, { action: 'role', role: event.target.value })}><option value="member">Member</option><option value="admin">Admin</option>{detail.role === 'owner' && <option value="owner">Owner</option>}</SelectField>}
-                        {(detail.role === 'owner' || member.role !== 'owner') && <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => { if (window.confirm('Remove workspace access and group grants?')) void save(`${base}/members/${member.id}`, { action: 'revoke' }); }}>Remove</button>}
+                        {(detail.role === 'owner' || member.role !== 'owner') && <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={async () => { const confirmation = await Swal.fire({ title: 'Remove workspace access?', text: `${member.first_name} ${member.last_name} will lose workspace access and all department and team grants.`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Remove access', cancelButtonText: 'Keep member', customClass: { popup: 'orbit-destructive' } }); if (confirmation.isConfirmed) void save(`${base}/members/${member.id}`, { action: 'revoke' }); }}>Remove</button>}
                     </div></div>)}
                 </FormSection>}
                 {step === 'structure' && <FormSection title="Departments and teams" description="Work through one part at a time.">

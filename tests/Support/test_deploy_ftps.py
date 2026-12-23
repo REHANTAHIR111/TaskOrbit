@@ -184,6 +184,23 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(len(reconnects), 3)
         self.assertEqual(ftp.renamed, [])
 
+    def test_finalization_reconnects_after_upload_control_channel_reset(self):
+        ftp = FakeFTP()
+        replacement = FakeFTP()
+        attempts = []
+
+        def clear(client):
+            attempts.append(client)
+            if client is ftp:
+                raise ConnectionResetError('control channel reset')
+            deployment.clear_generated_caches(client, client.root)
+
+        with patch.object(deployment.time, 'sleep'), redirect_stdout(io.StringIO()):
+            result = deployment.retry_finalization(ftp, lambda previous: replacement, clear, 'clearing generated caches')
+        self.assertIs(result, replacement)
+        self.assertEqual(attempts, [ftp, replacement])
+        self.assertNotIn(replacement.root + '/bootstrap/cache/config.php', replacement.files)
+
     def test_permission_failure_is_not_retried(self):
         ftp = FakeFTP()
         reconnects = []

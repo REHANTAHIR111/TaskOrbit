@@ -293,6 +293,21 @@ def queue_live_migrations(ftp, root):
     print('::warning::Files deployed; database migrations QUEUED, not yet confirmed. Open the website normally: its next application request applies pending migrations. Result is saved in storage/framework/taskorbit-deployment-result.json.', flush=True)
 
 
+def retry_finalization(ftp, reconnect, action, label):
+    """Recover control-channel resets after the final file upload."""
+    transient_errors = (ConnectionError, TimeoutError, EOFError, ssl.SSLError, ftplib.error_temp)
+    for attempt in range(4):
+        try:
+            action(ftp)
+            return ftp
+        except transient_errors:
+            if attempt == 3:
+                raise
+            print(f'FTPS interrupted while {label}; reconnecting (retry {attempt + 1}/3).', flush=True)
+            time.sleep(2 ** (attempt + 1))
+            ftp = reconnect(ftp)
+
+
 def deploy(root, settings):
     files = release_files(root)
     mode = settings.get('DEPLOY_MIGRATION_MODE', 'request')
@@ -319,12 +334,12 @@ def deploy(root, settings):
 
         print('FTPS authenticated and target project verified. Uploading release.', flush=True)
         ftp = upload_release(ftp, remote_root, files, reconnect=reconnect)
-        archive_retired_migrations(ftp, remote_root, root)
-        clear_generated_caches(ftp, remote_root)
+        ftp = retry_finalization(ftp, reconnect, lambda client: archive_retired_migrations(client, remote_root, root), 'archiving retired migrations')
+        ftp = retry_finalization(ftp, reconnect, lambda client: clear_generated_caches(client, remote_root), 'clearing generated caches')
         if mode == 'callback':
             run_live_migrations(ftp, remote_root, base_url)
         else:
-            queue_live_migrations(ftp, remote_root)
+            ftp = retry_finalization(ftp, reconnect, lambda client: queue_live_migrations(client, remote_root), 'queueing live migrations')
     print(f'Deployed {len(files)} files. Generated Laravel caches cleared.')
     print('Live .env, credentials, vendor, database data, uploads, index.php and .htaccess preserved.')
     print('Live migration confirmation received; deployment complete.' if mode == 'callback' else 'File deployment complete. Database update awaits the next normal website request.')

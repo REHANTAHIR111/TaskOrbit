@@ -18,7 +18,7 @@ export default function WorkspaceDrawer() {
     const navigate = useNavigate();
     const panel = activePanel(location.search);
     const [visiblePanel, setVisiblePanel] = useState(panel);
-    useEffect(() => { if (panel) { setVisiblePanel(panel); return; } const timer = setTimeout(() => setVisiblePanel(null), 260); return () => clearTimeout(timer); }, [panel]);
+    useEffect(() => { if (panel) { setVisiblePanel(panel); return; } const timer = setTimeout(() => setVisiblePanel(undefined), 260); return () => clearTimeout(timer); }, [panel]);
     const currentPanel = panel || visiblePanel;
     if (!currentPanel) return null;
     if (!localStorage.getItem('user_id')) return <Navigate to="/auth/login" replace />;

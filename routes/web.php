@@ -21,4 +21,9 @@ Route::get('/auth/social/{provider}/redirect', [SocialAuthController::class, 're
 Route::get('/auth/social/{provider}/callback', [SocialAuthController::class, 'callback'])
     ->where('provider', 'google|facebook')->middleware('throttle:20,1');
 
+Route::get('/sitemap.xml', function () {
+    $url = rtrim(config('app.frontend_base_url', config('app.url')), '/').'/';
+    return response()->view('sitemap', ['url' => $url])->header('Content-Type', 'application/xml; charset=UTF-8');
+});
+
 Route::get('/{any}', [AppController::class, 'index'])->where('any', '.*');

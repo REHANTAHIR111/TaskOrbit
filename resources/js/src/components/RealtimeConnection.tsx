@@ -34,7 +34,8 @@ export default function RealtimeConnection() {
             channel.bind('notifications.changed', refreshNotifications);
             channel.bind('pusher:subscription_succeeded', () => {
                 state('connected');
-                // Pages already load on mount. Only reconcile a genuine reconnect gap.
+                // A notification can arrive between the first inbox fetch and channel authorization.
+                refreshNotifications();
                 if (subscribedBefore) refresh();
                 subscribedBefore = true;
             });

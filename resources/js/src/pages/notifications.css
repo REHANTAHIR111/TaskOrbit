@@ -44,6 +44,8 @@
 .notification-settings-body { padding: 0 15px 15px; }
 .notification-settings-body > label { display: grid; gap: 7px; font-size: 11px; font-weight: 650; margin-bottom: 20px; }
 .notification-settings-body .workspace-select__control { min-height: 38px; font-size: 12px; }
+.notification-open-settings { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 38px; border: 1px solid var(--to-line-strong); border-radius: 9px; background: var(--to-action); color: var(--to-signal-ink); font: 700 11px var(--orbit-font); }
+.notification-open-settings:hover { filter: brightness(1.05); }
 .notification-preferences .btn, .notification-empty .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--to-line-strong); font-family: inherit; font-size: 11px; font-weight: 700; }
 .notification-preferences .btn-primary, .notification-empty .btn-primary { background: var(--to-action); color: var(--to-signal-ink); }
 .notification-preferences .qa-message { margin: 10px 0; padding: 9px 10px; border-radius: 8px; font-size: 11px; }
@@ -55,6 +57,8 @@
 @media (max-width: 480px) { .notification-popover { border-radius: 14px; } .notification-popover-heading { padding: 16px 15px 13px; } .notification-item { gap: 8px; padding: 12px 9px; } }
 .notification-preference-group { margin-bottom: 22px; }
 .notification-preference-group h3 { font-weight: 650; margin-bottom: 13px; }
+.notification-preference-group > label { display: grid; gap: 7px; color: var(--to-text); font-size: 12px; font-weight: 650; }
+.notification-preference-group > label .workspace-select__control { min-height: 38px; }
 .notification-preference-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--to-line); }
 .notification-hint { margin: 10px 0 20px; color: var(--to-muted); font-size: 12px; }
 .notification-scheduler-status { margin: 0 0 14px; padding: 9px 11px; border: 1px solid var(--to-line-strong); border-radius: 9px; background: var(--to-panel-2); color: var(--to-text); font-size: 11px; line-height: 1.45; }

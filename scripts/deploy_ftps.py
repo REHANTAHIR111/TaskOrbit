@@ -28,7 +28,7 @@ RUNTIME_FOLDERS = (
     'database/migrations', 'database/deployment',
 )
 ASSET_FOLDERS = ('public/flags', 'public/icons', 'public/assets', 'public/locales')
-RUNTIME_FILES = ('bootstrap/app.php', 'resources/phone-plans.json', 'resources/deployment-migrations.json', 'public/favicon.ico', 'public/manifest.webmanifest', 'public/robots.txt', 'public/googleff2574e4c1ccb9bd.html')
+RUNTIME_FILES = ('bootstrap/app.php', 'resources/phone-plans.json', 'resources/deployment-migrations.json', 'public/favicon.ico', 'public/manifest.webmanifest', 'public/robots.txt', 'public/sitemap.xml', 'public/googleff2574e4c1ccb9bd.html')
 SECRET_NAMES = ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD', 'FTP_SERVER_DIR')
 
 
@@ -85,7 +85,7 @@ def release_files(root):
         source = root / relative
         if source.is_file():
             add(source, relative)
-            if relative in ('public/robots.txt', 'public/googleff2574e4c1ccb9bd.html'):
+            if relative in ('public/robots.txt', 'public/sitemap.xml', 'public/googleff2574e4c1ccb9bd.html'):
                 add(source, relative.removeprefix('public/'))
 
     add(manifest_path, 'public/build/manifest.json')

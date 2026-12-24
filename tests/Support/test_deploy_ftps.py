@@ -129,6 +129,8 @@ class DeploymentTests(unittest.TestCase):
             'public/flags/pk.svg': '<svg/>',
             'public/assets/images/example.svg': '<svg/>',
             'public/locales/en.json': '{}',
+            'public/robots.txt': 'User-agent: *',
+            'public/googleff2574e4c1ccb9bd.html': 'google-site-verification: googleff2574e4c1ccb9bd.html',
             '.env': 'LOCAL_SECRET=do-not-upload',
             'public/frontend-config.json': '{"base_url":"http://127.0.0.1:8001"}',
             'public/hot': 'http://localhost:5173',
@@ -220,6 +222,9 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('public/assets/images/example.svg', destinations)
         self.assertIn('assets/images/example.svg', destinations)
         self.assertIn('locales/en.json', destinations)
+        self.assertIn('public/googleff2574e4c1ccb9bd.html', destinations)
+        self.assertIn('googleff2574e4c1ccb9bd.html', destinations)
+        self.assertIn('robots.txt', destinations)
         self.assertLess(destinations.index('public/build/assets/main.js'), destinations.index('app/Models/Task.php'))
 
     def test_missing_asset_aborts_before_connecting(self):

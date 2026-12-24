@@ -5561,3 +5561,4 @@
 [2026-12-23 18:48:41] local.WARNING: Realtime update deferred; clients will refresh on reconnect. {"exception":"Illuminate\\Broadcasting\\BroadcastException"} 
 [2026-12-23 18:49:17] local.WARNING: Realtime update deferred; clients will refresh on reconnect. {"exception":"Illuminate\\Broadcasting\\BroadcastException"} 
 [2026-12-23 18:49:18] local.WARNING: Realtime update deferred; clients will refresh on reconnect. {"exception":"Illuminate\\Broadcasting\\BroadcastException"} 
+[2026-12-24 11:13:03] local.WARNING: Realtime update deferred; clients will refresh on reconnect. {"exception":"Illuminate\\Broadcasting\\BroadcastException"} 

@@ -1,9 +1,9 @@
 import { Api } from '../pages/api/Api';
 
-export function uploadTaskFile(task: number, file: File, onProgress?: (percent: number) => void): Promise<void> {
+export function uploadTaskFile(task: number, file: File, onProgress?: (percent: number) => void, replaceAttachment?: number): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
-        request.open('POST', `${Api}task/${task}/attachments`);
+        request.open('POST', `${Api}task/${task}/attachments${replaceAttachment ? `/${replaceAttachment}/versions` : ''}`);
         request.withCredentials = true;
         request.setRequestHeader('Accept', 'application/json');
         request.setRequestHeader('X-CSRF-TOKEN', document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '');

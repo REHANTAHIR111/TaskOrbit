@@ -1,6 +1,6 @@
 import TaskModalExpand from '../components/TaskModalExpand';
 import { uploadTaskFile } from '../components/uploadTaskFile';
-import { TaskAdvancedDraft, type AdvancedValues } from '../components/TaskAdvanced';
+import { TaskAdvancedDraft, type AdvancedValues, type TaskField } from '../components/TaskAdvanced';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../components/DateField';
 import { WorkflowPanel, workflowLabels } from '../components/TaskWorkflow';
 import { GitBranch, X } from 'lucide-react';
@@ -19,12 +19,16 @@ import { CheckCircle2, Copy, RefreshCw } from 'lucide-react';
 import { useContextMenu } from '../components/ContextMenu';
 import { Pencil } from 'lucide-react';
 import '../components/Layouts/WorkspaceDrawer.css';
-import TaskTable, { type TaskSort } from '../components/TaskTable';
+import TaskTable, { taskCustomText, type TaskSort } from '../components/TaskTable';
+import TaskBoard, { type BoardTask } from '../components/TaskBoard';
+import TaskBulkReview from '../components/TaskBulkReview';
+import TaskSavedViews from '../components/TaskSavedViews';
+import TaskRuleFilters, { matchesTaskRules, type TaskRule, type TaskRuleMode } from '../components/TaskRuleFilters';
 import AssigneePicker from '../components/AssigneePicker';
 
 type Member = { id: number; first_name: string; last_name: string };
 type Team = { id: number; name: string; can_manage: boolean; can_view_all?: boolean; can_assign?: boolean; permissions?: string[]; self_member_id?: number | null; members: Member[] };
-type Task = { workflow_enabled?: boolean; workflow_state?: string; workflow_version?: number; id: number; task_name: string; description?: string; priority?: string; due_date?: string; assignee_id: number; estimated_minutes: number; completed_at: string | null; timezone?: string; segments: { segment_date: string; start_time: string; end_time: string; display_start_date?: string; display_start_time?: string; display_end_date?: string; display_end_time?: string; display_start_offset?: string; display_end_offset?: string }[] };
+type Task = { workflow_enabled?: boolean; workflow_state?: string; workflow_version?: number; id: number; task_name: string; description?: string; priority?: string; due_date?: string; assignee_id: number; estimated_minutes: number; completed_at: string | null; timezone?: string; custom_values?: Record<string, unknown>; segments: { segment_date: string; start_time: string; end_time: string; display_start_date?: string; display_start_time?: string; display_end_date?: string; display_end_time?: string; display_start_offset?: string; display_end_offset?: string }[] };
 type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee_id: number };
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
@@ -32,13 +36,20 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const navigate = useNavigate();
     const context = useContextMenu();
     const [tasks, setTasks] = useState<Task[] | null>(null);
+    const [customFields, setCustomFields] = useState<TaskField[]>([]);
     const [error, setError] = useState('');
+    const [boardError, setBoardError] = useState('');
+    const [boardMoving, setBoardMoving] = useState(false);
     const [revision, setRevision] = useState(0);
     const [assignee, setAssignee] = useState('');
     const [mode, setMode] = useState('automatic');
     const [priority, setPriority] = useState('');
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
+    const [assigneeFilter, setAssigneeFilter] = useState('');
+    const [rules, setRules] = useState<TaskRule[]>([]);
+    const [ruleMode, setRuleMode] = useState<TaskRuleMode>('all');
+    const [view, setView] = useState<'list' | 'board'>('list');
     const [workflowTask, setWorkflowTask] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
     const [creationAttempted, setCreationAttempted] = useState(false);
@@ -49,15 +60,24 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [fileNotice, setFileNotice] = useState('');
     const [uploading, setUploading] = useState(false);
     const [selectedTasks, setSelectedTasks] = useState<Task[]>([]);
+    const [bulkMode, setBulkMode] = useState<'delete' | 'complete' | 'reopen' | null>(null);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [sort, setSort] = useState<TaskSort>({ columnAccessor: 'task_name', direction: 'asc' });
+    const [secondarySort, setSecondarySort] = useState<TaskSort | null>(null);
+    const [groupBy, setGroupBy] = useState<'none' | 'schedule' | 'progress' | 'priority' | 'assignee'>('none');
     const orderKey = `taskorbit:team-task-order:${localStorage.getItem('user_id')}:${workspace}:${team.id}`;
     const [manualIds, setManualIds] = useState<string[]>([]);
     useEffect(() => {
         try { const saved = JSON.parse(localStorage.getItem(orderKey) || '[]'); setManualIds(Array.isArray(saved) ? saved.filter((id: unknown) => typeof id === 'string') : []); } catch { setManualIds([]); }
     }, [orderKey]);
     const [showTrash, setShowTrash] = useState(false);
+    const [trashSearch, setTrashSearch] = useState('');
+    const [trashSort, setTrashSort] = useState<'newest' | 'oldest' | 'name'>('newest');
+    const [trashPage, setTrashPage] = useState(1);
+    const [trashPageSize, setTrashPageSize] = useState(10);
+    const [selectedTrash, setSelectedTrash] = useState<TrashedTask[]>([]);
+    const [trashBulkOpen, setTrashBulkOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [trashed, setTrashed] = useState<TrashedTask[] | null>(null);
     const [timezoneInfo, setTimezoneInfo] = useState<{ assignee: string; timezone: string; settings?: any } | null>(null);
@@ -120,27 +140,46 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             setError('Unable to preview or apply the restore. Try again.');
         } finally { setDeleting(false); }
     };
-    useEffect(() => { setTasks(null); setAssignee(team.can_manage ? '' : String(team.self_member_id || '')); }, [path, team.can_manage, team.self_member_id]);
+    const restoreSelected = async () => {
+        setDeleting(true);
+        let restored = 0;
+        try {
+            for (const task of selectedTrash) {
+                if (!can('tasks.restore', task) || !await save(`${path}/${task.id}/restore`, {})) {
+                    setSelectedTrash(selectedTrash.slice(restored)); refresh();
+                    return { success: false, message: `${restored} restored. ${task.task_name} could not be restored at its saved time. Review the remaining tasks individually for reflow.` };
+                }
+                restored++;
+            }
+            setSelectedTrash([]); refresh();
+            return { success: true };
+        } catch {
+            setSelectedTrash(selectedTrash.slice(restored)); refresh();
+            return { success: false, message: `${restored} restored. A later task could not be restored; review the remaining selection.` };
+        } finally { setDeleting(false); }
+    };
+    useEffect(() => { setTasks(null); setCustomFields([]); setAssignee(team.can_manage ? '' : String(team.self_member_id || '')); setAssigneeFilter(''); }, [path, team.can_manage, team.self_member_id]);
     useEffect(() => {
         let active = true;
         void (get(path) as Promise<{ success: boolean; data?: Task[] } | undefined>).then(result => {
             if (!active) return;
-            if (!result?.success || !result.data) { setError('Unable to load team tasks.'); return; }
-            setTasks(result.data); setSelectedTasks(selected => selected.flatMap(item => { const current = result.data?.find(task => task.id === item.id); return current ? [current] : []; })); setError('');
+            if (!result?.success || !result.data) { setError('Unable to load team tasks.'); setCustomFields([]); return; }
+            setTasks(result.data); setCustomFields(Array.isArray((result as any).fields) ? (result as any).fields : []); setSelectedTasks(selected => selected.flatMap(item => { const current = result.data?.find(task => task.id === item.id); return current ? [current] : []; })); setError('');
         });
         return () => { active = false; };
     }, [path, revision, team.can_manage, team.self_member_id]);
-    useEffect(() => { setTrashed(null); }, [showTrash, workspace, team.id]);
+    useEffect(() => { setTrashed(null); setSelectedTrash([]); setTrashPage(1); }, [showTrash, workspace, team.id]);
     useEffect(() => {
         if (!showTrash) return;
         let active = true;
         void (get(`workspaces/${workspace}/teams/${team.id}/trash`) as Promise<{ success: boolean; data?: TrashedTask[] } | undefined>).then(result => {
             if (!active) return;
-            if (!result?.success || !result.data) { setError('Unable to load the team recycle bin.'); return; }
-            setTrashed(result.data); setError('');
+            if (!result?.success || !result.data) { setTrashed([]); setSelectedTrash([]); setError('Unable to load the team recycle bin.'); return; }
+            setTrashed(result.data); setSelectedTrash(selected => selected.flatMap(item => { const current = result.data?.find(task => task.id === item.id); return current ? [current] : []; })); setError('');
         });
         return () => { active = false; };
     }, [showTrash, workspace, team.id, revision]);
+    useEffect(() => { setSelectedTrash([]); setTrashPage(1); }, [trashSearch, trashSort]);
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (uploading || !assigneeTimezone || !team.members.some(member => String(member.id) === assignee)) return;
@@ -165,15 +204,31 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         } else setTimezoneRevision(value => value + 1); } finally { setUploading(false); }
     };
     const visible = (tasks || []).filter(task => {
-        const name = `${task.task_name} ${team.members.find(member => member.id === task.assignee_id)?.first_name || ''}`.toLowerCase();
+        const name = `${task.task_name} ${team.members.find(member => member.id === task.assignee_id)?.first_name || ''} ${team.members.find(member => member.id === task.assignee_id)?.last_name || ''}`.toLowerCase();
         const overdue = !task.completed_at && Boolean(task.due_date && String(task.due_date).slice(0, 10) < toYmd(new Date()));
-        return name.includes(search.trim().toLowerCase()) && (filter === 'all' || (filter === 'completed' ? Boolean(task.completed_at) : filter === 'overdue' ? overdue : !task.completed_at && !overdue));
+        const assignee = team.members.find(member => member.id === task.assignee_id);
+        return name.includes(search.trim().toLowerCase()) && (!assigneeFilter || task.assignee_id === Number(assigneeFilter)) && (filter === 'all' || (filter === 'completed' ? Boolean(task.completed_at) : filter === 'overdue' ? overdue : !task.completed_at && !overdue))
+            && matchesTaskRules({ task_name: task.task_name, priority: task.priority, assignee: assignee ? `${assignee.first_name} ${assignee.last_name}` : '', due_date: task.due_date, completed_at: task.completed_at }, rules, ruleMode);
     });
+    const groupLabel = (task: Task) => {
+        if (groupBy === 'schedule') return task.segments?.length ? 'Scheduled' : 'Needs planning';
+        if (groupBy === 'progress') return task.completed_at ? 'Completed' : 'Pending';
+        if (groupBy === 'priority') return task.priority ? task.priority.replace(/_/g, ' ') : 'No priority';
+        const member = team.members.find(person => person.id === task.assignee_id);
+        return member ? `${member.first_name} ${member.last_name}`.trim() : `Member #${task.assignee_id}`;
+    };
+    const effectiveGroup = groupBy !== 'none' && sort.columnAccessor !== 'manual';
     const ordered = [...visible].sort((a, b) => {
+        const groupOrder = effectiveGroup ? groupLabel(a).localeCompare(groupLabel(b)) : 0;
+        if (groupOrder) return groupOrder;
         if (sort.columnAccessor === 'manual') { const left = manualIds.indexOf(String(a.id)); const right = manualIds.indexOf(String(b.id)); return (left < 0 ? manualIds.length : left) - (right < 0 ? manualIds.length : right); }
         const left = String(a[sort.columnAccessor as keyof Task] ?? '');
         const right = String(b[sort.columnAccessor as keyof Task] ?? '');
-        return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * (sort.direction === 'asc' ? 1 : -1);
+        const first = left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * (sort.direction === 'asc' ? 1 : -1);
+        if (first || !secondarySort || secondarySort.columnAccessor === sort.columnAccessor) return first || a.id - b.id;
+        const secondLeft = String(a[secondarySort.columnAccessor as keyof Task] ?? '');
+        const secondRight = String(b[secondarySort.columnAccessor as keyof Task] ?? '');
+        return secondLeft.localeCompare(secondRight, undefined, { numeric: true, sensitivity: 'base' }) * (secondarySort.direction === 'asc' ? 1 : -1) || a.id - b.id;
     });
     const moveTask = (source: string | number, target: string | number, position: 'before' | 'after') => {
         if (busy || deleting || source === target) return;
@@ -182,29 +237,69 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         const index = order.indexOf(String(target));
         if (index < 0) return;
         order.splice(index + (position === 'after' ? 1 : 0), 0, String(source));
-        setManualIds(order); setSort({ columnAccessor: 'manual', direction: 'asc' });
+        setManualIds(order); setSort({ columnAccessor: 'manual', direction: 'asc' }); setGroupBy('none');
         try { localStorage.setItem(orderKey, JSON.stringify(order)); } catch { void Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'Order saved for this session only.', timer: 2500, showConfirmButton: false }); }
     };
     const currentPage = Math.min(page, Math.max(1, Math.ceil(ordered.length / pageSize)));
     const bulkDelete = async () => {
-        if (busy || deleting || !selectedTasks.length) return;
+        if (busy || deleting || !selectedTasks.length) return { success: false, message: 'Select at least one task.' };
         const ids = selectedTasks.map(task => task.id);
         const scope = path;
         setDeleting(true);
         try {
-            const result = await Swal.fire({ title: `Move ${ids.length} tasks to recycle bin?`, text: 'All selected tasks will stay recoverable. Other task schedules remain unchanged. For reflow, use the individual task preview.', showCancelButton: true, confirmButtonText: 'Move selected tasks', cancelButtonText: 'Cancel', icon: 'warning' });
-            if (!result.isConfirmed) return;
-            if (await save(`${scope}/bulk-delete`, { ids })) { setSelectedTasks([]); refresh(); }
-        } catch { setError('Unable to move selected tasks. No selection was cleared. Please refresh and retry.'); }
+            if (await save(`${scope}/bulk-delete`, { ids })) { setSelectedTasks([]); refresh(); return { success: true }; }
+            return { success: false, message: 'No tasks were moved. Refresh and review your selection.' };
+        } catch { return { success: false, message: 'Unable to move selected tasks. Your selection is still available.' }; }
         finally { setDeleting(false); }
     };
     const bulkCompletion = async (completed: boolean) => {
-        if (busy || deleting) return;
-        for (const task of selectedTasks) {
-            if (Boolean(task.completed_at) !== completed && !await save(`${path}/${task.id}/completion`, { completed })) { refresh(); return; }
-        }
-        setSelectedTasks([]); refresh();
+        if (busy || deleting || !selectedTasks.length) return { success: false, message: 'Select at least one task.' };
+        setDeleting(true);
+        let changed = 0;
+        try {
+            for (const task of selectedTasks) {
+                if (Boolean(task.completed_at) === completed) continue;
+                if (!await save(`${path}/${task.id}/completion`, { completed })) { refresh(); return { success: false, message: changed ? `${changed} task(s) changed before another update failed. Review the refreshed list.` : 'No tasks were changed. Review your permissions and try again.' }; }
+                changed++;
+            }
+            setSelectedTasks([]); refresh(); return { success: true };
+        } catch { refresh(); return { success: false, message: changed ? `${changed} task(s) changed before another update failed. Review the refreshed list.` : 'Unable to update selected tasks.' }; }
+        finally { setDeleting(false); }
     };
+    const moveBoardTask = async (card: BoardTask, target: string) => {
+        const task = tasks?.find(item => item.id === card.id);
+        if (!task || busy || deleting || boardMoving) return;
+        setBoardMoving(true); setBoardError('');
+        try {
+            if (!task.workflow_enabled) {
+                if (!['pending', 'completed'].includes(target)) { setBoardError('Enable a workflow on this task before moving it to a workflow stage.'); return; }
+                if (await save(`${path}/${task.id}/completion`, { completed: target === 'completed' })) refresh();
+                return;
+            }
+            if (target === 'pending') { setBoardError('This task uses a workflow. Choose one of its workflow stages.'); return; }
+            const endpoint = `${path}/${task.id}/workflow`;
+            const current: any = await get(endpoint);
+            if (!current?.success || !current.data) { setBoardError('Unable to load current workflow permissions.'); return; }
+            if (!current.data.allowed_transitions?.includes(target)) { setBoardError('This move is not available for your role or the current task stage.'); return; }
+            if (target === 'rejected' || target === 'in_review') { setWorkflowTask(task.id); return; }
+            const result: any = await post(endpoint, { state: target, expected_version: current.data.version });
+            if (!result?.success) { setBoardError(result?.message || 'The task changed before this move. Refresh and try again.'); refresh(); return; }
+            refresh();
+        } catch { setBoardError('Unable to move this task. Refresh and try again.'); }
+        finally { setBoardMoving(false); }
+    };
+    const visibleTrash = (trashed || []).filter(task => `${task.task_name} ${team.members.find(member => member.id === task.assignee_id)?.first_name || ''}`.toLocaleLowerCase().includes(trashSearch.trim().toLocaleLowerCase())).sort((a, b) => trashSort === 'name' ? a.task_name.localeCompare(b.task_name) : trashSort === 'oldest' ? a.deleted_at.localeCompare(b.deleted_at) : b.deleted_at.localeCompare(a.deleted_at));
+    const currentTrashPage = Math.min(trashPage, Math.max(1, Math.ceil(visibleTrash.length / trashPageSize)));
+    const trashList = <>
+        {selectedTrash.length > 0 && <div className="team-bulk-actions"><span>{selectedTrash.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setTrashBulkOpen(true)}><RotateCcw size={15} /> Review restore</button><button type="button" className="btn btn-outline-secondary" disabled={deleting} onClick={() => setSelectedTrash([])}>Clear</button></div>}
+        <TaskTable layoutKey={`team-trash-${workspace}-${team.id}`} records={visibleTrash.slice((currentTrashPage - 1) * trashPageSize, currentTrashPage * trashPageSize)} allMatchingRecords={visibleTrash.length <= 100 ? visibleTrash : undefined} selectedRecords={selectedTrash} onSelectedRecordsChange={setSelectedTrash} sortStatus={{ columnAccessor: trashSort === 'name' ? 'task_name' : 'deleted_at', direction: trashSort === 'oldest' ? 'asc' : trashSort === 'name' ? 'asc' : 'desc' }} onSortStatusChange={next => { setTrashSort(next.columnAccessor === 'task_name' ? 'name' : next.direction === 'asc' ? 'oldest' : 'newest'); setTrashPage(1); }} page={currentTrashPage} recordsPerPage={trashPageSize} totalRecords={visibleTrash.length} onPageChange={setTrashPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setTrashPageSize(size); setTrashPage(1); }} fetching={false} noRecordsText="No deleted tasks match." contextActions={task => [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }]} columns={[
+            { accessor: 'task_name', title: 'Task', sortable: true, render: task => <strong>{task.task_name}</strong> },
+            { accessor: 'assignee_id', title: 'Assignee', render: task => { const member = team.members.find(item => item.id === task.assignee_id); return member ? `${member.first_name} ${member.last_name}` : 'Team member'; } },
+            { accessor: 'deleted_at', title: 'Deleted', sortable: true, render: task => new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) },
+            { accessor: 'action', title: 'Actions', render: task => <button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || !can('tasks.restore', task)} onClick={() => void restoreTask(task)}><RotateCcw size={15} /> Restore</button> },
+        ]} />
+        <TaskBulkReview open={trashBulkOpen && selectedTrash.length > 0} onClose={() => setTrashBulkOpen(false)} items={selectedTrash.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team member', blocked: can('tasks.restore', task) ? undefined : 'Your role cannot restore this task.' }))} title="Review team task restores" description="Restore selected tasks at their saved times, one at a time. If a saved time conflicts, earlier restores remain and you can preview reflow for the remaining task individually." choices={[{ key: 'restore', label: 'Restore selected', description: 'Existing schedules remain unchanged.' }]} onAction={restoreSelected} />
+    </>;
     return <div className="team-tasks" onContextMenu={event => {
         if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
         context.open(event, team.name, [
@@ -215,15 +310,18 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     }}>{context.view}
         <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setAdvanced({}); setCreating(true); setCreationAttempted(false); }}><Plus size={16} /> New task</button>}</div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
-        <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Sort team tasks" value={sort.columnAccessor} onChange={event => setSort({ columnAccessor: event.target.value, direction: 'asc' })}><option value="manual">Manual order</option><option value="task_name">Task name</option><option value="estimated_minutes">Duration</option><option value="due_date">Due date</option><option value="priority">Priority</option></SelectField><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
-        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : trashed.length ? <div className="team-trash-list">{trashed.map(task => <div className="team-trash-row" key={task.id} onContextMenu={event => context.open(event, task.task_name, [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }])}><span className="team-trash-row-icon"><ClipboardList size={17} /></span><div className="team-trash-copy"><strong>{task.task_name}</strong><span>{team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team task'}<i />Deleted {new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || !can('tasks.restore', task)} onClick={() => void restoreTask(task)}><RotateCcw size={15} /> Restore</button></div>)}</div> : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>Your team recycle bin is clear</strong><p>Tasks moved to the recycle bin will appear here. You can restore them whenever needed.</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
-            {selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-danger" disabled={busy || deleting || selectedTasks.length > 100 || selectedTasks.some(task => !can('tasks.delete', task))} onClick={() => void bulkDelete()}><Trash2 size={15} /> Move selected to recycle bin</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || selectedTasks.some(task => task.workflow_enabled || !can('tasks.complete', task))} onClick={() => void bulkCompletion(true)}>Complete selected</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || selectedTasks.some(task => task.workflow_enabled || !can('tasks.complete', task))} onClick={() => void bulkCompletion(false)}>Reopen selected</button><button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedTasks([])}>Clear</button></div>}
-            <TaskTable contextActions={task => [
+        <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Sort team tasks" value={sort.columnAccessor} onChange={event => { setSort({ columnAccessor: event.target.value, direction: 'asc' }); if (event.target.value === 'manual') setGroupBy('none'); }}><option value="manual">Manual order</option><option value="task_name">Task name</option><option value="estimated_minutes">Duration</option><option value="due_date">Due date</option><option value="priority">Priority</option></SelectField><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField><div className="task-view-switch" role="group" aria-label="Team task view"><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button><button type="button" aria-pressed={view === 'board'} onClick={() => { setSelectedTasks([]); setView('board'); }}>Board</button></div></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
+        {!showTrash && <><TaskRuleFilters rules={rules} mode={ruleMode} onChange={setRules} onModeChange={setRuleMode} /><div className="orbit-table-tools team-saved-view-row"><SelectField aria-label="Filter team tasks by assignee" value={assigneeFilter} onChange={event => { setAssigneeFilter(event.target.value); setPage(1); }}><option value="">All assignees</option>{team.members.map(member => <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>)}</SelectField><SelectField aria-label="Group team tasks by" value={effectiveGroup ? groupBy : 'none'} onChange={event => { const next = event.target.value as typeof groupBy; if (next !== 'none' && sort.columnAccessor === 'manual') setSort({ columnAccessor: 'task_name', direction: 'asc' }); setGroupBy(next); setPage(1); }}><option value="none">No grouping</option><option value="schedule">Group by schedule</option><option value="progress">Group by progress</option><option value="priority">Group by priority</option><option value="assignee">Group by assignee</option></SelectField>{sort.columnAccessor !== 'manual' && <SelectField aria-label="Then sort team tasks by" value={secondarySort ? `${secondarySort.columnAccessor}:${secondarySort.direction}` : ''} onChange={event => { const [columnAccessor, direction] = event.target.value.split(':'); setSecondarySort(columnAccessor ? { columnAccessor, direction: direction as 'asc' | 'desc' } : null); }}><option value="">Then sort by…</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="estimated_minutes:asc">Duration shortest</option><option value="estimated_minutes:desc">Duration longest</option><option value="due_date:asc">Due date earliest</option><option value="due_date:desc">Due date latest</option><option value="priority:asc">Priority A–Z</option><option value="priority:desc">Priority Z–A</option></SelectField>}<TaskSavedViews layoutKey="team-tasks" workspace={workspace} team={team.id} canShare={team.can_manage} definition={{ search, filter, ...(assigneeFilter ? { assignee_id: assigneeFilter } : {}), sort: sort.columnAccessor, direction: sort.direction, ...(secondarySort ? { secondary_sort: secondarySort.columnAccessor, secondary_direction: secondarySort.direction } : {}), group_by: effectiveGroup ? groupBy : 'none', rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => { setSearch(saved.search || ''); setFilter(saved.filter || 'all'); setAssigneeFilter(saved.assignee_id && team.members.some(member => member.id === Number(saved.assignee_id)) ? String(saved.assignee_id) : ''); const columnAccessor = saved.sort || 'task_name'; setSort({ columnAccessor, direction: saved.direction || 'asc' }); setSecondarySort(saved.secondary_sort ? { columnAccessor: saved.secondary_sort, direction: saved.secondary_direction || 'asc' } : null); setGroupBy(columnAccessor === 'manual' ? 'none' : saved.group_by === 'schedule' || saved.group_by === 'progress' || saved.group_by === 'priority' || saved.group_by === 'assignee' ? saved.group_by : 'none'); setRules(saved.rules || []); setRuleMode(saved.rule_mode || 'all'); setPage(1); }} /></div></>}
+        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div><div className="team-list-toolbar"><label className="team-list-search"><Search size={16} /><input aria-label="Search deleted team tasks" value={trashSearch} onChange={event => setTrashSearch(event.target.value)} placeholder="Search deleted tasks or assignees" /></label><SelectField aria-label="Sort deleted team tasks" value={trashSort} onChange={event => setTrashSort(event.target.value as typeof trashSort)}><option value="newest">Recently deleted</option><option value="oldest">Oldest first</option><option value="name">Task name</option></SelectField></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : visibleTrash.length ? trashList : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>{trashSearch ? "No deleted tasks match" : "Your team recycle bin is clear"}</strong><p>{trashSearch ? "Try a different name or assignee." : "Tasks moved to the recycle bin will appear here. You can restore them whenever needed."}</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
+            {view === 'list' && selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-danger" disabled={busy || deleting} onClick={() => setBulkMode('delete')}><Trash2 size={15} /> Review delete</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('complete')}>Review completion</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('reopen')}>Review reopen</button><button type="button" className="btn btn-outline-secondary" onClick={() => { setSelectedTasks([]); setBulkMode(null); }}>Clear</button></div>}
+            <TaskBulkReview open={bulkMode !== null && selectedTasks.length > 0} onClose={() => setBulkMode(null)} items={selectedTasks.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}`, blocked: bulkMode === 'delete' ? selectedTasks.length > 100 ? 'Select at most 100 tasks for one delete action.' : !can('tasks.delete', task) ? 'Your role cannot delete this task.' : undefined : task.workflow_enabled ? 'Use Workflow & QA for this task.' : !can('tasks.complete', task) ? 'Your role cannot change this task’s progress.' : undefined }))} title={bulkMode === 'delete' ? 'Review team task deletion' : bulkMode === 'complete' ? 'Review task completion' : 'Review task reopening'} description={bulkMode === 'delete' ? 'Selected tasks will move to the team recycle bin together. Other schedules stay unchanged.' : 'Review every selected task and your permissions before applying this progress change.'} choices={[{ key: bulkMode || 'delete', label: bulkMode === 'delete' ? 'Move to recycle bin' : bulkMode === 'complete' ? 'Complete selected' : 'Reopen selected', description: bulkMode === 'delete' ? 'You can restore these tasks later. For schedule reflow, use the individual task preview.' : 'Progress updates save one task at a time; if a later update fails, earlier changes remain.', danger: bulkMode === 'delete' }]} onAction={() => bulkMode === 'delete' ? bulkDelete() : bulkCompletion(bulkMode === 'complete')} />
+            {view === 'board' && <>{boardError && <div className="qa-message is-error" role="alert">{boardError}<button type="button" className="btn btn-outline-secondary" onClick={() => setBoardError('')}>Dismiss</button></div>}<TaskBoard tasks={ordered.map(task => ({ id: task.id, task_name: task.task_name, stage: task.workflow_enabled ? task.workflow_state || 'assigned' : task.completed_at ? 'completed' : 'pending', workflow: task.workflow_enabled, assignee: team.members.find(member => member.id === task.assignee_id)?.first_name, priority: task.priority, due_date: task.due_date, href: `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit` }))} stages={[{ id: 'pending', label: 'Pending' }, ...Object.entries(workflowLabels).filter(([id]) => id !== 'completed').map(([id, label]) => ({ id, label })), { id: 'completed', label: 'Completed' }]} busy={busy || deleting || boardMoving} onMove={moveBoardTask} onOpenStage={card => setWorkflowTask(card.id)} /></>}
+            {view === 'list' && <TaskTable layoutKey="team-tasks" taskHref={task => `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} canRename={task => can('tasks.edit', task)} onRename={async (task, name, expectedName) => { const result: any = await post(`task/${task.id}/rename`, { task_name: name, expected_name: expectedName }); if (result?.success) refresh(); return { success: Boolean(result?.success), message: result?.message }; }} contextActions={task => [
                 { label: 'Edit task', icon: Pencil, disabled: !can('tasks.edit', task), run: () => navigate(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`) },
                 ...(task.workflow_enabled ? [{ label: 'Workflow & QA', icon: GitBranch, run: () => setWorkflowTask(task.id) }] : [{ label: task.completed_at ? 'Reopen task' : 'Complete task', icon: task.completed_at ? RotateCcw : CheckCircle2, disabled: busy || !can('tasks.complete', task), run: async () => { if (await save(`${path}/${task.id}/completion`, { completed: !task.completed_at })) refresh(); } }]),
                 { label: 'Copy task link', icon: Copy, run: () => navigator.clipboard.writeText(new URL(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`, window.location.origin).href) },
                 { label: 'Move to recycle bin', icon: Trash2, danger: true, separator: true, disabled: busy || deleting || !can('tasks.delete', task), run: () => removeTask(task) },
-            ]} onMove={!busy && !deleting ? moveTask : undefined} records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} selectedRecords={selectedTasks} onSelectedRecordsChange={records => { if (!busy && !deleting) setSelectedTasks(records); }} sortStatus={sort} onSortStatusChange={setSort} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
+            ]} group={effectiveGroup ? groupLabel : undefined} onMove={!busy && !deleting ? moveTask : undefined} records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} allMatchingRecords={ordered.length <= 100 ? ordered : undefined} selectedRecords={selectedTasks} onSelectedRecordsChange={records => { if (!busy && !deleting) setSelectedTasks(records); }} sortStatus={sort} onSortStatusChange={next => { setSort(next); if (next.columnAccessor === 'manual') setGroupBy('none'); }} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
                 { accessor: 'task_name', title: 'Task', sortable: true, render: task => <Link className="team-task-link" to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`}>{task.task_name}</Link> },
                 { accessor: 'assignee_id', title: 'Assignee', render: task => team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}` },
                 { accessor: 'estimated_minutes', title: 'Duration', sortable: true, render: task => `${Number((task.estimated_minutes / 60).toFixed(2))} h` },
@@ -237,8 +335,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
                 { accessor: 'due_date', title: 'Due date', sortable: true, render: task => task.due_date ? String(task.due_date).slice(0, 10) : <span className="to-table-muted">{ '\u2014' }</span> },
                 { accessor: 'priority', title: 'Priority', sortable: true, render: task => { const value = task.priority || 'Not set'; const tone = String(task.priority || '').toLowerCase(); return <span className={`to-priority-pill${['urgent', 'high', 'medium', 'low'].includes(tone) ? ` is-${tone}` : ''}`}><i aria-hidden="true" />{value}</span>; } },
                 { accessor: 'progress', title: 'Progress', render: task => task.workflow_enabled ? <button className="qa-stage" data-state={task.workflow_state} onClick={() => setWorkflowTask(task.id)}><GitBranch size={14} />{workflowLabels[task.workflow_state || 'assigned']}</button> : (() => { const status = task.completed_at ? 'Completed' : task.due_date && String(task.due_date).slice(0, 10) < toYmd(new Date()) ? 'Overdue' : 'Pending'; return <button type="button" className={`to-status-pill${status === 'Completed' ? ' is-enabled' : status === 'Overdue' ? ' is-overdue' : ''}`} disabled={busy || !can('tasks.complete', task)} onClick={() => void save(`${path}/${task.id}/completion`, { completed: !task.completed_at }).then(ok => { if (ok) refresh(); })}><i aria-hidden="true" />{status}</button>; })() },
+                ...customFields.map(field => ({ accessor: `custom_${field.id}`, title: field.name, render: (task: Task) => <span className="task-custom-value" title={taskCustomText(task.custom_values?.[field.id], field.type)}>{taskCustomText(task.custom_values?.[field.id], field.type)}</span> })),
                 { accessor: 'action', title: 'Actions', render: task => <div className="to-task-row-actions">{can('tasks.edit', task) && <Link to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} aria-label={`Edit ${task.task_name}`} data-orbit-tooltip="Edit task" className="actionButton"><Pencil size={16} /></Link>}{can('tasks.delete', task) && <button type="button" aria-label={`Move ${task.task_name} to recycle bin`} data-orbit-tooltip="Move to recycle bin" className="actionButton is-delete" disabled={busy || deleting} onClick={() => void removeTask(task)}><Trash2 size={16} /></button>}</div> },
-            ]} />
+            ]} />}
         </>}
         {team.can_manage && team.members.length === 0 && <div className="team-members-empty"><UsersRound size={20} /><div><strong>Add people to this team first</strong><p>Only active members of this team can be assigned tasks. Workspace or department membership alone does not add them to a team.</p><button type="button" className="btn btn-outline-secondary" onClick={onManageMembers}>Manage team members</button></div></div>}
         <Dialog transition open={workflowTask !== null} onClose={() => setWorkflowTask(null)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><GitBranch size={19} /></span><DialogTitle>Workflow & QA</DialogTitle></div><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowTask(null)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowTask !== null && <WorkflowPanel workspace={workspace} team={team.id} task={workflowTask} onChanged={refresh} />}</div></DialogPanel></Dialog>

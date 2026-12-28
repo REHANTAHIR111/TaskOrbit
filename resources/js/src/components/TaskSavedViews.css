@@ -1,0 +1,23 @@
+.task-saved-views { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.task-saved-views > svg { flex: none; color: var(--to-brand); }
+.task-saved-views > .workspace-select { min-width: 160px; max-width: 230px; }
+.team-saved-view-row > .workspace-select { flex: 1 1 160px; max-width: 220px; }
+.task-saved-views .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.task-saved-dialog { position: fixed; z-index: 1100; inset: 0; display: grid; place-items: center; padding: 18px; }
+.task-saved-backdrop { position: fixed; inset: 0; background: rgba(5, 17, 28, .56); backdrop-filter: blur(5px); }
+.task-saved-panel { position: relative; width: min(100%, 460px); overflow: hidden; border: 1px solid var(--to-line); border-radius: 18px; background: var(--to-panel); color: var(--to-ink); box-shadow: 0 25px 75px rgba(0, 0, 0, .22); }
+.task-saved-backdrop { transition: opacity 200ms ease; }
+.task-saved-panel { transition: opacity 220ms ease, transform 220ms cubic-bezier(.2,.8,.2,1); }
+.task-saved-dialog[data-closed] .task-saved-backdrop { opacity: 0; }
+.task-saved-dialog[data-closed] .task-saved-panel { opacity: 0; transform: translateY(12px) scale(.98); }
+@media (prefers-reduced-motion: reduce) { .task-saved-backdrop, .task-saved-panel { transition: none; } }
+.task-saved-panel header { display: flex; align-items: center; gap: 12px; padding: 17px 20px; border-bottom: 1px solid var(--to-line); }
+.task-saved-panel header > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--to-brand-soft); color: var(--to-brand); }
+.task-saved-panel header h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 750; }
+.task-saved-panel form, .task-saved-confirm { display: grid; gap: 12px; padding: 20px; }
+.task-saved-panel p { margin: 0; color: var(--to-muted); font-size: 13px; line-height: 1.5; }
+.task-saved-panel label { color: var(--to-ink); font-size: 13px; font-weight: 650; }
+.task-saved-panel .task-saved-share { display: flex; align-items: center; gap: 9px; margin-top: 2px; }
+.task-saved-panel footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.task-saved-error { color: var(--to-danger, #d85c67); font-size: 12px; }
+@media (max-width: 640px) { .task-saved-views { width: 100%; } .task-saved-views > .workspace-select { flex: 1; min-width: 120px; } }

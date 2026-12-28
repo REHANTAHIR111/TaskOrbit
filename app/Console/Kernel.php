@@ -14,6 +14,7 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('workspace:deadline-reminders')->everyMinute()->withoutOverlapping();
         $schedule->command('workspace:deliver-notifications')->everyMinute()->withoutOverlapping();
+        $schedule->command('task:generate-recurring')->everyMinute()->withoutOverlapping();
         // $schedule->command('chatroom:update-unassigned')->everyMinute();
         // $schedule->command('chatroom:re-assign-agent')->everyTenSeconds();
         // $schedule->command('chatroom:deactivate-chatrooms')->everyTenSeconds();

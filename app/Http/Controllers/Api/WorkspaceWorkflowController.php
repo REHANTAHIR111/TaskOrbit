@@ -7,6 +7,7 @@ use App\Services\WorkspaceTaskAccess;
 use App\Services\WorkspaceWorkflow;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class WorkspaceWorkflowController extends Controller
@@ -46,9 +47,12 @@ class WorkspaceWorkflowController extends Controller
     public function queue(Request $request, int $workspace, WorkspaceWorkflow $workflow, WorkspaceTaskAccess $access)
     {
         $actor = (int) $request->user()->id;
-        abort_unless(DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $actor)->where('status', 'active')->exists(), 404);
+        $membership = DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $actor)->where('status', 'active')->first();
+        abort_unless($membership, 404);
         abort_unless($workflow->installed(), 503, 'Apply the Phase 3 migration.');
-        $request->validate(['page' => 'sometimes|integer|min:1', 'state' => ['nullable', Rule::in(array_keys(WorkspaceWorkflow::LABELS))], 'search' => 'nullable|string|max:100', 'task_id' => 'sometimes|integer|min:1', 'department_id' => 'sometimes|integer|min:1', 'team_id' => 'sometimes|integer|min:1', 'assignee_id' => 'sometimes|integer|min:1']);
+        $request->validate(['page' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:10|max:100', 'state' => ['nullable', Rule::in(array_keys(WorkspaceWorkflow::LABELS))], 'search' => 'nullable|string|max:100', 'task_id' => 'sometimes|integer|min:1', 'department_id' => 'sometimes|integer|min:1', 'team_id' => 'sometimes|integer|min:1', 'assignee_id' => 'sometimes|integer|min:1', 'sort' => ['sometimes', Rule::in(['id', 'task_name', 'state', 'assignee'])], 'direction' => ['sometimes', Rule::in(['asc', 'desc'])], 'secondary_sort' => ['nullable', Rule::in(['id', 'task_name', 'state', 'assignee'])], 'secondary_direction' => ['sometimes', Rule::in(['asc', 'desc'])], 'rules' => 'sometimes|json', 'rule_mode' => ['sometimes', Rule::in(['all', 'any'])]]);
+        $rules = $request->filled('rules') ? json_decode($request->input('rules'), true) : [];
+        Validator::make(['rules' => $rules], ['rules' => 'array|max:8', 'rules.*' => 'array:field,operator,value', 'rules.*.field' => ['required', Rule::in(['name', 'priority', 'assignee', 'due_date', 'progress'])], 'rules.*.operator' => ['required', Rule::in(['contains', 'equals', 'before', 'after'])], 'rules.*.value' => 'required|string|max:120'])->validate();
         $teams = DB::table('teams')->join('departments', 'departments.id', '=', 'teams.department_id')->where('departments.workspace_id', $workspace)->get(['teams.id', 'teams.is_qa']);
         $sourceTeams = []; $qaTeams = []; $privateManagers = [];
         foreach ($teams as $team) {
@@ -74,8 +78,45 @@ class WorkspaceWorkflowController extends Controller
         if ($request->filled('task_id')) $query->where('task.id', $request->integer('task_id'));
         if ($request->filled('state')) $query->where('state.state', $request->string('state')->toString());
         if ($request->filled('search')) $query->where('task.task_name', 'like', '%'.$request->string('search')->toString().'%');
-        $rows = $query->orderByDesc('task.id')->paginate(25, ['task.id', 'task.task_name', 'task.completed_at', 'assignment.team_id', 'assignment.assignee_id', 'state.state', 'state.version', 'developer.first_name', 'developer.last_name']);
+        $activeRules = array_values(array_filter($rules, fn ($rule) => trim($rule['value']) !== ''));
+        if ($activeRules) {
+            $applyRule = function ($query, array $rule): void {
+                $value = trim($rule['value']);
+                $operator = $rule['operator'];
+                if ($rule['field'] === 'due_date') {
+                    abort_unless(in_array($operator, ['equals', 'before', 'after'], true) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value), 422, 'Choose a valid date filter.');
+                    $query->whereDate('task.due_date', ['equals' => '=', 'before' => '<', 'after' => '>'][$operator], $value);
+                } elseif ($rule['field'] === 'progress') {
+                    abort_unless($operator === 'equals' && in_array($value, ['pending', 'completed'], true), 422, 'Choose a valid progress filter.');
+                    $query->{$value === 'completed' ? 'whereNotNull' : 'whereNull'}('task.completed_at');
+                } else {
+                    abort_unless(in_array($operator, ['contains', 'equals'], true), 422, 'Choose a valid text filter.');
+                    $match = $operator === 'contains' ? '%'.$value.'%' : $value;
+                    if ($rule['field'] === 'assignee') $query->where(fn ($name) => $name->where('developer.first_name', 'like', $match)->orWhere('developer.last_name', 'like', $match));
+                    else $query->where($rule['field'] === 'name' ? 'task.task_name' : 'task.priority', 'like', $match);
+                }
+            };
+            $query->where(function ($filtered) use ($activeRules, $applyRule, $request) {
+                foreach ($activeRules as $index => $rule) {
+                    if ($index && $request->input('rule_mode', 'all') === 'any') $filtered->orWhere(fn ($branch) => $applyRule($branch, $rule));
+                    else $filtered->where(fn ($branch) => $applyRule($branch, $rule));
+                }
+            });
+        }
+        $sortColumn = fn ($value) => match ($value) {
+            'task_name' => 'task.task_name',
+            'state' => 'state.state',
+            'assignee' => 'developer.first_name',
+            default => 'task.id',
+        };
+        $sort = $sortColumn($request->input('sort', 'id'));
+        $query->orderBy($sort, $request->input('direction', 'desc'));
+        if ($request->filled('secondary_sort') && $sortColumn($request->input('secondary_sort')) !== $sort) {
+            $query->orderBy($sortColumn($request->input('secondary_sort')), $request->input('secondary_direction', 'asc'));
+        }
+        if ($sort !== 'task.id') $query->orderBy('task.id');
+        $rows = $query->paginate($request->integer('per_page', 25), ['task.id', 'task.task_name', 'task.completed_at', 'assignment.team_id', 'assignment.assignee_id', 'assignment.estimated_minutes', 'state.state', 'state.version', 'developer.first_name', 'developer.last_name']);
         $rows->getCollection()->transform(function ($row) use ($workspace, $actor, $workflow) { $row->workflow = $workflow->describe($workspace, $row->id, $actor); return $row; });
-        return response()->json(['success' => true, 'data' => $rows]);
+        return response()->json(['success' => true, 'data' => $rows, 'can_share_views' => in_array($membership->role, ['owner', 'admin'], true)]);
     }
 }

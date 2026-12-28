@@ -21,6 +21,8 @@ Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->mi
 Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
     Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
     Route::post('/task/{task}/attachments', [TaskAttachmentController::class, 'store'])->whereNumber('task');
+    Route::get('/task/{task}/attachments/{attachment}/versions', [TaskAttachmentController::class, 'versions'])->whereNumber('task')->whereNumber('attachment');
+    Route::post('/task/{task}/attachments/{attachment}/versions', [TaskAttachmentController::class, 'replace'])->whereNumber('task')->whereNumber('attachment');
     Route::get('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'download'])->whereNumber('task')->whereNumber('attachment');
     Route::delete('/task/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->whereNumber('task')->whereNumber('attachment');
 });
@@ -93,9 +95,15 @@ Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \A
     Route::get('/task-forms/{form}/submissions', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'submissions'])->whereNumber('form');
     Route::post('/task-forms/{form}/submissions/{submission}/review', [\App\Http\Controllers\Api\TaskConfigurationController::class, 'review'])->whereNumber(['form', 'submission']);
     Route::get('/task-resources', [\App\Http\Controllers\Api\TaskDetailsController::class, 'resources']);
+    Route::get('/task-saved-views', [\App\Http\Controllers\Api\TaskSavedViewController::class, 'index']);
+    Route::post('/task-saved-views', [\App\Http\Controllers\Api\TaskSavedViewController::class, 'store']);
+    Route::post('/task-saved-views/{view}/remove', [\App\Http\Controllers\Api\TaskSavedViewController::class, 'destroy'])->whereNumber('view');
     Route::get('/task/{task}/details', [\App\Http\Controllers\Api\TaskDetailsController::class, 'show'])->whereNumber('task');
     Route::post('/task/{task}/details', [\App\Http\Controllers\Api\TaskDetailsController::class, 'save'])->whereNumber('task');
+    Route::post('/task/{task}/rename', [\App\Http\Controllers\Api\TaskDetailsController::class, 'rename'])->whereNumber('task');
     Route::post('/task/{task}/comments', [\App\Http\Controllers\Api\TaskDetailsController::class, 'comment'])->whereNumber('task');
+    Route::post('/task/{task}/follow', [\App\Http\Controllers\Api\TaskDetailsController::class, 'follow'])->whereNumber('task');
+    Route::post('/task/{task}/recurrence/skip', [\App\Http\Controllers\Api\TaskDetailsController::class, 'skipRecurrence'])->whereNumber('task');
     Route::post('/task/{task}/comments/{comment}/remove', [\App\Http\Controllers\Api\TaskDetailsController::class, 'removeComment'])->whereNumber(['task', 'comment']);
     Route::get('/notifications', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'index']);
     Route::post('/notifications/{notification}/read', [\App\Http\Controllers\Api\WorkspaceNotificationController::class, 'read'])->whereNumber('notification');

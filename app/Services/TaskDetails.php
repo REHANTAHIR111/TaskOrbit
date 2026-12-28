@@ -110,6 +110,16 @@ class TaskDetails
             'qa_required_files' => 'sometimes|integer|between:0,20', 'qa_checklist_required' => 'sometimes|boolean',
             'notifications' => 'sometimes|array:assignment,updates,workflow,deadlines', 'notifications.*' => 'boolean',
             'template_id' => 'sometimes|nullable|integer|min:1', 'template_version' => 'required_with:template_id|integer|min:1',
+            'recurrence' => 'sometimes|array:enabled,frequency,interval,weekdays,starts_on,ends_on,window_days,max_occurrences',
+            'recurrence.enabled' => 'required_with:recurrence|boolean',
+            'recurrence.frequency' => ['required_if:recurrence.enabled,true', Rule::in(['daily', 'weekly', 'monthly'])],
+            'recurrence.interval' => 'required_if:recurrence.enabled,true|integer|between:1,52',
+            'recurrence.weekdays' => 'sometimes|array|max:7',
+            'recurrence.weekdays.*' => 'integer|between:1,7|distinct',
+            'recurrence.starts_on' => 'required_if:recurrence.enabled,true|date_format:Y-m-d',
+            'recurrence.ends_on' => 'nullable|date_format:Y-m-d|after_or_equal:recurrence.starts_on',
+            'recurrence.window_days' => 'sometimes|integer|between:1,30',
+            'recurrence.max_occurrences' => 'nullable|integer|between:1,10000',
         ])->validate();
         $fields = $this->definitions($workspace, $team, $actor);
         $data['custom_values'] = $this->validateValues($data['custom_values'] ?? [], $fields);
@@ -146,6 +156,11 @@ class TaskDetails
                 unset($input['custom_values'][$id]);
             }
             $data = $this->validated($input, $assignment ? (int) $assignment->workspace_id : null, $assignment ? (int) $assignment->team_id : null, $actor);
+            if (!array_key_exists('recurrence', $data) && $previous) {
+                $prior = json_decode($previous->attributes, true)['recurrence'] ?? null;
+                if ($prior) $data['recurrence'] = $prior;
+            }
+            if (!empty($data['recurrence']['enabled']) && $data['recurrence']['frequency'] === 'weekly' && empty($data['recurrence']['weekdays'])) throw ValidationException::withMessages(['recurrence.weekdays' => 'Choose at least one weekday for weekly recurrence.']);
             $data['custom_values'] += $preserved;
             $beforeLinks = DB::table('task_links')->where('task_id', $taskId)->get();
             $canResolveUnavailable = !$assignment || app(WorkspaceTaskAccess::class)->team($assignment->workspace_id, $assignment->team_id, $actor)->can_manage;
@@ -178,6 +193,7 @@ class TaskDetails
             }
             $version = $expectedVersion + 1;
             DB::table('task_details')->updateOrInsert(['task_id' => $taskId], ['attributes' => json_encode($data, JSON_THROW_ON_ERROR), 'version' => $version, 'created_at' => $previous->created_at ?? now(), 'updated_at' => now()]);
+            if (Schema::hasTable('task_recurrence_rules') && isset($data['recurrence'])) app(TaskRecurrence::class)->sync($taskId, $actor, $data['recurrence'], $assignment);
             $this->audit($task, $actor, 'task_details_updated', ['before' => $previous ? json_decode($previous->attributes, true) : [], 'after' => $data, 'links_before' => $beforeLinks, 'links_after' => DB::table('task_links')->where('task_id', $taskId)->get()]);
             return ['version' => $version, 'attributes' => $data];
         });
@@ -191,7 +207,7 @@ class TaskDetails
         $pending = DB::table('task_links as link')->join('task as dependency', 'dependency.id', '=', 'link.related_task_id')->where('link.task_id', $taskId)->where('link.type', 'depends_on')->where(fn ($q) => $q->whereNull('dependency.completed_at')->orWhereNotNull('dependency.deleted_at'))->exists();
         if ($pending) throw ValidationException::withMessages(['depends_on' => 'Complete all prerequisite tasks before completing or handing over this task.']);
         if ($qa && collect($attributes['checklist'] ?? [])->contains(fn ($item) => (($attributes['qa_checklist_required'] ?? false) || ($item['required'] ?? false)) && !($item['done'] ?? false))) throw ValidationException::withMessages(['checklist' => 'Complete the required checklist before QA handover.']);
-        if ($qa && DB::table('task_attachments')->where('task_id', $taskId)->count() < ($attributes['qa_required_files'] ?? 0)) throw ValidationException::withMessages(['attachments' => 'Attach the required evidence files before QA handover.']);
+        if ($qa && DB::table('task_attachments')->where('task_id', $taskId)->where('is_current', true)->count() < ($attributes['qa_required_files'] ?? 0)) throw ValidationException::withMessages(['attachments' => 'Attach the required evidence files before QA handover.']);
     }
 
     public function audit(Task $task, int $actor, string $action, array $changes): void

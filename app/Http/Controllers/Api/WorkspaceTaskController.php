@@ -717,6 +717,14 @@ class WorkspaceTaskController extends Controller
             $states = DB::table('workspace_task_workflows')->whereIn('task_id', $tasks->pluck('id'))->get()->keyBy('task_id');
             $tasks->each(function ($task) use ($states) { $state = $states->get($task->id); $task->workflow_enabled = (bool) $state; $task->workflow_state = $state->state ?? null; $task->workflow_version = $state->version ?? null; });
         }
+        $fields = collect();
+        $details = app(\App\Services\TaskDetails::class);
+        if ($details->installed()) {
+            $fields = $details->definitions($workspace, $team, $actor);
+            $attributes = DB::table('task_details')->whereIn('task_id', $tasks->pluck('id'))->pluck('attributes', 'task_id');
+            $allowedFields = array_fill_keys($fields->pluck('id')->map(fn ($id) => (string) $id)->all(), true);
+            $tasks->each(fn ($task) => $task->custom_values = array_intersect_key(json_decode($attributes->get($task->id) ?: '{}', true)['custom_values'] ?? [], $allowedFields));
+        }
         if ($request->query('format') === 'csv') {
             $assignee = $request->validate(['assignee' => 'sometimes|integer|min:1'])['assignee'] ?? null;
             if ($assignee !== null) $tasks = $tasks->where('assignee_id', (int) $assignee)->values();
@@ -732,7 +740,7 @@ class WorkspaceTaskController extends Controller
                 fclose($stream);
             }, 'team-tasks.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
         }
-        return response()->json(['success' => true, 'data' => $tasks]);
+        return response()->json(['success' => true, 'data' => $tasks, 'fields' => $fields]);
     }
 
     public function store(Request $request, int $workspace, int $team, WorkspaceTaskAccess $access, TeamSchedulePolicy $policies, TaskSchedulingService $scheduler)

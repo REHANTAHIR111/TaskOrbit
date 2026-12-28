@@ -152,12 +152,11 @@ $request = startAttempt($controller, 'google');
 $verifier = $request->session()->get('social_auth.google.verifier');
 $claims = googleClaims($request);
 $response = $controller->callback($request, 'google');
-check($response->getStatusCode() === 200, 'Google creates a new account');
+check($response->getStatusCode() === 302, 'Google creates a new account and redirects to the authenticated app');
 check(User::count() === 1 && DB::table('social_accounts')->count() === 1, 'Account and identity saved together');
 check((int) auth()->id() === (int) User::first()->id, 'Google callback authenticates the server session');
 check(User::first()->phone_number === null, 'Social account does not fabricate a phone number');
-$html = $response->getContent();
-check(str_contains($html, 'localStorage.setItem') && !str_contains($html, 'google-secret'), 'Existing login handoff without provider secrets');
+check(in_array(parse_url($response->getTargetUrl(), PHP_URL_PATH), ['', '/', null], true) && !str_contains($response->getContent(), 'google-secret'), 'Server session handoff without provider secrets');
 check(str_contains($response->headers->get('Cache-Control'), 'no-store'), 'Success cannot be cached');
 $recorded = Http::recorded();
 check($recorded->last()[0]['code_verifier'] === $verifier, 'Token exchange uses original PKCE verifier');
@@ -165,12 +164,12 @@ check(str_contains($controller->callback($request, 'google')->getTargetUrl(), 'e
 
 $request = startAttempt($controller, 'google');
 $claims = googleClaims($request, ['email' => 'changed@example.test']);
-check($controller->callback($request, 'google')->getStatusCode() === 200 && User::count() === 1, 'Returning provider ID reuses original account');
+check($controller->callback($request, 'google')->getStatusCode() === 302 && User::count() === 1, 'Returning provider ID reuses original account');
 
 $previousLeeway = JWT::$leeway;
 $request = startAttempt($controller, 'google');
 $claims = googleClaims($request, ['iat' => time() + 5]);
-check($controller->callback($request, 'google')->getStatusCode() === 200, 'Small Google clock drift is accepted');
+check($controller->callback($request, 'google')->getStatusCode() === 302, 'Small Google clock drift is accepted');
 check(JWT::$leeway === $previousLeeway, 'JWT leeway restored after success');
 $request = startAttempt($controller, 'google');
 $claims = googleClaims($request, ['iat' => time() + 120]);
@@ -198,11 +197,11 @@ $facebook = [
 ];
 $request = startAttempt($controller, 'facebook');
 $response = $controller->callback($request, 'facebook');
-check($response->getStatusCode() === 200, 'Facebook creates a new account');
+check($response->getStatusCode() === 302, 'Facebook creates a new account');
 check(User::count() === 2 && DB::table('social_accounts')->count() === 2, 'Facebook identity stored');
 check(!str_contains($response->getContent(), 'provider-secret-token'), 'Facebook token never reaches browser');
 $request = startAttempt($controller, 'facebook');
-check($controller->callback($request, 'facebook')->getStatusCode() === 200 && User::count() === 2, 'Returning Facebook user reuses account');
+check($controller->callback($request, 'facebook')->getStatusCode() === 302 && User::count() === 2, 'Returning Facebook user reuses account');
 $facebook['debug']['app_id'] = 'wrong-app';
 check(str_contains($controller->callback(startAttempt($controller, 'facebook'), 'facebook')->getTargetUrl(), 'failed'), 'Foreign Facebook token rejected');
 $facebook['debug']['app_id'] = 'facebook-client';
@@ -222,14 +221,14 @@ $orphanId = DB::table('social_accounts')->insertGetId([
 ]);
 $request = startAttempt($controller, 'google');
 $claims = googleClaims($request, ['sub' => 'orphan-google-id', 'email' => 'recovered@example.test']);
-check($controller->callback($request, 'google')->getStatusCode() === 200, 'Orphaned provider link recovers instead of ModelNotFound');
+check($controller->callback($request, 'google')->getStatusCode() === 302, 'Orphaned provider link recovers instead of ModelNotFound');
 $recoveredUser = User::where('email', 'recovered@example.test')->first();
 check($recoveredUser !== null, 'Recovery creates a user only for an unused email');
 check(DB::table('social_accounts')->where('id', $orphanId)->value('user_id') === $recoveredUser->id, 'Recovery repairs the same identity row');
 check(DB::table('social_accounts')->where('provider_user_id', 'orphan-google-id')->count() === 1, 'Recovery creates no duplicate identity');
 $request = startAttempt($controller, 'google');
 $claims = googleClaims($request, ['sub' => 'orphan-google-id', 'email' => 'recovered@example.test']);
-check($controller->callback($request, 'google')->getStatusCode() === 200 && User::count() === 3, 'Recovered identity returns to the same account');
+check($controller->callback($request, 'google')->getStatusCode() === 302 && User::count() === 3, 'Recovered identity returns to the same account');
 
 $collisionId = DB::table('social_accounts')->insertGetId([
     'provider' => 'google', 'provider_user_id' => 'orphan-collision-id', 'user_id' => 999998,

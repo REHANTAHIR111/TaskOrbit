@@ -16,7 +16,7 @@ set_exception_handler(function (Throwable $error): void { fwrite(STDERR, $error-
 config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'session.driver' => 'array', 'cache.default' => 'array', 'cache.limiter' => 'array', 'logging.default' => 'null']);
 DB::purge('sqlite');
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Refusing to use a persistent database.');
-foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php', '2026_12_10_000001_create_workspace_qa_workflows.php'] as $file) (require __DIR__.'/../../database/migrations/'.$file)->up();
+foreach (['2014_10_12_000000_create_users_table.php', '2026_06_17_132859_create_task_table.php', '2026_06_27_130934_create_slot_setting_table.php', '2026_06_27_130953_create_holiday_table.php', '2026_11_23_000000_create_task_segments_table.php', '2026_12_03_000001_add_task_completion_and_activity_history.php', '2026_12_03_000002_add_task_due_date.php', '2026_12_05_000000_create_organization_workspaces.php', '2026_12_05_000001_create_team_schedule_policies.php', '2026_12_05_000002_create_workspace_task_assignments.php', '2026_12_05_000003_create_team_member_schedule_policies.php', '2026_12_05_000004_create_task_attachments.php', '2026_12_05_000005_add_workspace_task_schedule_windows.php', '2026_12_08_000000_add_utc_context_to_task_segments.php', '2026_12_10_000001_create_workspace_qa_workflows.php', '2026_12_24_000003_version_task_attachments.php'] as $file) (require __DIR__.'/../../database/migrations/'.$file)->up();
 (require __DIR__.'/../../database/migrations/2026_12_16_000001_create_workspace_custom_roles.php')->up();
 (require __DIR__.'/../../database/migrations/2026_12_16_000002_create_advanced_task_resources.php')->up();
 foreach ([1 => 'owner', 2 => 'developer', 3 => 'qa-lead', 4 => 'reviewer', 5 => 'outsider', 6 => 'teammate'] as $id => $name) DB::table('users')->insert(['id' => $id, 'first_name' => $name, 'last_name' => 'Test', 'email' => $name.'@example.test', 'password' => Hash::make('Example-pass-1')]);
@@ -145,6 +145,19 @@ $new = $call(4, 'POST', $second, ['state' => 'approved', 'expected_version' => $
 $check($new['state'] === 'completed' && DB::table('task')->where('id', 102)->value('completed_at') !== null, 'Approval completion rule completes atomically.');
 $check($call(2, 'GET', $base.'/qa?task_id=102')['total'] === 1 && $call(6, 'GET', $base.'/qa?task_id=102')['total'] === 0, 'Notification deep links retain task-level queue authorization.');
 $check($call(2, 'GET', $base.'/qa?task_id=102&assignee_id=2')['total'] === 1, 'Dashboard assignee filter retains matching authorized work.');
+$sorted = $call(2, 'GET', $base.'/qa?sort=task_name&direction=asc&per_page=10');
+$check($sorted['per_page'] === 10 && $sorted['total'] > 0, 'QA sorting and page size preserve authorized results.');
+$check((int) collect($sorted['data'])->firstWhere('id', 100)['estimated_minutes'] === 60, 'QA grouped listing receives task duration totals.');
+$secondary = $call(2, 'GET', $base.'/qa?sort=state&direction=asc&secondary_sort=task_name&secondary_direction=desc');
+$check($secondary['total'] === $sorted['total'], 'QA secondary sort preserves authorized results.');
+$call(2, 'GET', $base.'/qa?sort=task.deleted_at', [], 422);
+$call(2, 'GET', $base.'/qa?secondary_sort=task.deleted_at', [], 422);
+$call(2, 'GET', $base.'/qa?per_page=1000', [], 422);
+$qaRules = rawurlencode(json_encode([['field' => 'name', 'operator' => 'contains', 'value' => 'Automatic'], ['field' => 'progress', 'operator' => 'equals', 'value' => 'completed']]));
+$check($call(2, 'GET', $base.'/qa?task_id=102&rules='.$qaRules.'&rule_mode=all')['total'] === 1, 'QA AND filters retain matching authorized tasks.');
+$qaRules = rawurlencode(json_encode([['field' => 'name', 'operator' => 'contains', 'value' => 'No match'], ['field' => 'progress', 'operator' => 'equals', 'value' => 'completed']]));
+$check($call(2, 'GET', $base.'/qa?task_id=102&rules='.$qaRules.'&rule_mode=any')['total'] === 1 && $call(2, 'GET', $base.'/qa?task_id=102&rules='.$qaRules.'&rule_mode=all')['total'] === 0, 'QA OR filters do not broaden the authorized task scope.');
+$call(2, 'GET', $base.'/qa?rules='.rawurlencode(json_encode([['field' => 'state', 'operator' => 'contains', 'value' => 'ready']])), [], 422);
 $check($call(2, 'GET', $base.'/qa?task_id=102&assignee_id=999')['total'] === 0, 'Dashboard assignee filter excludes other people.');
 $check($call(6, 'GET', $base.'/qa?task_id=102&assignee_id=2')['total'] === 0, 'Dashboard filters cannot grant access to another person.');
 $check($call(2, 'GET', $base.'/qa?department_id=999')['total'] === 0 && $call(2, 'GET', $base.'/qa?team_id=999')['total'] === 0, 'Department and team filters narrow the authorized QA query.');

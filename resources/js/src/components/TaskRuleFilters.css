@@ -1,0 +1,13 @@
+.task-rule-filters { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--to-line); border-radius: 14px; background: var(--to-surface); }
+.task-rule-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.task-rule-header > span { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: var(--to-text); font-size: 13px; font-weight: 700; }
+.task-rule-header > .btn { display: inline-flex; align-items: center; gap: 5px; }
+.task-rule-header > select { max-width: 190px; }
+.task-rule-list { display: grid; gap: 8px; }
+.task-rule-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(100px, .75fr) minmax(135px, 1.5fr) auto; gap: 8px; align-items: center; }
+.task-rule-row .form-input, .task-rule-row .workspace-select, .task-rule-row .orbit-date-field { min-width: 0; width: 100%; }
+.task-rule-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.task-rule-chips button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--to-line); border-radius: 99px; background: var(--to-surface); color: var(--to-muted); font-size: 11px; cursor: pointer; transition: border-color 150ms, color 150ms, background 150ms; }
+.task-rule-chips button:hover, .task-rule-chips button:focus-visible { border-color: var(--to-brand); color: var(--to-ink); background: var(--to-brand-soft); }
+.task-rule-chips button:focus-visible { outline: 2px solid var(--to-brand); outline-offset: 2px; }
+@media (max-width: 680px) { .task-rule-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .task-rule-row > :nth-child(3) { grid-column: 1 / 3; grid-row: 2; } .task-rule-row > button { grid-column: 3; grid-row: 1 / 3; } }

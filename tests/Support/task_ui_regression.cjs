@@ -47,6 +47,9 @@ require.cache[source('components/Alerts.tsx')] = { exports: { __esModule: true, 
 require.cache[source('components/TaskAttachments.tsx')] = { exports: { __esModule: true, default: () => null } };
 require.cache[require.resolve('sweetalert2')] = { exports: { __esModule: true, default: { fire: async options => { popups.push(options); return { isConfirmed: false }; } } } };
 const TaskTable = require(source('components/TaskTable.tsx')).default;
+const TaskBoard = require(source('components/TaskBoard.tsx')).default;
+const { default: TaskRuleFilters, matchesTaskRules } = require(source('components/TaskRuleFilters.tsx'));
+const TaskSavedViews = require(source('components/TaskSavedViews.tsx')).default;
 const SelectField = require(source('components/SelectField.tsx')).default;
 const Sidebar = require(source('components/Layouts/Sidebar.tsx')).default;
 const CreateTask = require(source('pages/Task/createTask.tsx')).default;
@@ -158,12 +161,15 @@ async function verifyCollaboration() {
     require('sweetalert2').default.fire = async () => ({ isConfirmed: true });
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team, busy: false, save: async (path, payload) => { saves.push([path, payload]); return allowSave; }, create: async () => 1, onManageMembers() {} })));
     await event(container.querySelector('input[aria-label="Select tasks on this page"]'), 'click');
-    const bulkButton = () => [...container.querySelectorAll('button')].find(button => button.textContent.includes('Move selected to recycle bin'));
+    const bulkButton = () => [...container.querySelectorAll('button')].find(button => button.textContent.includes('Review delete'));
     check(Boolean(bulkButton()), 'Team selection exposes a themed bulk recycle-bin action');
     await event(bulkButton(), 'click');
+    check(document.querySelector('.task-bulk-review-panel')?.textContent.includes('Bulk 1') && document.querySelector('.task-bulk-review-panel')?.textContent.includes('Bulk 2'), 'Bulk review previews selected tasks before mutation');
+    const confirmBulk = () => [...document.querySelectorAll('.task-bulk-review-panel footer button')].find(button => button.textContent.includes('Move to recycle bin'));
+    await event(confirmBulk(), 'click');
     check(saves.length === 1 && saves[0][0] === 'workspaces/9/teams/3/tasks/bulk-delete' && saves[0][1].ids.join(',') === '1,2' && Boolean(bulkButton()), 'Bulk deletion uses one atomic endpoint and retains selection on failure');
     allowSave = true;
-    await event(bulkButton(), 'click');
+    await event(confirmBulk(), 'click');
     check(!bulkButton() && saves.length === 2, 'Successful bulk deletion clears selection');
 }
 
@@ -221,6 +227,8 @@ async function verifyTeamSettings() {
     URL.revokeObjectURL = () => {};
     window.HTMLAnchorElement.prototype.click = function () {};
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Export report CSV'), 'click');
+    for (let attempt = 0; !reportBlob && attempt < 20; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(reportBlob, 'Scoped report export completes after its loading animation');
     const reportCSV = await reportBlob.text();
     check(reportCSV.includes('"department","team","task_id"') && reportCSV.includes('"Engineering","Platform","31"') && reportCSV.includes('"scheduled_minutes","completed_scheduled_minutes"'), 'Aggregate export contains the authorized scoped tasks and explicit time units');
 
@@ -241,7 +249,10 @@ async function verifyTeamSettings() {
     await event([...document.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Platform'), 'click');
     await act(async () => {});
     check(container.querySelector('.team-capacity-metrics')?.textContent.includes('16h') && container.querySelector('.team-capacity-metrics')?.textContent.includes('4h'), 'Team capacity sums authorized member reports');
+    reportBlob = undefined;
     await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Export capacity CSV'), 'click');
+    for (let attempt = 0; !reportBlob && attempt < 20; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(reportBlob, 'Capacity export completes after its loading animation');
     const capacityCSV = await reportBlob.text();
     check(capacityCSV.includes('"960","120","240","720","25"'), 'Aggregate capacity CSV reconciles the displayed distinct-member totals');
     URL.createObjectURL = originalCreateURL;
@@ -476,6 +487,44 @@ async function verifyAdvancedTasks() {
 }
 
 (async () => {
+    if (process.argv.includes('--rule-filters')) {
+        const rules = [{ field: 'priority', operator: 'equals', value: 'high' }, { field: 'name', operator: 'contains', value: '' }];
+        check(!matchesTaskRules({ task_name: 'Example', priority: 'low' }, rules, 'any'), 'An unfinished OR rule does not match every task');
+        check(matchesTaskRules({ task_name: 'Example', priority: 'high' }, rules, 'any'), 'A completed OR rule still matches the correct task');
+        await render(React.createElement(TaskRuleFilters, { rules: [{ field: 'due_date', operator: 'before', value: '2030-01-12' }], mode: 'all', onChange() {}, onModeChange() {} }));
+        check(Boolean(container.querySelector('.orbit-date-field input')) && !container.querySelector('input[type="date"]'), 'Due-date filter uses the themed calendar');
+        await act(async () => root.unmount());
+        console.log(`PASS: ${checks} advanced-filter UI checks`);
+        return;
+    }
+    if (process.argv.includes('--saved-views')) {
+        getHandler = async () => ({ success: true, data: [] });
+        postHandler = async () => ({ success: true, data: { id: 51 } });
+        await render(React.createElement(MemoryRouter, null, React.createElement(TaskSavedViews, { workspace: 9, team: 4, canShare: true, definition: { search: 'release', filter: 'pending', sort: 'task_name', direction: 'asc' }, onApply() {} })));
+        await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Save view')), 'click');
+        check(Boolean(document.getElementById('task-view-name')), 'Save view opens a themed dialog');
+        await input('task-view-name', 'Release queue');
+        await event(document.querySelector('.task-saved-panel form'), 'submit');
+        check(posts.some(([path, data]) => path === 'task-saved-views' && data.workspace === 9 && data.team === 4 && data.definition.search === 'release'), 'Saved view sends scoped filters and sorting');
+        await act(async () => root.unmount());
+        console.log(`PASS: ${checks} saved-view UI checks`);
+        return;
+    }
+    if (process.argv.includes('--board')) {
+        const moves = [];
+        await render(React.createElement(MemoryRouter, null, React.createElement(TaskBoard, {
+            tasks: [{ id: 12, task_name: 'Board test', stage: 'pending', href: '/tasks/edit/12', priority: 'high', due_date: '2030-01-02' }],
+            stages: [{ id: 'pending', label: 'Pending' }, { id: 'completed', label: 'Completed' }],
+            onMove: async (task, target) => moves.push([task.id, target]),
+        })));
+        check(container.querySelectorAll('.task-board-column').length === 2, 'Board displays each stage');
+        check(container.querySelector('.task-board-card a')?.getAttribute('href') === '/tasks/edit/12', 'Board card opens the existing task editor');
+        await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Complete task'), 'click');
+        check(moves.length === 1 && moves[0][0] === 12 && moves[0][1] === 'completed', 'Keyboard-accessible board action requests a stage move');
+        await act(async () => root.unmount());
+        console.log(`PASS: ${checks} task board checks`);
+        return;
+    }
     if (process.argv.includes('--advanced')) { await verifyAdvancedTasks(); await act(async () => root.unmount()); console.log(`PASS: ${checks} advanced task UI and realtime checks`); return; }
     if (process.argv.includes('--roles')) { await verifyCustomRoles(); await act(async () => root.unmount()); console.log(`PASS: ${checks} custom role editor and realtime checks`); return; }
 
@@ -504,6 +553,11 @@ async function verifyAdvancedTasks() {
     check(container.querySelector('input[name="start_occurrence"]').value === 'second', 'Edit form propagates controlled occurrence changes');
     localStorage.setItem('username', 'QA Workspace');
     localStorage.setItem('user_id', '7');
+    const { default: TaskRuleFilters } = require(source('components/TaskRuleFilters.tsx'));
+    let remainingRules;
+    await render(React.createElement(TaskRuleFilters, { rules: [{ field: 'name', operator: 'contains', value: '' }, { field: 'priority', operator: 'equals', value: 'high' }], mode: 'all', onChange: rules => { remainingRules = rules; }, onModeChange() {} }));
+    await event(container.querySelector('[aria-label="Remove Priority filter: high"]'), 'click');
+    check(remainingRules?.length === 1 && remainingRules[0].field === 'name', 'Filter chips remove their actual rule even when an earlier rule is blank');
     function TableFixture() {
         const [records, setRecords] = React.useState([{ id: 1, task_name: 'Alpha' }, { id: 2, task_name: 'Bravo' }, { id: 3, task_name: 'Charlie' }]);
         const [selected, setSelected] = React.useState([]);
@@ -555,6 +609,60 @@ async function verifyAdvancedTasks() {
     await event(touch, 'pointerup', { pointerType: 'touch', pointerId: 2, clientY: -1 });
     check(order() === '1,3,2', 'Touch pointer reordering uses the same ordering callback');
     check(container.querySelector('[role="status"]').textContent.includes('Alpha moved before Charlie'), 'Reordering is announced');
+
+    const layoutAccount = localStorage.getItem('user_id') || 'guest';
+    localStorage.removeItem(`taskorbit:table-layout:${layoutAccount}:regression-list`);
+    let inlineRename = null;
+    await render(React.createElement(MemoryRouter, null, React.createElement(TaskTable, {
+        layoutKey: 'regression-list', taskHref: record => `/tasks/edit/${record.id}`,
+        onRename: async (record, name, expectedName) => { inlineRename = { id: record.id, name, expectedName }; return { success: true }; },
+        records: [{ id: 8, task_name: 'Preview work', hour: 2 }], selectedRecords: [], onSelectedRecordsChange() {},
+        columns: [{ accessor: 'task_name', title: 'Task', render: record => record.task_name }, { accessor: 'hour', title: 'Duration', render: record => `${record.hour} h` }],
+        sortStatus: { columnAccessor: 'task_name', direction: 'asc' }, onSortStatusChange() {},
+        page: 1, recordsPerPage: 10, totalRecords: 1, onPageChange() {}, recordsPerPageOptions: [10], onRecordsPerPageChange() {}, fetching: false, noRecordsText: 'Empty',
+    })));
+    const pin = [...container.querySelectorAll('.task-table-layout label')].find(label => label.textContent.includes('Pin task column'))?.querySelector('input');
+    await event(pin, 'click');
+    check(container.querySelector('.task-table').dataset.pin === 'true', 'Pinned task column setting applies to the shared table');
+    await event(container.querySelector('button[aria-label="Resize hour column"]'), 'keydown', { key: 'ArrowRight' });
+    check(JSON.parse(localStorage.getItem(`taskorbit:table-layout:${layoutAccount}:regression-list`)).widths.hour === 150 && !localStorage.getItem(`taskorbit:table-layout:other-account:regression-list`), 'Keyboard resize persists without sharing another account’s layout');
+    await event(container.querySelector('button[aria-label="Quick preview Preview work"]'), 'click');
+    check(document.querySelector('.task-table-preview-panel')?.textContent.includes('Preview work'), 'Quick preview opens for a task row');
+    check(document.querySelector('.task-table-preview-panel a[href="/tasks/edit/8"]'), 'Quick preview links to the full editor');
+    await event(document.querySelector('button[aria-label="Close task preview"]'), 'click');
+    await event(container.querySelector('button[aria-label="Rename Preview work"]'), 'click');
+    const renameInput = container.querySelector('input[aria-label="Rename Preview work"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(renameInput, 'Reviewed work'); renameInput.dispatchEvent(new Event('input', { bubbles: true })); });
+    await event(container.querySelector('.task-table-inline-rename'), 'submit');
+    check(inlineRename?.id === 8 && inlineRename.name === 'Reviewed work' && inlineRename.expectedName === 'Preview work', 'Inline rename sends the expected name for conflict detection');
+    localStorage.removeItem(`taskorbit:table-layout:${layoutAccount}:regression-assignee-pin`);
+    await render(React.createElement(MemoryRouter, null, React.createElement(TaskTable, {
+        layoutKey: 'regression-assignee-pin', records: [{ id: 8, task_name: 'Team work', assignee_id: 7 }], selectedRecords: [], onSelectedRecordsChange() {},
+        columns: [{ accessor: 'task_name', title: 'Task', render: record => record.task_name }, { accessor: 'assignee_id', title: 'Assignee', render: () => 'Alex' }],
+        sortStatus: { columnAccessor: 'task_name', direction: 'asc' }, onSortStatusChange() {},
+        page: 1, recordsPerPage: 10, totalRecords: 1, onPageChange() {}, recordsPerPageOptions: [10], onRecordsPerPageChange() {}, fetching: false, noRecordsText: 'Empty',
+    })));
+    const pinAssignee = [...container.querySelectorAll('.task-table-layout label')].find(label => label.textContent.includes('Pin assignee column'))?.querySelector('input');
+    await event(pinAssignee, 'click');
+    check(container.querySelector('.task-table').dataset.pinAssignee === 'true' && container.querySelector('td.task-assignee-cell'), 'Assignee pin follows the task column and persists in table layout');
+
+    let crossPageSelection = [];
+    const matching = [8, 9].map(id => ({ id, task_name: `Task ${id}` }));
+    function CrossPageTable() {
+        const [selected, setSelected] = React.useState([]);
+        return React.createElement(TaskTable, {
+            records: matching.slice(0, 1), allMatchingRecords: matching, selectedRecords: selected,
+            onSelectedRecordsChange: value => { crossPageSelection = value; setSelected(value); },
+            columns: [{ accessor: 'task_name', title: 'Task', render: record => record.task_name }],
+            sortStatus: { columnAccessor: 'task_name', direction: 'asc' }, onSortStatusChange() {},
+            page: 1, recordsPerPage: 1, totalRecords: 2, onPageChange() {}, recordsPerPageOptions: [1], onRecordsPerPageChange() {}, fetching: false, noRecordsText: 'Empty',
+        });
+    }
+    await render(React.createElement(MemoryRouter, null, React.createElement(CrossPageTable)));
+    await event(container.querySelector('input[aria-label="Select tasks on this page"]'), 'click');
+    check(container.querySelector('.task-table-selection-scope')?.textContent.includes('1 selected on this page'), 'Selection scope distinguishes the current page from all matching tasks');
+    await event([...container.querySelectorAll('.task-table-selection-scope button')][0], 'click');
+    check(crossPageSelection.map(record => record.id).join(',') === '8,9', 'Select all matching tasks includes records from later pages');
 
     await render(React.createElement(SelectField, { className: 'form-select w-full', value: 'keep', onChange() {} }, React.createElement('option', { value: 'keep' }, 'Keep tasks'), React.createElement('option', { value: 'disabled', disabled: true }, 'Unavailable')));
     check(!container.querySelector('.workspace-select').classList.contains('form-select'), 'Native select border class is not applied to the custom wrapper');
@@ -682,9 +790,10 @@ async function verifyAdvancedTasks() {
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: { ...teamFixture, can_manage: false, self_member_id: 4 }, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('New task')), 'click');
     check(Boolean(document.querySelector('.team-create-panel')) && document.body.textContent.includes('Alex Medy'), 'A team member can create a task for themselves in the drawer');
-    getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, timezone: 'America/New_York', segments: [{ segment_date: '2031-11-02', start_time: '11:30', end_time: '12:00', display_start_date: '2031-11-02', display_start_time: '01:30', display_end_date: '2031-11-02', display_end_time: '02:00', display_start_offset: '-05:00', display_end_offset: '-05:00' }] }] });
+    getHandler = async () => ({ success: true, fields: [{ id: 9, name: 'Risk', type: 'text' }], data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, custom_values: { 9: 'High' }, timezone: 'America/New_York', segments: [{ segment_date: '2031-11-02', start_time: '11:30', end_time: '12:00', display_start_date: '2031-11-02', display_start_time: '01:30', display_end_date: '2031-11-02', display_end_time: '02:00', display_start_offset: '-05:00', display_end_offset: '-05:00' }] }] });
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
     check(Boolean(container.querySelector('.team-task-link')) && container.textContent.includes('Design review'), 'Team tasks appear in a list row');
+    check(container.textContent.includes('Risk') && container.textContent.includes('High'), 'Team task listing shows authorized custom field columns');
     const originalTeamFire = require('sweetalert2').default.fire;
     check(container.textContent.includes('01:30') && container.textContent.includes('America/New_York') && container.textContent.includes('UTC-05:00'), 'Team listing displays source timezone schedule and UTC offset');
     const teamDialogs = [];
@@ -700,9 +809,13 @@ async function verifyAdvancedTasks() {
     getHandler = async url => url.endsWith('/trash') ? { success: true, data: [{ id: 43, task_name: 'Deleted work', assignee_id: 4, deleted_at: '2030-01-07' }] } : { success: true, data: [] };
     postHandler = async url => url.endsWith('/restore-reflow-preview') ? { success: true, data: { expected_hash: 'd'.repeat(64), moved: [] } } : { success: true };
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Team recycle bin')), 'click');
+    check(Boolean(container.querySelector('[aria-label="Search deleted team tasks"]') && container.querySelector('[aria-label="Sort deleted team tasks"]')), 'Team recycle bin provides themed search and sorting');
+    check(Boolean(container.querySelector('.team-trash .task-table')), 'Team recycle bin reuses the themed task table');
     posts.length = 0; teamDelete = undefined;
     await event([...container.querySelectorAll('button')].find(button => button.textContent.includes('Restore')), 'click');
     check(posts[0][0].endsWith('/restore-reflow-preview') && teamDelete[0].endsWith('/restore-reflow') && teamDelete[1].expected_hash === 'd'.repeat(64), 'Team restore previews reflow before guarded commit');
+    await event(container.querySelector('[aria-label="Select Deleted work #43"]'), 'click');
+    check(container.textContent.includes('Review restore'), 'Team recycle selection exposes bulk restore preview');
     require('sweetalert2').default.fire = originalTeamFire;
     getHandler = async () => ({ success: true, data: [{ id: 42, task_name: 'Design review', assignee_id: 4, estimated_minutes: 60, completed_at: null, segments: [] }] });
     await render(React.createElement(MemoryRouter, null, React.createElement(TeamTasks, { workspace: 9, team: teamFixture, busy: false, save: async () => true, create: async () => 22, onManageMembers: () => {} })));
@@ -891,7 +1004,7 @@ async function verifyAdvancedTasks() {
         postHandler = async (url, body) => ({ success: true, data: { ...body, reminders_active: false } });
         await event([...container.querySelectorAll('button')].find(button => button.textContent === 'Save preferences'), 'click');
         check(posts[0][0] === 'workspaces/9/notification-preferences' && posts[0][1].email === false && !('user_id' in posts[0][1]), 'Notification preferences save only the authenticated user settings');
-        check(container.textContent.includes('Scheduled upcoming/overdue reminders are not enabled'), 'UI does not advertise an unverified scheduler as active');
+        check(container.textContent.includes('Timed reminders paused') && container.textContent.includes('background scheduler is offline'), 'UI does not advertise an unverified scheduler as active');
         getHandler = async () => ({ success: true, data: { items: [{ id: 19, title: 'Task assigned: Review implementation', created_at: '2030-01-07T09:00:00+05:00', read_at: null, data: { action: 'task_assigned', link: '/workspaces?section=qa&workspace=9&task=42' } }], unread_count: 1, last_page: 1 } });
         await render(React.createElement(MemoryRouter, null, React.createElement(NotificationBell)));
         await event(container.querySelector('[aria-label^="Notifications"]'), 'click');
@@ -927,10 +1040,14 @@ async function verifyAdvancedTasks() {
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)); });
         check(posts.length === readPosts && !seenRead, 'Manual Mark unread is preserved while the dropdown stays open');
         delete global.IntersectionObserver;
-        getHandler = async () => ({ success: true, data: { data: [{ id: 42, team_id: 3, task_name: workflow.task_name, state: workflow.state, first_name: 'Alex', last_name: 'Medy', workflow }], last_page: 1, total: 1 } });
+        getHandler = async () => ({ success: true, data: { data: [{ id: 42, team_id: 3, task_name: workflow.task_name, estimated_minutes: 60, state: workflow.state, first_name: 'Alex', last_name: 'Medy', workflow }], last_page: 1, total: 1 } });
         await render(React.createElement(MemoryRouter, null, React.createElement(QAQueue, { workspace: 9 })));
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); });
         check(container.textContent.includes('Review implementation') && container.querySelector('[aria-label="Search QA tasks"]'), 'QA queue loads real rows with search and state filters');
+        check(Boolean(container.querySelector('[aria-label="Sort QA tasks"]') && container.querySelector('[aria-label="Then sort QA tasks by"]') && container.querySelector('.task-rule-filters') && container.querySelector('[aria-label="Saved task views"]')), 'QA queue exposes multi-sort, advanced filters and saved views');
+        check(Boolean(container.querySelector('.qa-queue .task-table') && container.querySelector('[aria-label="Group QA tasks by"]')), 'QA queue reuses the themed task table with grouped views');
+        await event(container.querySelector('[aria-label="Select Review implementation #42"]'), 'click');
+        check(container.textContent.includes('Review approval'), 'QA selection exposes the per-task approval review');
     }
 
     // Verify page-level menus using the real authenticated layout and router.
@@ -969,6 +1086,7 @@ async function verifyAdvancedTasks() {
         { element: React.createElement(DefaultLayout), children: [{ path: '*', element: React.createElement(PageFixture) }] },
     ], { initialEntries: ['/tasklist'] });
     await render(React.createElement(React.Fragment, null, React.createElement(SiteInteractions, { router: siteRouter }), React.createElement(RouterProvider, { router: siteRouter })));
+    for (let attempt = 0; !document.getElementById('page-menu-target') && attempt < 40; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
     const menuClick = async label => event([...document.querySelectorAll('[role="menuitem"]')].find(button => button.textContent === label), 'click');
     await event(document.getElementById('page-menu-target'), 'contextmenu', { clientX: 20, clientY: 20 });
     check(document.querySelector('[role="menu"]')?.textContent.includes('New task'), 'Page background opens the TaskOrbit page menu');

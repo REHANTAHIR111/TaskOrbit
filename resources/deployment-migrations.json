@@ -4005,5 +4005,2432 @@
                 ]
             }
         }
+    },
+    "2026_12_16_000001_create_workspace_custom_roles": {
+        "sha256": "caea0e83db5d2d05b7606b3e9f8f5d633525928819ff6524d996a1d200c625c6",
+        "tables": {
+            "workspace_custom_role_grants": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "role_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "user_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "scope_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "granted_by",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "workspace_custom_role_grants_role_id_user_id_scope_id_unique",
+                        "columns": [
+                            "role_id",
+                            "user_id",
+                            "scope_id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    },
+                    {
+                        "name": "workspace_custom_role_grants_user_id_index",
+                        "columns": [
+                            "user_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "workspace_custom_role_grants_workspace_id_index",
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "role_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspace_custom_roles",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    }
+                ]
+            },
+            "workspace_custom_roles": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "name",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "scope_type",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "permissions",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "archived_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_by",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "workspace_custom_roles_workspace_id_index",
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "workspace_custom_roles_workspace_id_name_unique",
+                        "columns": [
+                            "workspace_id",
+                            "name"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": []
+            }
+        }
+    },
+    "2026_12_16_000002_create_advanced_task_resources": {
+        "sha256": "e073dfc5af60a412e50ff5740baef5918c046ca92924a8027403837158e63877",
+        "tables": {
+            "task_comments": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "actor_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "body",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "deleted_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "actor_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            },
+            "task_details": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "attributes",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "task_id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            },
+            "task_field_definitions": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "team_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "owner_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "name",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "type",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "options",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "required",
+                        "type_name": "tinyint",
+                        "type": "tinyint(1)",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'0'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "archived_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_field_definitions_team_id_index",
+                        "columns": [
+                            "team_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "task_field_definitions_workspace_id_index",
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "owner_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    }
+                ]
+            },
+            "task_form_submissions": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "form_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "form_version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "definition_snapshot",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "submitted_by",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "values",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "status",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'pending'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "reviewed_by",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "reviewed_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_form_submissions_form_id_status_index",
+                        "columns": [
+                            "form_id",
+                            "status"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "reviewed_by"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "submitted_by"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "form_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task_request_forms",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    }
+                ]
+            },
+            "task_links": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "related_task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "type",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_links_related_task_id_type_index",
+                        "columns": [
+                            "related_task_id",
+                            "type"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "task_links_task_id_related_task_id_type_unique",
+                        "columns": [
+                            "task_id",
+                            "related_task_id",
+                            "type"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "related_task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            },
+            "task_request_forms": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "team_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "owner_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "name",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "public_token",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "public_enabled",
+                        "type_name": "tinyint",
+                        "type": "tinyint(1)",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'0'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "definition",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "archived_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_request_forms_public_token_unique",
+                        "columns": [
+                            "public_token"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "owner_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "team_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "teams",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspaces",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    }
+                ]
+            },
+            "task_templates": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "team_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "owner_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "name",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "definition",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "archived_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_templates_team_id_index",
+                        "columns": [
+                            "team_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "task_templates_workspace_id_index",
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "owner_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_22_000001_create_workspace_personal_reminders": {
+        "sha256": "ad9aa045292ed50b2dfe200eb532025f805719d2d7bc20dce384ae173ca491e3",
+        "tables": {
+            "workspace_personal_reminders": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "recipient_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "kind",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "target_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "event_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "workspace_personal_reminder_once",
+                        "columns": [
+                            "task_id",
+                            "recipient_id",
+                            "kind",
+                            "target_at"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "event_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspace_events",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "recipient_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_22_000002_add_user_avatar_url": {
+        "sha256": "51b5a36d746d3406431723b260d0a0f805d119dcc8fe93ac6b525e735a8985de",
+        "tables": {
+            "users": {
+                "created": false,
+                "columns": [
+                    {
+                        "name": "avatar_url",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [],
+                "foreign_keys": []
+            }
+        }
+    },
+    "2026_12_24_000001_create_task_saved_views": {
+        "sha256": "7b00c86fadb59d5e580c0e11f5b825b9d42e3fcc2a8487e1b35f6797b0fb4bd9",
+        "tables": {
+            "task_saved_views": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "owner_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "team_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "name",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "visibility",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'personal'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "definition",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_saved_views_owner_id_workspace_id_team_id_index",
+                        "columns": [
+                            "owner_id",
+                            "workspace_id",
+                            "team_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    },
+                    {
+                        "name": "task_saved_views_workspace_id_team_id_visibility_index",
+                        "columns": [
+                            "workspace_id",
+                            "team_id",
+                            "visibility"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "team_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "teams",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspaces",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "owner_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_24_000002_add_task_threads_and_followers": {
+        "sha256": "4963bb8b1f223307fc10408390a12396a8e01b5fb9633162123d390edb8598da",
+        "tables": {
+            "task_comments": {
+                "created": false,
+                "columns": [
+                    {
+                        "name": "parent_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "task_comments_task_id_parent_id_created_at_index",
+                        "columns": [
+                            "task_id",
+                            "parent_id",
+                            "created_at"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "parent_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task_comments",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "set null"
+                    }
+                ]
+            },
+            "task_followers": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "user_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "CURRENT_TIMESTAMP",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": {
+                    "1": {
+                        "name": "sqlite_autoindex_task_followers_1",
+                        "columns": [
+                            "task_id",
+                            "user_id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    "2": {
+                        "name": "task_followers_user_id_index",
+                        "columns": [
+                            "user_id"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                },
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "user_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_24_000003_version_task_attachments": {
+        "sha256": "2e9e0f5ebf0cd6eaadebfff612636010a6d311c4771cb58bbc12162492f6fd8e",
+        "tables": {
+            "task_attachments": {
+                "created": false,
+                "columns": [
+                    {
+                        "name": "version_group_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "version_number",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "is_current",
+                        "type_name": "tinyint",
+                        "type": "tinyint(1)",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'1'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "task_attachment_versions_lookup",
+                        "columns": [
+                            "task_id",
+                            "version_group_id",
+                            "version_number"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": []
+            }
+        }
+    },
+    "2026_12_24_000004_create_task_recurrence": {
+        "sha256": "d46f8a7cc9ebf5bc0ebebf3af7f5cbfbfb02cc721ed10917ecb21ca546ac9790",
+        "tables": {
+            "task_recurrence_occurrences": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "source_task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "occurrence_on",
+                        "type_name": "date",
+                        "type": "date",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "status",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_recurrence_once_per_day",
+                        "columns": [
+                            "source_task_id",
+                            "occurrence_on"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "created_task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "set null"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "source_task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            },
+            "task_recurrence_rules": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "task_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": true,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "actor_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "workspace_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "team_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "timezone",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "frequency",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "interval",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "weekdays",
+                        "type_name": "text",
+                        "type": "text",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "starts_on",
+                        "type_name": "date",
+                        "type": "date",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "ends_on",
+                        "type_name": "date",
+                        "type": "date",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "window_days",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'7'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "max_occurrences",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "generated_count",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'0'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "next_on",
+                        "type_name": "date",
+                        "type": "date",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "status",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'active'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "last_error",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "created_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "updated_at",
+                        "type_name": "datetime",
+                        "type": "datetime",
+                        "collation": null,
+                        "nullable": true,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [
+                    {
+                        "name": "primary",
+                        "columns": [
+                            "task_id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    },
+                    {
+                        "name": "task_recurrence_rules_status_next_on_index",
+                        "columns": [
+                            "status",
+                            "next_on"
+                        ],
+                        "type": null,
+                        "unique": false,
+                        "primary": false
+                    }
+                ],
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "team_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "teams",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "workspace_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "workspaces",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "actor_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "no action"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "task_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_24_000005_add_task_comment_mentions": {
+        "sha256": "ff18f99cd8eac1024e7acd6ba40588fb7ae163d567d4d3c5366c11cb4505ccda",
+        "tables": {
+            "task_comment_mentions": {
+                "created": true,
+                "columns": [
+                    {
+                        "name": "comment_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    },
+                    {
+                        "name": "user_id",
+                        "type_name": "integer",
+                        "type": "integer",
+                        "collation": null,
+                        "nullable": false,
+                        "default": null,
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": {
+                    "1": {
+                        "name": "sqlite_autoindex_task_comment_mentions_1",
+                        "columns": [
+                            "comment_id",
+                            "user_id"
+                        ],
+                        "type": null,
+                        "unique": true,
+                        "primary": true
+                    }
+                },
+                "foreign_keys": [
+                    {
+                        "name": null,
+                        "columns": [
+                            "user_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "users",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    },
+                    {
+                        "name": null,
+                        "columns": [
+                            "comment_id"
+                        ],
+                        "foreign_schema": null,
+                        "foreign_table": "task_comments",
+                        "foreign_columns": [
+                            "id"
+                        ],
+                        "on_update": "no action",
+                        "on_delete": "cascade"
+                    }
+                ]
+            }
+        }
+    },
+    "2026_12_24_000006_add_task_follower_digest_mode": {
+        "sha256": "16b769fe5fc048b52a965708ae6b1a993a7be5f091af3381bfc43206b78730f2",
+        "tables": {
+            "task_followers": {
+                "created": false,
+                "columns": [
+                    {
+                        "name": "digest_mode",
+                        "type_name": "varchar",
+                        "type": "varchar",
+                        "collation": null,
+                        "nullable": false,
+                        "default": "'instant'",
+                        "auto_increment": false,
+                        "comment": null,
+                        "generation": null
+                    }
+                ],
+                "indexes": [],
+                "foreign_keys": []
+            }
+        }
     }
 }

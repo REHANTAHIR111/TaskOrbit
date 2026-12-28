@@ -2,3 +2,8 @@
 .task-attachments h4 { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; }
 .task-attachments p, .task-attachments li span { font-size: 12px; opacity: .75; }
 .task-attachments ul { display: grid; gap: 8px; }.task-attachments li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }.task-attachments li a { flex: 1; color: #65b6e8; overflow-wrap: anywhere; }.task-attachments li button { font-size: 12px; }.task-attachments > label { width: fit-content; cursor: pointer; }
+.task-attachments li { padding: 9px 0; border-top: 1px solid var(--to-line); }
+.task-attachments li button, .task-attachment-replace { padding: 6px 9px; border: 1px solid var(--to-line); border-radius: 8px; background: transparent; color: var(--to-text); cursor: pointer; font-size: 12px; }
+.task-attachment-replace:has(input:disabled) { opacity: .5; cursor: default; }
+.task-attachment-versions { display: grid; flex-basis: 100%; gap: 6px; padding: 10px 12px; border: 1px solid var(--to-line); border-radius: 10px; background: var(--to-surface); }
+.task-attachment-versions a { font-size: 12px; }

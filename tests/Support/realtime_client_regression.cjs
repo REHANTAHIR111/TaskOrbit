@@ -33,10 +33,11 @@ window.addEventListener('taskorbit:notifications-changed', () => notifications++
         assert.ok(socket);
         callbacks['pusher:subscription_succeeded'](); await pause();
         assert.equal(data, 0, 'Initial subscription does not duplicate page-mount API loads');
+        assert.equal(notifications, 1, 'Initial subscription reconciles inbox events missed during authorization');
         window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); await pause();
         assert.equal(data, 0, 'Tab focus/visibility never triggers global API refresh');
         callbacks['notifications.changed'](); await pause();
-        assert.equal(notifications, 1); assert.equal(data, 0, 'Notification event does not invalidate tasks');
+        assert.equal(notifications, 2); assert.equal(data, 0, 'Notification event does not invalidate tasks');
         callbacks['data.changed'](); callbacks['data.changed'](); await pause();
         assert.equal(data, 1, 'Real task event bursts are coalesced');
         callbacks['pusher:subscription_succeeded'](); await pause();

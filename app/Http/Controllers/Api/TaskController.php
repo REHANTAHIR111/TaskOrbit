@@ -81,10 +81,19 @@ class TaskController extends Controller
         $userID = $request->id;
         $data = Task::personal()->with('segments')->where('user_id', $userID)->orderByDesc('id')->get();
         $data->each(fn ($task) => $task->setAttribute('total_allocated_minutes', (int) $task->segments->sum('allocated_minutes')));
+        $fields = collect();
+        $details = app(\App\Services\TaskDetails::class);
+        if ($details->installed()) {
+            $fields = $details->definitions(null, null, (int) $request->user()->id);
+            $attributes = DB::table('task_details')->whereIn('task_id', $data->pluck('id'))->pluck('attributes', 'task_id');
+            $allowedFields = array_fill_keys($fields->pluck('id')->map(fn ($id) => (string) $id)->all(), true);
+            $data->each(fn ($task) => $task->setAttribute('custom_values', array_intersect_key(json_decode($attributes->get($task->id) ?: '{}', true)['custom_values'] ?? [], $allowedFields)));
+        }
 
         return response()->json([
             'success' => true,
             'data' => $data,
+            'fields' => $fields,
             'message' => 'Tasks retrieved successfully'
         ], 200);
     }

@@ -49,3 +49,6 @@
 
 .qa-evidence { border-top: 1px solid var(--to-line); padding-top: 16px; display: grid; gap: 12px; }
 .qa-evidence h4 { margin: 0; color: var(--to-ink); font-size: 13px; font-weight: 650; }
+.qa-queue .team-task-link { appearance: none; border: 0; background: transparent; padding: 0; color: var(--to-ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.qa-queue .team-task-link:hover { color: var(--to-brand); }
+.qa-queue .team-task-link:focus-visible { outline: 2px solid var(--to-brand); outline-offset: 3px; border-radius: 3px; }

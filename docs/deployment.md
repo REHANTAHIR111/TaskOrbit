@@ -64,6 +64,20 @@ optimize:clear` when available), then hard-refresh the browser. Do not upload yo
 local bootstrap/cache or public/hot files. If a stale public/hot file was uploaded
 earlier, remove that single file from the server so Laravel uses the built manifest.
 
+## Background schedule
+
+Recurring tasks, deadline reminders, and notification delivery need Laravel's
+schedule to run every minute. On a host with cron, schedule `php artisan
+schedule:run` once per minute from the project root. For local development, keep
+`php artisan schedule:work` running in a separate terminal. Deploy the new
+migrations before starting the schedule. If the host cannot run scheduled
+commands, recurring occurrences and timed notifications will not be generated
+automatically; the web app alone cannot replace the background schedule.
+Use a CLI PHP binary with the application's required extensions, including
+`mbstring` and the configured PDO database driver. Check `php -m` before starting
+the runner; on machines with multiple PHP installations, invoke the intended
+`php.exe` by its absolute path so the scheduled child commands use that runtime.
+
 ## Automatic deployment on GitHub push
 
 The workflow `.github/workflows/frontend-build.yml` builds and tests the frontend

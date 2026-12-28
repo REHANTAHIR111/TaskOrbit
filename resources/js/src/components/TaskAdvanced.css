@@ -93,3 +93,26 @@
 .task-comment-form { display: grid; gap: 12px; }
 .task-comment-form > .form-textarea { display: block; margin: 0; }
 .task-comment-form > .btn { justify-self: start; margin: 0; }
+.task-discussion-heading { display: flex; align-items: end; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.task-discussion-heading .btn { display: inline-flex; align-items: center; gap: 8px; }
+.task-discussion-heading .is-following { color: var(--to-accent); border-color: var(--to-accent); }
+.task-follower-digest { display: grid; gap: 3px; min-width: 135px; color: var(--to-muted); font-size: 11px; }
+.task-follower-digest .workspace-select__control { min-height: 35px; }
+.task-reply-context { display: flex; align-items: center; gap: 12px; color: var(--to-muted); font-size: 12px; }
+.task-reply-context button, .task-reply-action { border: 0; background: transparent; color: var(--to-accent); cursor: pointer; font: inherit; }
+.task-reply-action { padding: 4px 0; font-size: 12px; font-weight: 700; }
+.task-thread-reply { margin: 10px 0 0 18px; padding: 10px 12px; border-left: 2px solid var(--to-accent); border-radius: 0 10px 10px 0; background: var(--to-surface); }
+.advanced-repeat-grid { margin-top: 12px; }
+.advanced-repeat-days { display: flex; flex-wrap: wrap; gap: 7px; grid-column: 1 / -1; padding: 10px 0 0; border: 0; }
+.advanced-repeat-days legend { width: 100%; margin-bottom: 6px; color: var(--to-muted); font-size: 12px; font-weight: 700; }
+.advanced-repeat-days .advanced-toggle { min-width: 50px; justify-content: center; }
+.task-recurrence-status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 14px; border: 1px solid var(--to-line); border-radius: 12px; background: var(--to-surface); }
+.task-recurrence-status > span { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-right: auto; color: var(--to-text); font-size: 12px; }
+.task-recurrence-status > span svg { color: var(--to-accent); }
+.task-recurrence-status > small { flex-basis: 100%; color: var(--to-muted); }
+.task-recurrence-skip { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.task-recurrence-skip label { display: grid; gap: 4px; color: var(--to-muted); font-size: 11px; }
+.task-recurrence-skip .form-input { min-width: 170px; }
+.task-mention-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.task-mention-picker > label { display: grid; gap: 5px; min-width: 190px; color: var(--to-muted); font-size: 12px; font-weight: 700; }
+.task-mention-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--to-line); border-radius: 99px; background: var(--to-surface); color: var(--to-accent); cursor: pointer; font-size: 12px; }

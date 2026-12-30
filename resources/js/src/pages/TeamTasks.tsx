@@ -37,6 +37,11 @@ type Task = { subtask_ids?: number[]; workflow_enabled?: boolean; workflow_state
 type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee_id: number };
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
+const teamTaskSwal = Swal.mixin({
+    customClass: { confirmButton: 'btn btn-secondary', denyButton: 'btn btn-primary', cancelButton: 'btn btn-dark', popup: 'sweet-alerts' },
+    buttonsStyling: false,
+});
+
 export default function TeamTasks({ workspace, team, busy, save, create, onManageMembers, creationError }: { creationError?: string; workspace: number; team: Team; busy: boolean; save: Save; create: (path: string, data: Record<string, unknown>) => Promise<number | null>; onManageMembers: () => void }) {
     const navigate = useNavigate();
     const context = useContextMenu();
@@ -116,7 +121,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         if (deleting || busy) return;
         setDeleting(true);
         try {
-            const choice = await Swal.fire({ title: 'Move task to recycle bin?', text: 'Keep other schedules as they are, or preview moving later automatic team tasks earlier.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Delete only' });
+            const choice = await teamTaskSwal.fire({ title: 'Move task to recycle bin?', text: 'Keep other schedules as they are, or preview moving later automatic team tasks earlier.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Delete only' });
             if (choice.isDenied) {
                 if (await save(`${path}/${task.id}/delete`, {})) { setSelectedTasks(items => items.filter(item => item.id !== task.id)); refresh(); }
                 return;
@@ -126,7 +131,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             if (!preview?.success || !preview.data?.expected_hash || !Array.isArray(preview.data.moved)) { setError(preview?.message || 'Unable to preview reflow.'); return; }
             const describe = (segments: any[]) => segments.map(segment => `${String(segment.display_start_date || segment.segment_date).slice(0, 10)} ${String(segment.display_start_time || segment.start_time).slice(0, 5)}–${String(segment.display_end_time || segment.end_time).slice(0, 5)}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${segment.display_end_date})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${segment.display_start_offset} → UTC${segment.display_end_offset})` : ''}`).join(', ');
             const lines = preview.data.moved.map((item: any) => `${item.task_name}: ${describe(item.before)} → ${describe(item.after)}`);
-            const confirm = await Swal.fire({ title: 'Review schedule changes', text: lines.length ? lines.join('\n') : 'No eligible tasks can move earlier. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Delete and apply', cancelButtonText: 'Cancel' });
+            const confirm = await teamTaskSwal.fire({ title: 'Review schedule changes', text: lines.length ? lines.join('\n') : 'No eligible tasks can move earlier. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Delete and apply', cancelButtonText: 'Cancel' });
             if (confirm.isConfirmed && await save(`${path}/${task.id}/delete-reflow`, { expected_hash: preview.data.expected_hash })) { setSelectedTasks(items => items.filter(item => item.id !== task.id)); refresh(); }
         } catch {
             setError('Unable to preview or apply the schedule changes. Try again.');
@@ -136,7 +141,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         if (deleting || busy) return;
         setDeleting(true);
         try {
-            const choice = await Swal.fire({ title: 'Restore task?', text: 'Restore the saved schedule, or preview moving eligible conflicting team tasks.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Restore saved times' });
+            const choice = await teamTaskSwal.fire({ title: 'Restore task?', text: 'Restore the saved schedule, or preview moving eligible conflicting team tasks.', showCancelButton: true, showDenyButton: true, confirmButtonText: 'Preview reflow', denyButtonText: 'Restore saved times' });
             if (choice.isDenied) {
                 if (await save(`${path}/${task.id}/restore`, {})) refresh();
                 return;
@@ -146,7 +151,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
             if (!preview?.success || !preview.data?.expected_hash || !Array.isArray(preview.data.moved)) { setError(preview?.message || 'Unable to preview restore.'); return; }
             const describe = (segments: any[]) => segments.map(segment => `${String(segment.display_start_date || segment.segment_date).slice(0, 10)} ${String(segment.display_start_time || segment.start_time).slice(0, 5)}–${String(segment.display_end_time || segment.end_time).slice(0, 5)}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${segment.display_end_date})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${segment.display_start_offset} → UTC${segment.display_end_offset})` : ''}`).join(', ');
             const lines = preview.data.moved.map((item: any) => `${item.task_name}: ${describe(item.before)} → ${describe(item.after)}`);
-            const confirm = await Swal.fire({ title: 'Review restore', text: lines.length ? lines.join('\n') : 'The saved schedule is available. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Restore and apply', cancelButtonText: 'Cancel' });
+            const confirm = await teamTaskSwal.fire({ title: 'Review restore', text: lines.length ? lines.join('\n') : 'The saved schedule is available. Other schedules remain unchanged.', showCancelButton: true, confirmButtonText: 'Restore and apply', cancelButtonText: 'Cancel' });
             if (confirm.isConfirmed && await save(`${path}/${task.id}/restore-reflow`, { expected_hash: preview.data.expected_hash })) refresh();
         } catch {
             setError('Unable to preview or apply the restore. Try again.');

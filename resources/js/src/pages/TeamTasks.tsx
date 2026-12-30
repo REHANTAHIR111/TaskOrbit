@@ -352,7 +352,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const tools: ListTools = {
         ...listName,
         add: (can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => openCreate()}><Plus size={14} /> Add task</button>,
-        search: <label className="team-list-search"><Search size={16} /><input type="search" aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label>,
+        search: <label className="to-task-search"><Search size={16} /><input type="search" aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label>,
         searching: !!search,
         filters: <>
             <SelectField aria-label="Filter team tasks" value={filter} onChange={event => { setFilter(event.target.value); setPage(1); }}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField>

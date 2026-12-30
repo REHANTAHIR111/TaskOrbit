@@ -30,6 +30,7 @@ import TaskBulkReview from '../components/TaskBulkReview';
 import TaskSavedViews from '../components/TaskSavedViews';
 import TaskRuleFilters, { matchesTaskRules, type TaskRule, type TaskRuleMode } from '../components/TaskRuleFilters';
 import AssigneePicker from '../components/AssigneePicker';
+import { PageHeading } from '../components/Workspace';
 
 type Member = { id: number; first_name: string; last_name: string };
 type Team = { id: number; name: string; can_manage: boolean; can_view_all?: boolean; can_assign?: boolean; permissions?: string[]; self_member_id?: number | null; members: Member[] };
@@ -38,7 +39,7 @@ type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
 const teamTaskSwal = Swal.mixin({
-    customClass: { confirmButton: 'btn btn-secondary', denyButton: 'btn btn-primary', cancelButton: 'btn btn-dark', popup: 'sweet-alerts' },
+    customClass: { confirmButton: 'btn btn-primary', denyButton: 'btn btn-primary', cancelButton: 'btn btn-outline-secondary', popup: 'sweet-alerts' },
     buttonsStyling: false,
 });
 
@@ -385,15 +386,32 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         sorts: <SelectField aria-label="Sort deleted team tasks" value={trashSort} onChange={event => setTrashSort(event.target.value as typeof trashSort)}><option value="newest">Recently deleted</option><option value="oldest">Oldest first</option><option value="name">Task name</option></SelectField>,
         groups: ['deleted'], group: groupTrash ? 'deleted' : 'none', onGroup: key => setGroupTrash(key === 'deleted'),
     };
-    const trashList = <>
-        {selectedTrash.length > 0 && <div className="team-bulk-actions"><span>{selectedTrash.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setTrashBulkOpen(true)}><RotateCcw size={15} /> Review restore</button><button type="button" className="btn btn-outline-secondary" disabled={deleting} onClick={() => setSelectedTrash([])}>Clear</button></div>}
-        <TaskTable tools={trashTools} layoutKey={`team-trash-${workspace}-${team.id}`} group={groupTrash ? task => task.deleted_at?.slice(0, 10) || 'Unknown date' : undefined} groupKey="deletion date" records={visibleTrash.slice((currentTrashPage - 1) * trashPageSize, currentTrashPage * trashPageSize)} allMatchingRecords={visibleTrash.length <= 100 ? visibleTrash : undefined} selectedRecords={selectedTrash} onSelectedRecordsChange={setSelectedTrash} sortStatus={{ columnAccessor: trashSort === 'name' ? 'task_name' : 'deleted_at', direction: trashSort === 'oldest' ? 'asc' : trashSort === 'name' ? 'asc' : 'desc' }} onSortStatusChange={next => { setTrashSort(next.columnAccessor === 'task_name' ? 'name' : next.direction === 'asc' ? 'oldest' : 'newest'); setTrashPage(1); }} page={currentTrashPage} recordsPerPage={trashPageSize} totalRecords={visibleTrash.length} onPageChange={setTrashPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setTrashPageSize(size); setTrashPage(1); }} fetching={false} noRecordsText="No deleted tasks match." contextActions={task => [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }]} columns={[
-            { accessor: 'task_name', title: 'Task', sortable: true, render: task => <strong>{task.task_name}</strong> },
-            { accessor: 'assignee_id', title: 'Assignee', render: task => { const member = team.members.find(item => item.id === task.assignee_id); return member ? `${member.first_name} ${member.last_name}` : 'Team member'; } },
-            { accessor: 'deleted_at', title: 'Deleted', sortable: true, render: task => new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) },
-        ]} />
+    const trashList = <div className="orbit-page-stack">
+        <PageHeading title="Team recycle bin" description="Recover deleted team tasks or remove them permanently." />
+        <div className="orbit-open-list">
+            <div className="orbit-table-tools orbit-table-actions">
+                <span className="orbit-table-count" aria-live="polite">{visibleTrash.length} deleted · {selectedTrash.length} selected</span>
+                <div className="orbit-page-actions">
+                    <button type="button" className="btn btn-outline-primary gap-2" disabled={!visibleTrash.length || deleting} onClick={() => setSelectedTrash(visibleTrash)}>
+                        Select results
+                    </button>
+                    <button type="button" className="btn btn-outline-secondary gap-2" onClick={() => setSelectedTrash([])} disabled={!selectedTrash.length || deleting}>
+                        Clear selection
+                    </button>
+                    <button type="button" className="btn btn-success gap-2" disabled={!selectedTrash.length || busy || deleting || selectedTrash.some(task => !can('tasks.restore', task))} onClick={() => setTrashBulkOpen(true)}>
+                        <RotateCcw size={15} /> Restore
+                    </button>
+                </div>
+            </div>
+            <TaskTable tools={trashTools} layoutKey={`team-trash-${workspace}-${team.id}`} group={groupTrash ? task => task.deleted_at?.slice(0, 10) || 'Unknown date' : undefined} groupKey="deletion date" records={visibleTrash.slice((currentTrashPage - 1) * trashPageSize, currentTrashPage * trashPageSize)} allMatchingRecords={visibleTrash.length <= 100 ? visibleTrash : undefined} selectedRecords={selectedTrash} onSelectedRecordsChange={setSelectedTrash} sortStatus={{ columnAccessor: trashSort === 'name' ? 'task_name' : 'deleted_at', direction: trashSort === 'oldest' ? 'asc' : trashSort === 'name' ? 'asc' : 'desc' }} onSortStatusChange={next => { setTrashSort(next.columnAccessor === 'task_name' ? 'name' : next.direction === 'asc' ? 'oldest' : 'newest'); setTrashPage(1); }} page={currentTrashPage} recordsPerPage={trashPageSize} totalRecords={visibleTrash.length} onPageChange={setTrashPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setTrashPageSize(size); setTrashPage(1); }} fetching={trashed === null || deleting} noRecordsText={trashSearch ? "No deleted team tasks match your search." : "The team recycle bin is empty."} contextActions={task => [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }]} columns={[
+                { accessor: 'task_name', title: 'Task name', sortable: true, render: task => <strong>{task.task_name || '—'}</strong> },
+                { accessor: 'id', title: 'ID', sortable: false, render: task => <span className="to-task-duration-pill">{task.id}</span> },
+                { accessor: 'assignee_id', title: 'Assignee', render: task => { const member = team.members.find(item => item.id === task.assignee_id); return member ? `${member.first_name} ${member.last_name}` : 'Team member'; } },
+                { accessor: 'deleted_at', title: 'Deleted on', sortable: true, render: task => task.deleted_at ? new Date(task.deleted_at).toLocaleString() : '—' },
+            ]} />
+        </div>
         <TaskBulkReview open={trashBulkOpen && selectedTrash.length > 0} onClose={() => setTrashBulkOpen(false)} items={selectedTrash.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team member', blocked: can('tasks.restore', task) ? undefined : 'Your role cannot restore this task.' }))} title="Review team task restores" description="Restore selected tasks at their saved times, one at a time. If a saved time conflicts, earlier restores remain and you can preview reflow for the remaining task individually." choices={[{ key: 'restore', label: 'Restore selected', description: 'Existing schedules remain unchanged.' }]} onAction={restoreSelected} />
-    </>;
+    </div>;
     return <div className="team-tasks" onContextMenu={event => {
         if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
         context.open(event, team.name, [
@@ -412,7 +430,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         </div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
         {!showTrash && (view === 'board' || (error && view === 'list')) && <TaskListToolbar tools={{ ...tools, groups: undefined, rename: undefined, title: view === 'board' ? 'Board' : 'List' }} />}
-        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : trashed.length ? trashList : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>{trashSearch ? "No deleted tasks match" : "Your team recycle bin is clear"}</strong><p>{trashSearch ? "Try a different name or assignee." : "Tasks moved to the recycle bin will appear here. You can restore them whenever needed."}</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
+        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? trashList : <>
             {view === 'list' && selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-danger" disabled={busy || deleting} onClick={() => setBulkMode('delete')}><Trash2 size={15} /> Review delete</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('complete')}>Review completion</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('reopen')}>Review reopen</button><button type="button" className="btn btn-outline-secondary" onClick={() => { setSelectedTasks([]); setBulkMode(null); }}>Clear</button></div>}
             <TaskBulkReview open={bulkMode !== null && selectedTasks.length > 0} onClose={() => setBulkMode(null)} items={selectedTasks.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}`, blocked: bulkMode === 'delete' ? selectedTasks.length > 100 ? 'Select at most 100 tasks for one delete action.' : !can('tasks.delete', task) ? 'Your role cannot delete this task.' : undefined : task.workflow_enabled ? 'Use Workflow & QA for this task.' : !can('tasks.complete', task) ? 'Your role cannot change this task’s progress.' : undefined }))} title={bulkMode === 'delete' ? 'Review team task deletion' : bulkMode === 'complete' ? 'Review task completion' : 'Review task reopening'} description={bulkMode === 'delete' ? 'Selected tasks will move to the team recycle bin together. Other schedules stay unchanged.' : 'Review every selected task and your permissions before applying this progress change.'} choices={[{ key: bulkMode || 'delete', label: bulkMode === 'delete' ? 'Move to recycle bin' : bulkMode === 'complete' ? 'Complete selected' : 'Reopen selected', description: bulkMode === 'delete' ? 'You can restore these tasks later. For schedule reflow, use the individual task preview.' : 'Progress updates save one task at a time; if a later update fails, earlier changes remain.', danger: bulkMode === 'delete' }]} onAction={() => bulkMode === 'delete' ? bulkDelete() : bulkCompletion(bulkMode === 'complete')} />
             {view === 'calendar' && <Calendar key={path} embedded workspace={workspace} team={team.id} members={team.members} />}

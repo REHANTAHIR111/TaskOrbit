@@ -26,3 +26,41 @@
 .task-bulk-review-notes p { margin: 4px 0; }
 @media (max-width: 540px) { .task-bulk-review-panel footer .btn { flex: 1 1 auto; } }
 @media (prefers-reduced-motion: reduce) { .task-bulk-review-backdrop, .task-bulk-review-panel { transition: none; } }
+
+.task-bulk-review-panel footer .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.2;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.task-bulk-review-panel footer .btn-outline-secondary {
+    border-color: var(--to-line-strong);
+    background: var(--to-panel-2);
+    color: var(--to-ink);
+}
+.task-bulk-review-panel footer .btn-outline-secondary:hover:not(:disabled) {
+    border-color: var(--to-brand);
+    background: var(--to-brand-soft);
+    color: var(--to-brand);
+}
+.task-bulk-review-panel footer .btn-primary {
+    border-color: var(--to-brand);
+    background: var(--to-brand);
+    color: #fff;
+}
+.task-bulk-review-panel footer .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+.task-bulk-review-panel footer .btn-outline-danger {
+    border-color: var(--to-red);
+    background: var(--to-red-soft);
+    color: var(--to-red);
+}
+.task-bulk-review-panel footer .btn:disabled { opacity: .5; cursor: not-allowed; }

@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'microsoft' => ['client_id' => env('MICROSOFT_CLIENT_ID'), 'client_secret' => env('MICROSOFT_CLIENT_SECRET')],
+    'box' => ['client_id' => env('BOX_CLIENT_ID'), 'client_secret' => env('BOX_CLIENT_SECRET')],
+    'dropbox' => ['client_id' => env('DROPBOX_CLIENT_ID'), 'client_secret' => env('DROPBOX_CLIENT_SECRET')],
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),

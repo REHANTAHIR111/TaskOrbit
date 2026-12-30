@@ -1,19 +1,16 @@
 import MyRoles from '../MyRoles';
+import { Avatar, useAccountPhoto } from '../AccountPhoto';
 import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Dialog, DialogPanel, DialogTitle, Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { IRootState } from '../../store';
 import { toggleTheme } from '../../store/themeConfigSlice';
-import IconMenu from '../Icon/IconMenu';
-import IconSun from '../Icon/IconSun';
-import IconMoon from '../Icon/IconMoon';
-import IconLogout from '../Icon/IconLogout';
-import IconSearch from '../Icon/IconSearch';
+import { MenuIcon as IconMenu, Sun as IconSun, Moon as IconMoon, LogOut as IconLogout, Search as IconSearch, Plus } from '../Icons';
 import { Icon } from '../../pages/dashboard/DashboardIcons';
 import TaskOrbitMark from '../TaskOrbitMark';
 import WorkspaceLink, { activePanel, workspaceDestination } from '../WorkspaceLink';
-import { createTaskPage, settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
+import { WorkspaceNavigationContext, createTaskPage, settingsLinks, useWorkspaceAccount, workspaceLinks } from '../Workspace';
 
 import { NotificationBell } from '../../pages/Notifications';
 
@@ -22,10 +19,12 @@ const commands = [...workspaceLinks, createTaskPage, ...settingsLinks];
 export default function Header({ navigationExpanded, toggleNavigation }: { navigationExpanded: boolean; toggleNavigation: () => void }) {
     const location = useLocation();
     const { pathname } = location;
+    const workspace = useContext(WorkspaceNavigationContext);
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const dark = useSelector((state: IRootState) => state.themeConfig.isDarkMode);
-    const { name, email, initials, signOut } = useWorkspaceAccount();
+    const photo = useAccountPhoto();
+    const { name, email, signOut } = useWorkspaceAccount();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const current = pathname === '/settings/task-options' ? { title: 'Task options', description: 'Custom fields and reusable templates' } : commands.find(item => item.path === pathname) ?? { title: 'Edit task', description: 'Update task details and review schedule changes' };
@@ -44,8 +43,13 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                 setQuery('');
             }
         };
+        const openSearch = () => setOpen(true);
         window.addEventListener('keydown', handleShortcut);
-        return () => window.removeEventListener('keydown', handleShortcut);
+        window.addEventListener('taskorbit:search-open', openSearch);
+        return () => {
+            window.removeEventListener('keydown', handleShortcut);
+            window.removeEventListener('taskorbit:search-open', openSearch);
+        };
     }, [location.search]);
 
     return (
@@ -54,7 +58,10 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                 <IconMenu className="h-5 w-5" />
             </button>
             <Link className="orbit-header-brand" to="/" aria-label="TaskOrbit overview"><TaskOrbitMark /></Link>
-            <div className="orbit-header-context"><strong>{current.title}</strong></div>
+            <WorkspaceLink className="orbit-global-create" to="/tasks/create" title="Create personal task"><Plus size={15} /><span>Create</span></WorkspaceLink>
+            <div className="orbit-header-context">
+                <strong>{pathname === '/workspaces' && workspace ? <><span>Workspaces / </span>{workspace.name}</> : current.title}</strong>
+            </div>
             <div className="orbit-header-tools">
                 <button className="orbit-search-trigger" type="button" onClick={() => setOpen(true)} aria-label="Open command menu" aria-keyshortcuts="Control+K Meta+K">
                     <IconSearch className="h-4 w-4" /><span>Search workspace</span><kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
@@ -63,14 +70,14 @@ export default function Header({ navigationExpanded, toggleNavigation }: { navig
                     {dark ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}
                 </button>
                 <NotificationBell />
-                <Menu>
-                    <MenuButton className="orbit-account-trigger" aria-label="Account menu"><span className="orbit-avatar" aria-hidden="true">{initials}</span></MenuButton>
+                {/*<Menu>
+                    <MenuButton className="orbit-account-trigger" aria-label="Account menu"><Avatar name={name} source={photo} /></MenuButton>
                     <MenuItems anchor={{ to: 'bottom end', gap: 9, padding: 12 }} portal className="orbit-account-menu">
                         <div className="orbit-account-profile"><strong>{name}</strong>{email && <small>{email}</small>}<MyRoles compact /></div>
                         <MenuItem><WorkspaceLink to="/settings/profile"><Icon name="user" size={16} /> Profile settings</WorkspaceLink></MenuItem>
                         <MenuItem><button type="button" onClick={signOut}><IconLogout className="h-4 w-4" /> Sign out</button></MenuItem>
                     </MenuItems>
-                </Menu>
+                </Menu>*/}
             </div>
             <Dialog transition open={open} onClose={close} className="orbit-command">
                 <DialogPanel className="orbit-command-panel">

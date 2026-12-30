@@ -67,6 +67,9 @@ class SocialAuthController extends Controller
 
     public function callback(Request $request, string $provider)
     {
+        if ($provider === 'google' && is_string($request->query('state')) && str_starts_with($request->query('state'), 'knowledge-')) {
+            return app(CloudFilesController::class)->callback($request, $provider);
+        }
         abort_unless(in_array($provider, ['google', 'facebook'], true), 404);
         // Consume state before any network request; a callback cannot be replayed.
         $attempt = $request->session()->pull('social_auth.'.$provider);
@@ -94,7 +97,11 @@ class SocialAuthController extends Controller
                 if ($account) {
                     $linkedUser = User::find($account->user_id);
                     if ($linkedUser) {
-                        if (!empty($profile['avatar_url']) && \Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url')) $linkedUser->update(['avatar_url' => $profile['avatar_url']]);
+                        // An empty string is an explicit opt-out. An uploaded photo also takes precedence.
+                        if (!empty($profile['avatar_url']) && \Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url')) {
+                            User::whereKey($linkedUser->id)->where(fn ($query) => $query->whereNull('avatar_url')->orWhere('avatar_url', 'like', 'https://%'))
+                                ->update(['avatar_url' => $profile['avatar_url']]);
+                        }
                         return $linkedUser;
                     }
                     // A restored database or removed user can leave an orphaned

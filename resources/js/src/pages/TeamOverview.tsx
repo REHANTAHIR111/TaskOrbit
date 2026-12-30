@@ -1,7 +1,7 @@
 import Alerts from '../components/Alerts';
 import DashboardChart from '../components/DashboardChart';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, UsersRound, CheckCircle2, Clock3, AlertCircle, ClipboardList, ShieldCheck, CalendarDays, Download } from 'lucide-react';
+import { ArrowUpRight, UsersRound, CheckCircle2, Clock3, AlertCircle, ClipboardList, ShieldCheck, CalendarDays, Download } from '../components/Icons';
 import { Link } from 'react-router-dom';
 import { FormSection, ScreenLoading } from '../components/Workspace';
 import SelectField from '../components/SelectField';

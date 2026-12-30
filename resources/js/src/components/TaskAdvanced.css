@@ -14,8 +14,6 @@
 .advanced-inline .form-input { flex: 1; min-width: 0; }
 .advanced-check-row { padding: 9px 0; border-bottom: 1px solid var(--to-line); }
 .advanced-check-row > span { flex: 1; overflow-wrap: anywhere; font-size: 12px; }
-.advanced-check, .advanced-toggle > span { display: grid; place-items: center; width: 19px; height: 19px; border: 1px solid var(--to-line-strong); border-radius: 6px; background: var(--to-input); flex: none; }
-.advanced-check.is-done, .advanced-toggle.is-on > span { color: var(--to-brand); border-color: var(--to-brand); background: var(--to-brand-soft); }
 .advanced-required { padding: 4px 7px; border: 1px solid var(--to-line); border-radius: 6px; color: var(--to-muted); font-size: 10px; }
 .advanced-required.is-on { color: var(--to-brand); background: var(--to-brand-soft); }
 .is-struck { text-decoration: line-through; color: var(--to-muted); }
@@ -77,6 +75,8 @@
 .task-detail-section > summary > svg:last-child { margin-left: auto; }
 .task-detail-settings[open] > summary { margin-bottom: 14px; }
 .task-detail-section-body { display: grid; gap: 10px; min-width: 0; }
+.task-detail-section-body > .task-attachments { margin: 0; padding: 0; border: 0; }
+.task-detail-section-body > .task-attachments > h4 { display: none; }
 .task-detail-section .advanced-custom-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
 .task-detail-section .advanced-custom-grid > label { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 7px; padding: 12px 0; border-bottom: 1px solid var(--to-line); font-size: 12px; }
 .task-detail-section .advanced-help { margin: 0; }
@@ -93,11 +93,21 @@
 .task-comment-form { display: grid; gap: 12px; }
 .task-comment-form > .form-textarea { display: block; margin: 0; }
 .task-comment-form > .btn { justify-self: start; margin: 0; }
-.task-discussion-heading { display: flex; align-items: end; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-.task-discussion-heading .btn { display: inline-flex; align-items: center; gap: 8px; }
-.task-discussion-heading .is-following { color: var(--to-accent); border-color: var(--to-accent); }
-.task-follower-digest { display: grid; gap: 3px; min-width: 135px; color: var(--to-muted); font-size: 11px; }
-.task-follower-digest .workspace-select__control { min-height: 35px; }
+.task-discussion-heading { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.task-discussion-heading:empty { display: none; }
+.task-discussion-heading .task-mention-field { flex: 1 1 215px; max-width: 350px; }
+.task-discussion-heading .task-follower-digest { flex: 0 1 164px; }
+.task-detail-content .task-discussion-heading > label { display: grid; gap: 6px; margin: 0; min-width: 0; color: var(--to-text); font-size: 12px; font-weight: 600; }
+.task-detail-content .task-discussion-heading .workspace-select { margin: 0; min-width: 0; }
+.task-detail-content .task-discussion-heading .workspace-select .workspace-select__control, .task-detail-content .task-discussion-heading .btn { height: var(--to-control-height); min-height: var(--to-control-height); font-size: var(--to-control-size); }
+.task-discussion-heading .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: 0; white-space: nowrap; }
+.task-detail-content .task-discussion-heading .is-following { color: var(--to-brand); border-color: var(--to-line-strong); background: var(--to-brand-soft); }
+.task-detail-content { container: task-details / inline-size; }
+@container task-details (max-width: 560px) {
+    .task-discussion-heading .task-mention-field { flex-basis: 100%; max-width: none; }
+    .task-discussion-heading .task-follower-digest { flex: 1 1 135px; }
+    .task-discussion-heading .btn { flex: 1 1 115px; }
+}
 .task-reply-context { display: flex; align-items: center; gap: 12px; color: var(--to-muted); font-size: 12px; }
 .task-reply-context button, .task-reply-action { border: 0; background: transparent; color: var(--to-accent); cursor: pointer; font: inherit; }
 .task-reply-action { padding: 4px 0; font-size: 12px; font-weight: 700; }
@@ -107,12 +117,13 @@
 .advanced-repeat-days legend { width: 100%; margin-bottom: 6px; color: var(--to-muted); font-size: 12px; font-weight: 700; }
 .advanced-repeat-days .advanced-toggle { min-width: 50px; justify-content: center; }
 .task-recurrence-status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 14px; border: 1px solid var(--to-line); border-radius: 12px; background: var(--to-surface); }
+.task-recurrence-status + form { margin-block-start: 16px; }
 .task-recurrence-status > span { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-right: auto; color: var(--to-text); font-size: 12px; }
 .task-recurrence-status > span svg { color: var(--to-accent); }
 .task-recurrence-status > small { flex-basis: 100%; color: var(--to-muted); }
 .task-recurrence-skip { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
-.task-recurrence-skip label { display: grid; gap: 4px; color: var(--to-muted); font-size: 11px; }
-.task-recurrence-skip .form-input { min-width: 170px; }
+.task-recurrence-skip > label { display: grid; gap: 4px; min-width: 0; margin: 0; color: var(--to-muted); font-size: 11px; }
+.task-recurrence-skip .form-input { width: 170px; max-width: 100%; }
+.task-recurrence-skip :is(.form-input, .btn) { height: var(--to-control-height); margin: 0; }
 .task-mention-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
-.task-mention-picker > label { display: grid; gap: 5px; min-width: 190px; color: var(--to-muted); font-size: 12px; font-weight: 700; }
-.task-mention-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--to-line); border-radius: 99px; background: var(--to-surface); color: var(--to-accent); cursor: pointer; font-size: 12px; }
+.task-mention-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--to-line); border-radius: 99px; background: var(--to-brand-soft); color: var(--to-brand); cursor: pointer; font-size: 12px; }

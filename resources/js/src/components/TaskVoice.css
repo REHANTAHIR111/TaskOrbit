@@ -1,0 +1,38 @@
+.task-voice {
+    grid-column: 1 / -1;
+    min-width: 0;
+    width: 100%;
+    border-radius: 9px;
+    border: 1px solid var(--to-line);
+    background: var(--to-panel);
+    color: var(--to-text);
+}
+.task-voice summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 37px;
+    padding: 9px 12px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--to-brand);
+    border-radius: inherit;
+    list-style: none;
+}
+.task-voice summary::-webkit-details-marker { display: none; }
+.task-voice summary:hover { background: var(--to-brand-soft); }
+.task-voice summary svg:last-child { margin-inline-start: auto; }
+.task-voice[open] summary svg:last-child { transform: rotate(180deg); }
+.task-voice > fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 12px 14px; min-width: 0; }
+.task-voice fieldset p { margin: 0; font-size: 12px; color: var(--to-muted); line-height: 1.45; }
+.task-voice fieldset p[role=alert], .task-voice .voice-recording { color: var(--to-red); }
+.task-voice .voice-recording { background: var(--to-red-soft); }
+.task-voice .voice-actions, .task-voice .voice-suggestions, .task-voice fieldset .voice-attach { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.task-voice .voice-actions .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; min-height: 32px; padding: 6px 10px; }
+.task-voice .voice-actions p, .task-voice .voice-actions audio, .task-voice .voice-actions .workspace-select { min-width: 0; flex: 1 1 155px; }
+.task-voice audio { height: 36px; }
+.task-voice .voice-suggestions span { padding: 4px 8px; color: var(--to-brand); border-radius: 5px; background: var(--to-brand-soft); font-size: 12px; overflow-wrap: anywhere; }
+.task-voice fieldset .voice-attach { font-size: 12px; font-weight: 500; cursor: pointer; }
+.task-voice input[hidden] { display: none !important; }
+.task-voice .form-textarea { margin: 0; width: 100%; resize: vertical; font-size: 13px; }

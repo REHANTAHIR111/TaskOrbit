@@ -721,9 +721,7 @@ class WorkspaceTaskController extends Controller
         $details = app(\App\Services\TaskDetails::class);
         if ($details->installed()) {
             $fields = $details->definitions($workspace, $team, $actor);
-            $attributes = DB::table('task_details')->whereIn('task_id', $tasks->pluck('id'))->pluck('attributes', 'task_id');
-            $allowedFields = array_fill_keys($fields->pluck('id')->map(fn ($id) => (string) $id)->all(), true);
-            $tasks->each(fn ($task) => $task->custom_values = array_intersect_key(json_decode($attributes->get($task->id) ?: '{}', true)['custom_values'] ?? [], $allowedFields));
+            $details->addListDetails($tasks, $fields);
         }
         if ($request->query('format') === 'csv') {
             $assignee = $request->validate(['assignee' => 'sometimes|integer|min:1'])['assignee'] ?? null;

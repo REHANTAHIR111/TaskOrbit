@@ -1,3 +1,4 @@
+import TaskVoice from '../../components/TaskVoice';
 import { uploadTaskFile } from '../../components/uploadTaskFile';
 import { TaskAdvancedDraft, type AdvancedValues } from '../../components/TaskAdvanced';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
@@ -11,8 +12,10 @@ import SelectField from '../../components/SelectField';
 import { Api } from '../api/Api';
 import AttachmentPicker from '../../components/AttachmentPicker';
 
-const CreateTask = ({ onClose }: { onClose: () => void }) => {
+const CreateTask = ({ onClose, group }: { onClose: () => void; group?: { by: string; label: string; priority?: string; dueDate?: string } }) => {
     const { coloredToast } = Alerts();
+    const completeOnCreate = group?.by === 'progress' && group.label === 'Completed';
+    const overdue = group?.by === 'progress' && group.label === 'Overdue';
     const UserId = localStorage.getItem('user_id');
 
     const [saving, setSaving] = useState(false);
@@ -23,14 +26,17 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
     const [description, setDescription] = useState<any>('');
     const [advanced, setAdvanced] = useState<AdvancedValues>({});
     const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+    const datesEdited = useRef(false);
+    const [voiceBusy, setVoiceBusy] = useState(false);
+    const [voiceFile, setVoiceFile] = useState<File | null>(null);
     const [files, setFiles] = useState<File[]>([]);
-    const [dueDate, setDueDate] = useState('');
+    const [dueDate, setDueDate] = useState(group?.dueDate || '');
     const [hours, setHours] = useState<any>('');
     const [startDate, setStartDate] = useState<any>('');
     const [endDate, setEndDate] = useState<any>('');
     const [startTime, setStartTime] = useState<any>('');
     const [endTime, setEndTime] = useState<any>('');
-    const [priority, setPriority] = useState<any>(null);
+    const [priority, setPriority] = useState<any>(() => group?.priority ? { value: group.priority, label: group.label.charAt(0).toUpperCase() + group.label.slice(1) } : null);
     const [status, setStatus] = useState<any>(false);
     const [scheduleMode, setScheduleMode] = useState<'loading' | 'unavailable' | 'automatic' | 'manual'>('loading');
     const [automaticAvailable, setAutomaticAvailable] = useState(false);
@@ -41,7 +47,6 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         { value: 'medium', label: 'Medium' },
         { value: 'high', label: 'High' },
     ]);
-
 
     const [datePolicy, setDatePolicy] = useState<any>(null);
     const [policyRevision, setPolicyRevision] = useState(0);
@@ -61,6 +66,14 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
 
+        if (overdue) {
+            const yesterday = new Date(today);
+            yesterday.setDate(today.getDate() - 1);
+            setDueDate(toYmd(yesterday));
+            setStartDate(toYmd(yesterday));
+            setEndDate(toYmd(yesterday));
+            return;
+        }
         setStartDate(formatLocalDate(today));
         setEndDate(formatLocalDate(tomorrow));
     };
@@ -96,7 +109,7 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
 
     async function submitData(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (saving || !scheduleReady) return;
+        if (saving || voiceBusy || !scheduleReady) return;
         const form = event.currentTarget;
         const nextErrors: Record<string, string> = {};
         if (!name.trim()) nextErrors.name = 'Enter a task name.';
@@ -137,15 +150,20 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             if (response?.success) {
                 let failedFiles = 0;
                 const taskId = response?.data?.task?.id;
-                for (const file of files) {
+                for (const file of voiceFile ? [...files, voiceFile] : files) {
                     if (!taskId) { failedFiles++; continue; }
                     try {
                         await uploadTaskFile(Number(taskId), file, progress => { if (mounted.current) setUploadProgress(progress); });
                     } catch { failedFiles++; }
                 }
+                let completionFailed = false;
+                if (completeOnCreate) {
+                    try { completionFailed = !taskId || !(await post(`task/${taskId}/completion`, { completed: true }))?.success; }
+                    catch { completionFailed = true; }
+                }
                 if (mounted.current) onClose();
                 window.dispatchEvent(new Event(taskCreatedEvent));
-                coloredToast(failedFiles ? 'warning' : 'success', failedFiles ? `Task created, but ${failedFiles} file(s) failed to upload. Open the task to retry.` : response.message || 'Task created.');
+                coloredToast(failedFiles || completionFailed ? 'warning' : 'success', completionFailed ? 'Task created. Check its requirements before marking it complete.' : failedFiles ? `Task created, but ${failedFiles} file(s) failed to upload. Open the task to retry.` : response.message || 'Task created.');
             } else {
                 setFailure(response?.message || 'Unable to create the task. Try again.');
             }
@@ -171,6 +189,28 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             {scheduleMode === 'unavailable' && <LoadError message="Unable to check your scheduling settings." retry={getAndCheckData} />}
             {failure && <p className="drawer-error" role="alert">{failure}</p>}
             <FormSection title="Task details">
+                <TaskVoice disabled={saving} onBusy={setVoiceBusy} onAttachment={setVoiceFile} onApply={draft => {
+                    if (!name?.trim()) setName(draft.name);
+                    if (draft.hours && !Number(hours)) setHours(draft.hours);
+                    if (draft.priority && !priority?.value) setPriority({ value: draft.priority, label: draft.priority[0].toUpperCase() + draft.priority.slice(1) });
+                    if (!datesEdited.current && !overdue && draft.startDate) {
+                        setStartDate(draft.startDate);
+                        setEndDate(draft.endDate);
+                    }
+                    if (draft.startTime && !startTime && !endTime) {
+                        setScheduleMode('manual');
+                        setStartTime(draft.startTime);
+                        setEndTime(draft.endTime);
+                    }
+                    if (draft.dueDate && !dueDate) setDueDate(draft.dueDate);
+                    if (!description?.trim().endsWith(draft.description)) setDescription([description?.trim(), draft.description].filter(Boolean).join('\n'));
+                    setErrors(previous => ({ ...previous, name: '', ...(draft.hours ? { hours: '' } : {}) }));
+                }} />
+                {group && <p className="task-create-context">Adding to <strong>{group.label}</strong>
+                    {completeOnCreate && ' · Completion will be requested after creation.'}
+                    {overdue && ' · A past deadline is required. Existing scheduling rules apply.'}
+                    {group.by === 'schedule' && group.label === 'Needs planning' && ' · This form requires a schedule. Tasks with allocated time appear in Scheduled.'}
+                </p>}
                 <div>
                     <label htmlFor="create-name">Task name <span className="drawer-error">*</span></label>
                     <input id="create-name" name="name" className="form-input" value={name}
@@ -178,23 +218,25 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                     {fieldFeedback('name')}
                 </div>
 
-                <div className="orbit-field-grid">
-                    <div>
-                        <label htmlFor="create-hours">Duration (hours) <span className="drawer-error">*</span></label>
-                        <input id="create-hours" name="hours" type="number" step="any" min="0" className="form-input" value={hours}
-                            onChange={editField('hours', setHours)} placeholder="e.g. 1.5" required {...fieldA11y('hours')} />
-                        {fieldFeedback('hours')}
+                <div className="task-field-row task-field-trio">
+                    <div className="orbit-field-grid">
+                        <div>
+                            <label htmlFor="create-hours">Duration (hours) <span className="drawer-error">*</span></label>
+                            <input id="create-hours" name="hours" type="number" step="any" min="0" className="form-input" value={hours}
+                                onChange={editField('hours', setHours)} placeholder="e.g. 1.5" required {...fieldA11y('hours')} />
+                            {fieldFeedback('hours')}
+                        </div>
+                        <div>
+                            <label htmlFor="create-priority">Priority</label>
+                            <CreatableSelect inputId="create-priority" options={priorityOptions} value={priority}
+                                onChange={setPriority} onCreateOption={handleCreatePriority} placeholder="Set priority"
+                                classNamePrefix="react-select" isClearable />
+                        </div>
                     </div>
                     <div>
-                        <label htmlFor="create-priority">Priority</label>
-                        <CreatableSelect inputId="create-priority" options={priorityOptions} value={priority}
-                            onChange={setPriority} onCreateOption={handleCreatePriority} placeholder="Set priority"
-                            classNamePrefix="react-select" isClearable />
+                        <label htmlFor="create-due-date">Due date (optional)</label>
+                        <DateField id="create-due-date"  className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                     </div>
-                </div>
-                <div>
-                    <label htmlFor="create-due-date">Due date (optional)</label>
-                    <DateField id="create-due-date"  className="form-input" value={dueDate} onChange={event => setDueDate(event.target.value)} />
                 </div>
                 <label className="drawer-toggle">
                     <input type="checkbox" checked={status} onChange={event => setStatus(event.target.checked)} />
@@ -202,26 +244,28 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
                 </label>
             </FormSection>
             <FormSection title="Schedule" description={isSettingSaved ? 'TaskOrbit will find time within your working hours.' : undefined}>
-                <div>
-                    <label htmlFor="create-schedule-mode">Scheduling mode</label>
-                    <SelectField id="create-schedule-mode" value={scheduleMode === 'manual' ? 'manual' : 'automatic'} onChange={event => { setScheduleMode(event.target.value as 'manual' | 'automatic'); setFailure(''); setErrors({}); }}>
-                        <option value="manual">Manual scheduling</option>
-                        <option value="automatic" disabled={!automaticAvailable}>Automatic scheduling</option>
-                    </SelectField>
-                    <small className="editor-muted">{scheduleMode === 'manual' ? 'Choose your time window directly. Working hours do not restrict manual scheduling.' : 'Automatic scheduling uses your active working hours.'}</small>
-                </div>
-                <div className="orbit-field-grid">
+                <div className="task-field-row task-field-trio">
                     <div>
-                        <label htmlFor="create-start-date">Start date</label>
-                        <DateField isDateDisabled={blockedDate} id="create-start-date" name="startDate"  className="form-input" value={startDate}
-                            onChange={editField('startDate', setStartDate)} required {...fieldA11y('startDate')} />
-                        {fieldFeedback('startDate')}
+                        <label htmlFor="create-schedule-mode">Scheduling mode</label>
+                        <SelectField id="create-schedule-mode" value={scheduleMode === 'manual' ? 'manual' : 'automatic'} onChange={event => { setScheduleMode(event.target.value as 'manual' | 'automatic'); setFailure(''); setErrors({}); }}>
+                            <option value="manual">Manual scheduling</option>
+                            <option value="automatic" disabled={!automaticAvailable}>Automatic scheduling</option>
+                        </SelectField>
+                        <small className="editor-muted">{scheduleMode === 'manual' ? 'Choose your time window directly. Working hours do not restrict manual scheduling.' : 'Automatic scheduling uses your active working hours.'}</small>
                     </div>
-                    <div>
-                        <label htmlFor="create-end-date">End date</label>
-                        <DateField isDateDisabled={blockedDate} id="create-end-date" name="endDate"  className="form-input" min={startDate} value={endDate}
-                            onChange={editField('endDate', setEndDate)} required {...fieldA11y('endDate')} />
-                        {fieldFeedback('endDate')}
+                    <div className="orbit-field-grid">
+                        <div>
+                            <label htmlFor="create-start-date">Start date</label>
+                            <DateField isDateDisabled={blockedDate} id="create-start-date" name="startDate"  className="form-input" value={startDate}
+                                onChange={event => { datesEdited.current = true; editField('startDate', setStartDate)(event); }} required {...fieldA11y('startDate')} />
+                            {fieldFeedback('startDate')}
+                        </div>
+                        <div>
+                            <label htmlFor="create-end-date">End date</label>
+                            <DateField isDateDisabled={blockedDate} id="create-end-date" name="endDate"  className="form-input" min={startDate} value={endDate}
+                                onChange={event => { datesEdited.current = true; editField('endDate', setEndDate)(event); }} required {...fieldA11y('endDate')} />
+                            {fieldFeedback('endDate')}
+                        </div>
                     </div>
                 </div>
                 {scheduleMode === 'manual' && <div className="orbit-field-grid">
@@ -251,10 +295,11 @@ const CreateTask = ({ onClose }: { onClose: () => void }) => {
             <div className="task-file-block">                <AttachmentPicker files={files} onChange={setFiles} disabled={saving} />{uploadProgress !== null && <div className="advanced-upload-progress" role="progressbar" aria-label="File upload progress" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span>Uploading files {uploadProgress}%</span><i style={{ width: `${uploadProgress}%` }} /></div>}</div>
             <footer className="drawer-form-footer">
                 <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={onClose}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={saving || !scheduleReady}>{!saving && <SidebarIcon name="create" size={15} />}{saving ? 'Creating…' : 'Create task'}</button>
+                <button type="submit" className="btn btn-primary" disabled={saving || voiceBusy || !scheduleReady}>{!saving && <SidebarIcon name="create" size={15} />}{saving ? 'Creating…' : 'Create task'}</button>
             </footer>
         </form>
     );
 };
 
 export default CreateTask;
+import { toYmd } from '../dashboard/dashboardData';

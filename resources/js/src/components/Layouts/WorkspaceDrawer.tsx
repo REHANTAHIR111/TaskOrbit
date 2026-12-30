@@ -44,7 +44,7 @@ export default function WorkspaceDrawer() {
                 </header>
                 <div className="workspace-drawer-body">
                     <Suspense fallback={<ScreenLoading />}>
-                        {currentPanel === 'create' ? <CreateTask onClose={close} /> : (
+                        {currentPanel === 'create' ? <CreateTask onClose={close} group={location.state?.taskGroup} /> : (
                             <SettingsLayout selected={currentPanel}>
                                 {currentPanel === 'hours' ? <SlotSetting /> : <ProfileSettings />}
                             </SettingsLayout>

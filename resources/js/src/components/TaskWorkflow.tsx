@@ -1,8 +1,9 @@
+import TaskListToolbar, { type ListTools } from './TaskListToolbar';
 import TaskAttachments from './TaskAttachments';
 import { useRealtimeForm } from './Workspace';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { CheckCircle2, GitBranch, History, MessageSquare, Search, ShieldCheck, X, ArrowRight, Settings2, UserRound } from 'lucide-react';
+import { CheckCircle2, GitBranch, History, MessageSquare, Search, ShieldCheck, X, ArrowRight, Settings2, UserRound } from './Icons';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import SelectField from './SelectField';
 import TaskRuleFilters, { type TaskRule, type TaskRuleMode } from './TaskRuleFilters';
@@ -98,7 +99,7 @@ export function QAQueue({ workspace, department, team, assignee }: { workspace: 
     const [canShareViews, setCanShareViews] = useState(false);
     const [opened, setOpened] = useState<QueueRow | null>(null);
     const [selectedRows, setSelectedRows] = useState<QueueRow[]>([]);
-    const [groupByStage, setGroupByStage] = useState(false);
+    const [groupByStage, setGroupByStage] = useState(true);
     const [bulkReview, setBulkReview] = useState(false);
     const [bulkBusy, setBulkBusy] = useState(false);
     const sequence = useRef(0);
@@ -160,7 +161,24 @@ export function QAQueue({ workspace, department, team, assignee }: { workspace: 
             return { success: false, message: `${approved} approved. A later task could not be updated; review the remaining selection.` };
         } finally { setBulkBusy(false); }
     };
-    const queueTable = <TaskTable
+    const tools: ListTools = {
+        search: <label className="team-list-search"><Search size={17} /><input type="search" aria-label="Search QA tasks" placeholder="Search QA tasks" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label>,
+        searching: !!search,
+        filters: <>
+            <SelectField aria-label="Filter workflow stage" value={state} onChange={event => { setState(event.target.value); setPage(1); }}><option value="">All workflow stages</option>{Object.entries(workflowLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</SelectField>
+            <TaskRuleFilters rules={rules} mode={ruleMode} onChange={next => { setRules(next); setPage(1); }} onModeChange={next => { setRuleMode(next); setPage(1); }} />
+        </>,
+        filterCount: Number(!!state) + rules.filter(rule => rule.value.trim()).length,
+        reset: () => { setState(''); setSearch(''); setRules([]); setRuleMode('all'); setPage(1); },
+        sorts: <>
+            <SelectField aria-label="Sort QA tasks" value={sort} onChange={event => { setSort(event.target.value as typeof sort); setPage(1); }}><option value="id">Recently created</option><option value="task_name">Task name</option><option value="state">Workflow stage</option><option value="assignee">Assignee</option></SelectField>
+            <button type="button" className="btn btn-outline-secondary" aria-label={direction === "asc" ? "Sort descending" : "Sort ascending"} onClick={() => { setDirection(value => value === "asc" ? "desc" : "asc"); setPage(1); }}>{direction === "asc" ? "Ascending" : "Descending"}</button>
+            <SelectField aria-label="Then sort QA tasks by" value={secondarySort} onChange={event => { setSecondarySort(event.target.value); setPage(1); }}><option value="">Then sort by…</option><option value="id:desc">Newest first</option><option value="id:asc">Oldest first</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="state:asc">Stage A–Z</option><option value="state:desc">Stage Z–A</option><option value="assignee:asc">Assignee A–Z</option><option value="assignee:desc">Assignee Z–A</option></SelectField>
+        </>,
+        groups: ['stage'], group: groupByStage ? 'stage' : 'none', onGroup: key => { setGroupByStage(key === 'stage'); setPage(1); },
+        views: <TaskSavedViews workspace={workspace} canShare={canShareViews} layoutKey={'qa-' + workspace} definition={{ search, stage: state, sort, direction, group: groupByStage, ...(secondarySort ? { secondary_sort: secondarySort.split(':')[0], secondary_direction: (secondarySort.split(':')[1] === 'desc' ? 'desc' : 'asc') } : {}), per_page: perPage, rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => { setSearch(saved.search || ""); setState(saved.stage || ""); setSort(saved.sort === "task_name" || saved.sort === "state" || saved.sort === "assignee" ? saved.sort : "id"); setDirection(saved.direction || "desc"); setSecondarySort(saved.secondary_sort ? `${saved.secondary_sort}:${saved.secondary_direction || "asc"}` : ""); setPerPage(saved.per_page || 25); setRules(saved.rules || []); setRuleMode(saved.rule_mode || "all"); setGroupByStage(Boolean(saved.group)); setSelectedRows([]); setPage(1); }} />,
+    };
+    const queueTable = <TaskTable tools={tools}
         layoutKey={`qa-${workspace}`}
         taskHref={row => `${location.pathname}?task=${row.id}`}
         contextActions={row => [{ label: 'Open workflow', icon: GitBranch, run: () => setOpened(row) }]}
@@ -170,14 +188,13 @@ export function QAQueue({ workspace, department, team, assignee }: { workspace: 
         page={page} recordsPerPage={perPage} totalRecords={total} onPageChange={setPage}
         recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPerPage(size); setPage(1); }}
         fetching={loading} noRecordsText="No work in this queue. Try another stage or search."
-        group={groupByStage ? row => row.workflow.definition?.states[row.state] || workflowLabels[row.state] || row.state : undefined}
+        groupKey={groupByStage ? 'stage' : undefined} group={groupByStage ? row => row.workflow.definition?.states[row.state] || workflowLabels[row.state] || row.state : undefined}
         columns={[
             { accessor: 'task_name', title: 'Task', sortable: true, render: row => <button type="button" className="team-task-link" onClick={() => setOpened(row)}>{row.task_name}</button> },
             { accessor: 'assignee_id', title: 'Assignee', sortable: true, render: row => `${row.first_name} ${row.last_name}` },
             { accessor: 'state', title: 'Workflow stage', sortable: true, render: row => <span className="qa-stage" data-state={row.state}>{row.workflow.definition?.states[row.state] || workflowLabels[row.state] || row.state}</span> },
             { accessor: 'estimated_minutes', title: 'Duration', render: row => `${Math.round(row.estimated_minutes / 60 * 100) / 100}h` },
             { accessor: 'reviewer', title: 'Reviewer', render: row => row.workflow.reviewer ? `${row.workflow.reviewer.first_name} ${row.workflow.reviewer.last_name}` : 'Unassigned' },
-            { accessor: 'action', title: 'Actions', render: row => <button type="button" className="btn btn-outline-secondary" onClick={() => setOpened(row)}>Open workflow <ArrowRight size={15} /></button> },
         ]}
     />;
     const queueBody = <>
@@ -185,5 +202,7 @@ export function QAQueue({ workspace, department, team, assignee }: { workspace: 
         {queueTable}
         <TaskBulkReview open={bulkReview && selectedRows.length > 0} onClose={() => setBulkReview(false)} items={selectedRows.map(row => ({ id: row.id, name: row.task_name, detail: `${row.first_name} ${row.last_name}`, blocked: row.workflow.allowed_transitions?.includes('approved') ? undefined : 'Approval is not available for this task or your role.' }))} title="Review QA approvals" description="Each selected workflow is checked against your current access and version before approval. Earlier approvals remain saved if a later task changes." choices={[{ key: 'approve', label: 'Approve selected', description: 'Approve eligible reviews one task at a time.' }]} onAction={approveSelected} />
     </>;
-    return <div className="qa-queue"><div className="team-list-toolbar"><label className="team-list-search"><Search size={17} /><input aria-label="Search QA tasks" placeholder="Search QA tasks" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></label><SelectField aria-label="Filter workflow stage" value={state} onChange={event => { setState(event.target.value); setPage(1); }}><option value="">All workflow stages</option>{Object.entries(workflowLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</SelectField><SelectField aria-label="Sort QA tasks" value={sort} onChange={event => { setSort(event.target.value as typeof sort); setPage(1); }}><option value="id">Recently created</option><option value="task_name">Task name</option><option value="state">Workflow stage</option><option value="assignee">Assignee</option></SelectField><button type="button" className="btn btn-outline-secondary" aria-label={direction === "asc" ? "Sort descending" : "Sort ascending"} onClick={() => { setDirection(value => value === "asc" ? "desc" : "asc"); setPage(1); }}>{direction === "asc" ? "Ascending" : "Descending"}</button><SelectField aria-label="Then sort QA tasks by" value={secondarySort} onChange={event => { setSecondarySort(event.target.value); setPage(1); }}><option value="">Then sort by…</option><option value="id:desc">Newest first</option><option value="id:asc">Oldest first</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="state:asc">Stage A–Z</option><option value="state:desc">Stage Z–A</option><option value="assignee:asc">Assignee A–Z</option><option value="assignee:desc">Assignee Z–A</option></SelectField><SelectField aria-label="QA tasks per page" value={perPage} onChange={event => { setPerPage(Number(event.target.value)); setPage(1); }}><option value={10}>10 per page</option><option value={25}>25 per page</option><option value={50}>50 per page</option></SelectField></div><TaskRuleFilters rules={rules} mode={ruleMode} onChange={next => { setRules(next); setPage(1); }} onModeChange={next => { setRuleMode(next); setPage(1); }} /><div className="orbit-table-tools"><SelectField aria-label="Group QA tasks by" value={groupByStage ? "stage" : "none"} onChange={event => setGroupByStage(event.target.value === "stage")}><option value="none">No grouping</option><option value="stage">Workflow stage</option></SelectField><TaskSavedViews workspace={workspace} canShare={canShareViews} layoutKey={'qa-' + workspace} definition={{ search, stage: state, sort, direction, group: groupByStage, ...(secondarySort ? { secondary_sort: secondarySort.split(':')[0], secondary_direction: (secondarySort.split(':')[1] === 'desc' ? 'desc' : 'asc') } : {}), per_page: perPage, rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => { setSearch(saved.search || ""); setState(saved.stage || ""); setSort(saved.sort === "task_name" || saved.sort === "state" || saved.sort === "assignee" ? saved.sort : "id"); setDirection(saved.direction || "desc"); setSecondarySort(saved.secondary_sort ? `${saved.secondary_sort}:${saved.secondary_direction || "asc"}` : ""); setPerPage(saved.per_page || 25); setRules(saved.rules || []); setRuleMode(saved.rule_mode || "all"); setGroupByStage(Boolean(saved.group)); setSelectedRows([]); setPage(1); }} /></div>{error ? <div className="qa-message is-error" role="alert">{error}<button className="btn btn-outline-secondary" onClick={() => setRevision(value => value + 1)}>Retry</button></div> : queueBody}<Dialog transition open={Boolean(opened)} onClose={() => { setOpened(null); const query = new URLSearchParams(location.search); if (query.has('task')) { query.delete('task'); navigate(`${location.pathname}?${query}`, { replace: true }); } }} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><ShieldCheck size={20} /></span><DialogTitle>Task workflow</DialogTitle></div><button className="orbit-icon-button" aria-label="Close workflow" onClick={() => { setOpened(null); const query = new URLSearchParams(location.search); if (query.has('task')) { query.delete('task'); navigate(`${location.pathname}?${query}`, { replace: true }); } }}><X size={19} /></button></header><div className="workspace-drawer-body">{opened && <WorkflowPanel workspace={workspace} team={opened.team_id} task={opened.id} onChanged={() => setRevision(value => value + 1)} />}</div></DialogPanel></Dialog></div>;
+    return <div className="qa-queue">
+        {error && <TaskListToolbar tools={tools} />}
+        {error ? <div className="qa-message is-error" role="alert">{error}<button className="btn btn-outline-secondary" onClick={() => setRevision(value => value + 1)}>Retry</button></div> : queueBody}<Dialog transition open={Boolean(opened)} onClose={() => { setOpened(null); const query = new URLSearchParams(location.search); if (query.has('task')) { query.delete('task'); navigate(`${location.pathname}?${query}`, { replace: true }); } }} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><ShieldCheck size={20} /></span><DialogTitle>Task workflow</DialogTitle></div><button className="orbit-icon-button" aria-label="Close workflow" onClick={() => { setOpened(null); const query = new URLSearchParams(location.search); if (query.has('task')) { query.delete('task'); navigate(`${location.pathname}?${query}`, { replace: true }); } }}><X size={19} /></button></header><div className="workspace-drawer-body">{opened && <WorkflowPanel workspace={workspace} team={opened.team_id} task={opened.id} onChanged={() => setRevision(value => value + 1)} />}</div></DialogPanel></Dialog></div>;
 }

@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ShieldCheck, Plus, Archive, UsersRound, X, Check } from 'lucide-react';
+import { ShieldCheck, Plus, Archive, UsersRound, X, Check } from '../components/Icons';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { FormSection, ScreenLoading, useRealtimeForm } from '../components/Workspace';
 import SelectField from '../components/SelectField';

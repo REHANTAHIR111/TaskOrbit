@@ -69,6 +69,10 @@ class TeamSchedulePolicy
                 }
             }
         }
+        if ($member !== null) {
+            $absence = AccountAbsence::periods($member);
+            if ($absence) $recordUnavailable($absence, 'member');
+        }
         return ['settings' => $effective, 'sources' => $sources, 'unavailable_period_sources' => array_values($unavailableSources)];
     }
 

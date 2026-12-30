@@ -1,6 +1,10 @@
+import TaskViewTabs, { type TaskView } from '../../components/TaskViewTabs';
+import Knowledge from '../../components/Knowledge';
+import Calendar from '../Calendar';
+import TaskListToolbar, { SubtaskLinks, useListName, type ListTools } from '../../components/TaskListToolbar';
 import SelectField from '../../components/SelectField';
-import WorkspaceLink from '../../components/WorkspaceLink';
-import TaskTable, { taskCustomText, type TaskSort } from '../../components/TaskTable';
+import WorkspaceLink, { workspaceDestination } from '../../components/WorkspaceLink';
+import TaskTable, { compareTaskGroups, taskCustomText, type TaskSort } from '../../components/TaskTable';
 import type { TaskField } from '../../components/TaskAdvanced';
 import TaskBoard from '../../components/TaskBoard';
 import TaskBulkReview from '../../components/TaskBulkReview';
@@ -10,16 +14,11 @@ import { LoadError, PageHeading, taskCreatedEvent, taskOrderPreferencePrefix } f
 import { useCallback, useEffect, useRef, useState, useContext } from 'react';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
-import IconPencil from '../../components/Icon/IconPencil';
-import IconTrashLines from '../../components/Icon/IconTrashLines';
-import Tippy from '@tippyjs/react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Pencil, CheckCircle2, RotateCcw, Trash2, Copy, ExternalLink } from 'lucide-react';
-import IconPlus from '../../components/Icon/IconPlus';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Trash2 as IconTrashLines, Plus as IconPlus, Search as IconSearch, Pencil, CheckCircle2, RotateCcw, Trash2, Copy, ExternalLink } from '../../components/Icons';
 import { get, post } from '../api/ApiCalls';
 import Swal from 'sweetalert2';
 import { useTranslation } from 'react-i18next';
-import IconSearch from '../../components/Icon/IconSearch';
 import GlobalContext from '../../GlobalContext';
 import { Icon } from '../dashboard/DashboardIcons';
 import { taskProgress, toYmd } from '../dashboard/dashboardData';
@@ -27,6 +26,7 @@ import { taskProgress, toYmd } from '../dashboard/dashboardData';
 const TaskListing = () => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const location = useLocation();
     const { t } = useTranslation();
     const { verifyAuth } = useContext(GlobalContext);
     const userId = localStorage.getItem('user_id');
@@ -42,15 +42,26 @@ const TaskListing = () => {
     });
 
     const [search, setSearch] = useState('');
-    const [view, setView] = useState<'list' | 'board'>('list');
+    const requestedView = new URLSearchParams(location.search).get('view');
+    const view: TaskView = requestedView === 'knowledge' || requestedView === 'board' || requestedView === 'calendar' ? requestedView : 'list';
+    function selectView(next: TaskView) {
+        setSelectedRecords([]);
+        if (next === view) return;
+        const query = new URLSearchParams(location.search);
+        if (next === 'list') query.delete('view');
+        else query.set('view', next);
+        navigate({ search: query.toString(), hash: location.hash }, { state: location.state });
+    }
     const [scheduleFilter, setScheduleFilter] = useState('all');
     const [priorityFilter, setPriorityFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [rules, setRules] = useState<TaskRule[]>([]);
     const [ruleMode, setRuleMode] = useState<TaskRuleMode>('all');
-    const [groupBy, setGroupBy] = useState<'none' | 'schedule' | 'progress' | 'priority'>('none');
-    const taskGroup = (task: any) => groupBy === 'schedule' ? (task.segments?.length ? 'Scheduled' : 'Needs planning')
-        : groupBy === 'progress' ? (task.completed_at ? 'Completed' : 'Pending')
+    const [groupBy, setGroupBy] = useState<'none' | 'schedule' | 'progress' | 'priority' | 'due_date'>('progress');
+    const today = toYmd(new Date());
+    const progressLabel = (task: any) => task.completed_at ? 'Completed' : taskProgress(task, today) === 'overdue' ? 'Overdue' : 'Pending';
+    const taskGroup = (task: any) => groupBy === 'due_date' ? task.due_date?.slice(0, 10) || 'No due date' : groupBy === 'schedule' ? (task.segments?.length ? 'Scheduled' : 'Needs planning')
+        : groupBy === 'progress' ? progressLabel(task)
             : (task.priority ? String(task.priority).replace(/_/g, ' ') : 'No priority');
     const [page, setPage] = useState(1);
     const PAGE_SIZES = [10, 20, 30, 50, 100];
@@ -58,7 +69,7 @@ const TaskListing = () => {
     const [initialRecords, setInitialRecords] = useState<any[]>([]);
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
     const [bulkOpen, setBulkOpen] = useState(false);
-    const [sortStatus, setSortStatus] = useState<TaskSort>({ columnAccessor: 'manual', direction: 'asc' });
+    const [sortStatus, setSortStatus] = useState<TaskSort>({ columnAccessor: 'first_scheduled', direction: 'asc' });
     const [secondarySort, setSecondarySort] = useState<TaskSort | null>(null);
     const [loader, setLoader] = useState(false);
     const [loadError, setLoadError] = useState(false);
@@ -136,7 +147,7 @@ const TaskListing = () => {
             return task[field];
         };
         const sorted = [...taskData].sort((left, right) => {
-            const groupOrder = effectiveGroup ? taskGroup(left).localeCompare(taskGroup(right)) : 0;
+            const groupOrder = effectiveGroup ? compareTaskGroups(groupBy, taskGroup(left), taskGroup(right)) : 0;
             if (groupOrder) return groupOrder;
             if (manual) {
                 const order = (ranks.get(String(left.id)) ?? ranks.size) - (ranks.get(String(right.id)) ?? ranks.size);
@@ -170,7 +181,7 @@ const TaskListing = () => {
             const matchesStatus = statusFilter === 'all' || (task.status != null && (Number(task.status) === 1) === (statusFilter === 'enabled'));
             return matchesSchedule && matchesPriority && matchesStatus && matchesTaskRules({ task_name: task.task_name, priority: task.priority, due_date: task.due_date, completed_at: task.completed_at }, rules.filter(rule => rule.field !== 'assignee'), ruleMode);
         }));
-    }, [taskData, sortStatus, secondarySort, search, scheduleFilter, priorityFilter, statusFilter, groupBy, effectiveGroup, manualIds, manual, rules, ruleMode]);
+    }, [taskData, sortStatus, secondarySort, search, scheduleFilter, priorityFilter, statusFilter, groupBy, effectiveGroup, manualIds, manual, rules, ruleMode, today]);
 
     useEffect(() => {
         setPage(1);
@@ -314,31 +325,12 @@ const TaskListing = () => {
     };
 
 
-    return (
-        <div className="orbit-page-stack task-workspace">
-            <PageHeading title="All tasks" description="Find work, review scheduled time and organize your backlog." actions={
-                <WorkspaceLink to="/tasks/create" className="btn btn-primary"><IconPlus className="h-4 w-4" /> New task</WorkspaceLink>
-            } />
-            {loadError && <LoadError message="Unable to load tasks." retry={getTask} />}
-            <div className="orbit-scope-tabs" role="group" aria-label="Filter by schedule">
-                {[
-                    { value: 'all', label: 'All tasks', count: taskData.length },
-                    { value: 'scheduled', label: 'Scheduled', count: taskData.filter((task: any) => task.segments?.length > 0).length },
-                    { value: 'unscheduled', label: 'Needs planning', count: taskData.filter((task: any) => !task.segments?.length).length },
-                ].map(scope => (
-                    <button key={scope.value} type="button" aria-pressed={scheduleFilter === scope.value} onClick={() => setScheduleFilter(scope.value)}>
-                        <Icon name={scope.value === 'all' ? 'list' : scope.value === 'scheduled' ? 'calendarCheck' : 'inbox'} size={16} />{scope.label}<strong>{scope.count}</strong>
-                    </button>
-                ))}
-            </div>
-            <div className="orbit-data-surface">
-                <div className="task-list-heading">
-                    <div><span className="task-list-symbol"><Icon name="list" size={17} /></span><strong>Work queue</strong><span>{initialRecords.length} {initialRecords.length === 1 ? 'task' : 'tasks'}</span></div>
-                    <div className="task-view-switch" role="group" aria-label="Task view"><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button><button type="button" aria-pressed={view === 'board'} onClick={() => { setSelectedRecords([]); setView('board'); }}>Board</button></div>
-                    {(search || priorityFilter || statusFilter !== 'all' || scheduleFilter !== 'all' || rules.length > 0) && <button type="button" onClick={resetFilters}><Icon name="refresh" size={13} /> Reset filters</button>}
-                </div>
-                <div className="orbit-table-tools to-task-list-toolbar">
-                    <div className="to-task-search">
+    const listName = useListName('personal');
+    const taskLookup = new Map(taskData.map(task => [Number(task.id), task] as const));
+    const tools: ListTools = {
+        ...listName,
+        add: <WorkspaceLink to="/tasks/create" className="btn btn-primary"><IconPlus size={14} /> Add task</WorkspaceLink>,
+        search: <div className="to-task-search">
                         <IconSearch aria-hidden="true" className="h-4 w-4" />
                         <input
                             id="task-list-search"
@@ -350,40 +342,69 @@ const TaskListing = () => {
                             autoComplete="off"
                         />
                         {search && <button type="button" onClick={() => setSearch('')}>Clear</button>}
-                    </div>
-                        <SelectField aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
+                    </div>,
+        searching: !!search,
+        filters: <>
+            <div className="orbit-scope-tabs" role="group" aria-label="Filter by schedule">
+                {[
+                    { value: 'all', label: 'All tasks', count: taskData.length },
+                    { value: 'scheduled', label: 'Scheduled', count: taskData.filter((task: any) => task.segments?.length > 0).length },
+                    { value: 'unscheduled', label: 'Needs planning', count: taskData.filter((task: any) => !task.segments?.length).length },
+                ].map(scope => (
+                    <button key={scope.value} type="button" aria-pressed={scheduleFilter === scope.value} onClick={() => setScheduleFilter(scope.value)}>
+                        <Icon name={scope.value === 'all' ? 'list' : scope.value === 'scheduled' ? 'calendarCheck' : 'inbox'} size={16} />{scope.label}<strong>{scope.count}</strong>
+                    </button>
+                ))}
+                </div>
+            <SelectField aria-label="Filter by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
                             <option value="">All priorities</option>
                             {priorities.map(priority => <option key={priority} value={priority}>{priority.replace(/_/g, ' ')}</option>)}
                         </SelectField>
                         <SelectField aria-label="Filter by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
                             <option value="all">All statuses</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option>
                         </SelectField>
-                        <SelectField aria-label="Group tasks by" value={effectiveGroup ? groupBy : 'none'} onChange={event => {
-                            const next = event.target.value as typeof groupBy;
-                            if (next !== 'none' && manual) changeSort({ columnAccessor: 'first_scheduled', direction: 'asc' });
-                            setGroupBy(next);
-                        }}><option value="none">No grouping</option><option value="schedule">Group by schedule</option><option value="progress">Group by progress</option><option value="priority">Group by priority</option></SelectField>
-                        <SelectField aria-label="Sort tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={(event) => { const [columnAccessor, direction] = event.target.value.split(':'); changeSort({ columnAccessor, direction: direction as 'asc' | 'desc' }); }}>
+            <TaskRuleFilters rules={rules} mode={ruleMode} onChange={setRules} onModeChange={setRuleMode} showAssignee={false} />
+        </>,
+        filterCount: Number(!!priorityFilter) + Number(statusFilter !== 'all') + Number(scheduleFilter !== 'all') + rules.filter(rule => rule.value.trim()).length,
+        reset: resetFilters,
+        sorts: <>
+            <SelectField aria-label="Sort tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={(event) => { const [columnAccessor, direction] = event.target.value.split(':'); changeSort({ columnAccessor, direction: direction as 'asc' | 'desc' }); }}>
                             <option value="manual:asc">Manual order</option>
                             <option value="first_scheduled:asc">Schedule: earliest</option><option value="first_scheduled:desc">Schedule: latest</option><option value="task_name:asc">Name: A–Z</option><option value="task_name:desc">Name: Z–A</option><option value="hour:desc">Duration: longest</option><option value="hour:asc">Duration: shortest</option>
                         </SelectField>
                         {!manual && <SelectField aria-label="Then sort tasks by" value={secondarySort ? `${secondarySort.columnAccessor}:${secondarySort.direction}` : ''} onChange={event => { const [columnAccessor, direction] = event.target.value.split(':'); setSecondarySort(columnAccessor ? { columnAccessor, direction: direction as 'asc' | 'desc' } : null); }}><option value="">Then sort by…</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="hour:asc">Duration shortest</option><option value="hour:desc">Duration longest</option><option value="due_date:asc">Due date earliest</option><option value="due_date:desc">Due date latest</option><option value="priority:asc">Priority A–Z</option><option value="priority:desc">Priority Z–A</option></SelectField>}
-                </div>
-                <TaskRuleFilters rules={rules} mode={ruleMode} onChange={setRules} onModeChange={setRuleMode} showAssignee={false} />
-                <div className="orbit-table-tools task-saved-view-row"><TaskSavedViews layoutKey="personal-tasks" definition={{ search, schedule: scheduleFilter, priority: priorityFilter, status: statusFilter, sort: sortStatus.columnAccessor, direction: sortStatus.direction, ...(secondarySort ? { secondary_sort: secondarySort.columnAccessor, secondary_direction: secondarySort.direction } : {}), group_by: effectiveGroup ? groupBy : 'none', rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => {
+        </>,
+        views: <TaskSavedViews layoutKey="personal-tasks" definition={{ search, schedule: scheduleFilter, priority: priorityFilter, status: statusFilter, sort: sortStatus.columnAccessor, direction: sortStatus.direction, ...(secondarySort ? { secondary_sort: secondarySort.columnAccessor, secondary_direction: secondarySort.direction } : {}), group_by: effectiveGroup ? groupBy : 'none', rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => {
                     setSearch(saved.search || ''); setScheduleFilter(saved.schedule || 'all'); setPriorityFilter(saved.priority || ''); setStatusFilter(saved.status || 'all');
-                    const columnAccessor = saved.sort || 'manual'; setSortStatus({ columnAccessor, direction: saved.direction || 'asc' }); setSecondarySort(saved.secondary_sort ? { columnAccessor: saved.secondary_sort, direction: saved.secondary_direction || 'asc' } : null); setGroupBy(columnAccessor === 'manual' ? 'none' : saved.group_by === 'progress' || saved.group_by === 'priority' ? saved.group_by : saved.group_by === 'schedule' || saved.group ? 'schedule' : 'none'); setRules((saved.rules || []).filter(rule => rule.field !== 'assignee')); setRuleMode(saved.rule_mode || 'all'); setPage(1);
-                }} /></div>
+                    const columnAccessor = saved.sort || 'manual'; setSortStatus({ columnAccessor, direction: saved.direction || 'asc' }); setSecondarySort(saved.secondary_sort ? { columnAccessor: saved.secondary_sort, direction: saved.secondary_direction || 'asc' } : null); setGroupBy(columnAccessor === 'manual' ? 'none' : saved.group_by === 'progress' || saved.group_by === 'due_date' || saved.group_by === 'priority' ? saved.group_by : saved.group_by === 'schedule' || saved.group ? 'schedule' : 'none'); setRules((saved.rules || []).filter(rule => rule.field !== 'assignee')); setRuleMode(saved.rule_mode || 'all'); setPage(1);
+                }} />,
+        groups: ['progress', 'due_date', 'priority', 'schedule'],
+        group: effectiveGroup ? groupBy : 'none',
+        onGroup: key => {
+            if (key !== 'none' && manual) changeSort({ columnAccessor: 'first_scheduled', direction: 'asc' });
+            setGroupBy(key as typeof groupBy);
+        },
+    };
+
+    return (
+        <div className="orbit-page-stack task-workspace">
+            <PageHeading title="My tasks" description={null} />
+            {loadError && <LoadError message="Unable to load tasks." retry={getTask} />}
+            <TaskViewTabs scope="personal" view={view} select={selectView} list={<><listName.Glyph size={14} />{listName.title || 'List'}</>} />
+            <div className="orbit-open-list">
+                {((loadError && view === 'list') || view === 'board') && <TaskListToolbar tools={{ ...tools, groups: undefined, rename: undefined, title: view === 'board' ? 'Board' : 'List' }} />}
                 {view === 'list' && selectedRecords.length > 0 ? <div className="orbit-table-tools orbit-table-actions task-selection-toolbar">
                     <span className="orbit-table-count" aria-live="polite">{selectedRecords.length} selected</span>
                     <div className="orbit-page-actions">
                         <button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedRecords([])}>Clear selection</button>
                         <button type="button" className="listingTrashButton" onClick={() => setBulkOpen(true)}><IconTrashLines className="h-4 w-4" /> Move to recycle bin</button>
                     </div>
-                </div> : view === 'list' && initialRecords.length > 1 && <p className="task-order-hint"><Icon name="sliders" size={13} />{manual ? 'Drag handles to arrange your tasks. Your order is saved in this browser.' : 'Choose Manual order to rearrange tasks. Scheduling is not affected.'}</p>}
+                </div> : view === 'list' && manual && initialRecords.length > 1 && <p className="task-order-hint"><Icon name="sliders" size={13} />Drag handles to arrange your tasks. Your order is saved in this browser.</p>}
                 <TaskBulkReview open={bulkOpen && selectedRecords.length > 0} onClose={() => setBulkOpen(false)} items={selectedRecords.map((task: any) => ({ id: task.id, name: task.task_name || 'Untitled task', detail: task.segments?.length ? 'Scheduled' : 'Needs planning' }))} title="Review selected tasks" description="Choose how these tasks move to the recycle bin. This preview includes selections from every page." choices={[{ key: 'keep', label: 'Delete only', description: 'Keep other tasks at their current times.', danger: true }, { key: 'reflow', label: 'Delete & reflow', description: 'Move eligible later tasks earlier. The whole operation rolls back if a later task cannot fit.', danger: true }]} onAction={key => bulkDelete(key === 'reflow')} />
-                {!loadError && view === 'board' && <TaskBoard tasks={initialRecords.map((task: any) => ({ id: Number(task.id), task_name: task.task_name || 'Untitled task', stage: task.completed_at ? 'completed' : 'pending', priority: task.priority, due_date: task.due_date, href: `/tasks/edit/${task.id}` }))} stages={[{ id: 'pending', label: 'Pending' }, { id: 'completed', label: 'Completed' }]} busy={completingId !== null} onMove={async (task, target) => { const current = taskData.find(item => Number(item.id) === task.id); if (current && (target === 'completed') !== Boolean(current.completed_at)) await toggleCompletion(current); }} />}
-                {!loadError && view === 'list' && <TaskTable layoutKey="personal-tasks" taskHref={task => `/tasks/edit/${task.id}`}
+                {view === 'calendar' && <Calendar embedded />}
+                {view === 'knowledge' && <Knowledge endpoint="knowledge" />}
+                {!loadError && view === 'board' && <TaskBoard onAddTask={stage => navigate(workspaceDestination('/tasks/create', location), { state: { closePanelWithBack: true, taskGroup: { label: stage.label, by: 'progress' } } })} tasks={initialRecords.map((task: any) => ({ id: Number(task.id), task_name: task.task_name || 'Untitled task', description: task.description, stage: task.completed_at ? 'completed' : 'pending', priority: task.priority, due_date: task.due_date, href: `/tasks/edit/${task.id}` }))} stages={[{ id: 'pending', label: 'Pending' }, { id: 'completed', label: 'Completed' }]} busy={completingId !== null} onMove={async (task, target) => { const current = taskData.find(item => Number(item.id) === task.id); if (current && (target === 'completed') !== Boolean(current.completed_at)) await toggleCompletion(current); }} />}
+                {!loadError && view === 'list' && <TaskTable tools={tools} layoutKey="personal-tasks" taskHref={task => `/tasks/edit/${task.id}`}
                     onRename={async (task, name, expectedName) => { const result: any = await post(`task/${task.id}/rename`, { task_name: name, expected_name: expectedName }); if (result?.success) getTask(true); return { success: Boolean(result?.success), message: result?.message }; }}
                     contextActions={task => [
                         { label: 'Edit task', icon: Pencil, run: () => navigate(`/tasks/edit/${task.id}`) },
@@ -398,10 +419,16 @@ const TaskListing = () => {
                             records={recordsData}
                             allMatchingRecords={initialRecords}
                             fetching={loader}
-                            group={effectiveGroup ? taskGroup : undefined}
+                            group={effectiveGroup ? taskGroup : undefined} groupKey={groupBy}
+                            onAddTask={(label, task) => navigate(workspaceDestination('/tasks/create', location), {
+                                state: { closePanelWithBack: true, taskGroup: !label ? undefined : { dueDate: groupBy === 'due_date' ? task.due_date?.slice(0, 10) : undefined, label: groupBy === 'priority' ? label.charAt(0).toUpperCase() + label.slice(1) : label, by: groupBy, priority: groupBy === 'priority' ? task.priority : null } },
+                            })}
+                            fieldScope={{ onSaved: getTask }}
                             onMove={manual ? moveTask : undefined}
                             columns={[
-                                { accessor: 'task_name', title: 'Task', sortable: true, render: ({ id, task_name, description }: any) => <div className="to-task-identity"><Link to={'/tasks/edit/' + id}><strong>{task_name || 'Untitled task'}</strong></Link><div className="task-row-subtitle"><code>#{id}</code>{description && <span title={description}>{description}</span>}</div></div> },
+                                { accessor: 'task_name', title: 'Task', sortable: true, render: ({ id, task_name, description, subtask_ids }: any) => <div className="to-task-identity"><Link to={'/tasks/edit/' + id}><strong>{task_name || 'Untitled task'}</strong></Link><div className="task-row-subtitle"><code>#{id}</code>{description && <span title={description}>{description}</span>}</div>
+                                    <SubtaskLinks key={String(listName.expanded)} expanded={listName.expanded} ids={subtask_ids} tasks={taskLookup} path="/tasks/edit/:id" />
+                                </div> },
                                 { accessor: 'hour', title: 'Duration', sortable: true, render: ({ hour, total_allocated_minutes }: any) => <span className="to-task-duration-pill">{total_allocated_minutes != null ? formatDuration(Number(total_allocated_minutes)) : hour ? formatDuration(Math.round(Number(hour) * 60)) : '—'}</span> },
                                 { accessor: 'first_scheduled', title: 'Schedule', sortable: true, render: ({ segments, start_date, start_time, end_date, end_time }: any) => {
                                     const ordered = [...(segments || [])].sort((x: any, y: any) => (String(x.segment_date) + ' ' + String(x.start_time)).localeCompare(String(y.segment_date) + ' ' + String(y.start_time)));
@@ -416,12 +443,11 @@ const TaskListing = () => {
                                     return value ? <span className={'to-priority-pill' + tone}><i />{value.replace(/_/g, ' ')}</span> : <span className="to-table-muted">Not set</span>;
                                 } },
                                 { accessor: 'completion', title: 'Progress', sortable: false, render: (task: any) => {
-                                    const overdue = taskProgress(task, toYmd(new Date())) === 'overdue';
-                                    return <button type="button" className={'to-status-pill ' + (task.completed_at ? 'is-enabled' : overdue ? 'is-overdue' : 'is-disabled')} disabled={completingId === task.id} onClick={() => toggleCompletion(task)} aria-label={task.completed_at ? `Reopen ${task.task_name}` : `Complete ${task.task_name}`}><i />{task.completed_at ? 'Completed' : overdue ? 'Overdue' : 'Pending'}</button>;
+                                    const progress = progressLabel(task);
+                                    return <button type="button" className={'to-status-pill ' + (task.completed_at ? 'is-enabled' : progress === 'Overdue' ? 'is-overdue' : 'is-disabled')} disabled={completingId === task.id} onClick={() => toggleCompletion(task)} aria-label={task.completed_at ? `Reopen ${task.task_name}` : `Complete ${task.task_name}`}><i />{progress}</button>;
                                 } },
                                 { accessor: 'status', title: 'Scheduling', sortable: false, render: ({ status }: any) => status == null ? <span className="to-table-muted">—</span> : <span className={'to-status-pill ' + (Number(status) === 1 ? 'is-enabled' : 'is-disabled')}><i />{Number(status) === 1 ? t('enabled') : t('disabled')}</span> },
                                 ...customFields.map(field => ({ accessor: `custom_${field.id}`, title: field.name, render: (task: any) => <span className="task-custom-value" title={taskCustomText(task.custom_values?.[field.id], field.type)}>{taskCustomText(task.custom_values?.[field.id], field.type)}</span> })),
-                                { accessor: 'action', title: 'Actions', sortable: false, render: ({ id }: any) => id ? <div className="to-task-row-actions"><Tippy content={t('edit')}><Link to={'/tasks/edit/' + id} aria-label="Edit task" className="actionButton"><IconPencil className="w-4 h-4" /></Link></Tippy><Tippy content={t('delete')}><button type="button" onClick={() => deleteRow(id)} aria-label="Move task to recycle bin" className="actionButton is-delete"><IconTrashLines className="w-4 h-4" /></button></Tippy></div> : <span className="to-table-muted">—</span> },
                             ]}
 
                             totalRecords={initialRecords.length}

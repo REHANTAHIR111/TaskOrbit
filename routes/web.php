@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
+Route::get('/knowledge/connect/{provider}', [\App\Http\Controllers\CloudFilesController::class, 'connect'])
+    ->where('provider', 'google|microsoft|box|dropbox')->middleware('throttle:20,1');
+Route::get('/knowledge/callback/{provider}', [\App\Http\Controllers\CloudFilesController::class, 'callback'])
+    ->where('provider', 'microsoft|box|dropbox')->middleware('throttle:20,1');
 Route::get('/auth/social/providers', [SocialAuthController::class, 'providers']);
 Route::get('/auth/social/{provider}/redirect', [SocialAuthController::class, 'redirect'])
     ->where('provider', 'google|facebook')->middleware('throttle:20,1');

@@ -8,12 +8,17 @@
 .task-editor :is(.form-input, .form-textarea, .form-select) { width: 100%; }
 .task-editor .workspace-select { width: 100%; }
 .task-progress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.task-progress-field { display: grid; gap: 8px; min-width: 0; }.task-progress-field label { margin: 0; }.task-progress-field small { color: var(--to-muted); font-size: 12px; line-height: 1.4; }.task-progress-button { width: 100%; min-height: 48px; justify-content: center; }
+.task-progress-field { display: grid; gap: 8px; min-width: 0; }.task-progress-field label { margin: 0; }.task-progress-field small { color: var(--to-muted); font-size: 12px; line-height: 1.4; }.task-progress-button { width: 100%; min-height: var(--to-control-height); justify-content: center; }
 .task-scheduling-mode { display: grid; gap: 8px; margin-top: 16px; }
 .editor-back { display: inline-flex; align-items: center; gap: 6px; width: max-content; color: var(--to-brand); font-weight: 650; }
 .editor-back svg { transform: rotate(180deg); }
 .editor-back:hover { text-decoration: underline; }
 .editor-muted { color: var(--to-muted); }
+.task-editor .task-schedule-help { margin: 0; font-size: var(--to-control-size); line-height: 1.5; }
+.task-edit-panel .task-editor .orbit-editor-grid:has(.task-recurrence-status) { row-gap: 0; }
+.task-editor .orbit-editor-grid:has(.task-recurrence-status) .orbit-editor-aside > .orbit-form-section:last-child > .orbit-form-fields {
+    padding-block-end: 12px;
+}
 .task-editor-edit .orbit-segment-list { max-height: 220px; overflow-y: auto; }
 .task-editor-edit .orbit-editor-aside { position: static; }
 .task-editor label { display: block; color: var(--to-ink); font-weight: 620; }

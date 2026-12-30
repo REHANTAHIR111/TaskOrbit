@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, X, Check, FileUp, LayoutTemplate, SlidersHorizontal } from 'lucide-react';
+import { Plus, X, Check, FileUp, LayoutTemplate, SlidersHorizontal } from './Icons';
 import SelectField from './SelectField';
 import { post } from '../pages/api/ApiCalls';
 import type { AdvancedValues, TaskTemplate, TaskField } from './TaskAdvanced';

@@ -71,7 +71,7 @@ class WorkspaceNotificationController extends Controller
             abort_unless($invite, 404, 'Invitation expired or already handled.');
             if ($choice === 'accept') {
                 abort_if(DB::table('workspace_memberships')->where('workspace_id', $row->workspace_id)->where('user_id', $actor)->where('status', 'active')->exists(), 422, 'You already belong to this workspace.');
-                DB::table('workspace_memberships')->updateOrInsert(['workspace_id' => $row->workspace_id, 'user_id' => $actor], ['role' => 'member', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('workspace_memberships')->updateOrInsert(['workspace_id' => $row->workspace_id, 'user_id' => $actor], ['role' => 'member', 'invite_team_id' => $invite->invite_team_id, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
             }
             DB::table('workspace_invitations')->where('id', $invite->id)->update(['used_at' => now(), 'used_by' => $actor]);
             DB::table('workspace_notifications')->where('id', $row->id)->update(['read_at' => now(), 'updated_at' => now()]);

@@ -43,7 +43,7 @@ class TaskSavedViewController extends Controller
             'definition.secondary_sort' => ['sometimes', Rule::in(['id', 'state', 'assignee', 'task_name', 'due_date', 'priority', 'hour', 'estimated_minutes'])],
             'definition.secondary_direction' => ['sometimes', Rule::in(['asc', 'desc'])],
             'definition.group' => 'sometimes|boolean',
-            'definition.group_by' => ['sometimes', Rule::in(['none', 'schedule', 'progress', 'priority', 'assignee'])],
+            'definition.group_by' => ['sometimes', Rule::in(['none', 'schedule', 'progress', 'priority', 'assignee', 'due_date'])],
             'definition.rule_mode' => ['sometimes', Rule::in(['all', 'any'])],
             'definition.rules' => 'sometimes|array|max:8',
             'definition.rules.*' => 'required|array:field,operator,value',

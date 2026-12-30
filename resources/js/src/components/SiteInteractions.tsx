@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { RouterProviderProps } from 'react-router-dom';
-import { Building2, CalendarDays, Clock3, Copy, ExternalLink, ListTodo, LogIn, Pencil, Plus, RefreshCw, Scissors, ClipboardPaste, TextSelect, UserPlus, KeyRound } from 'lucide-react';
+import { Building2, CalendarDays, Clock3, Copy, ExternalLink, ListTodo, LogIn, Pencil, Plus, RefreshCw, Scissors, ClipboardPaste, TextSelect, UserPlus, KeyRound } from './Icons';
 import { useContextMenu, handledContextEvents, type ContextAction } from './ContextMenu';
 import { workspaceDestination } from './WorkspaceLink';
 

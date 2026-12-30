@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Storage;
 
 class TaskAttachmentController extends Controller
 {
+    // Fileinfo can report an audio-only WebM or MP4 as its container type.
+    private const FILE_RULE = 'required|file|max:10240|mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx,mp3,mpga,wav,ogg,oga,webm,aac,flac,m4a,mp4';
+
     private function authorizeTask(Request $request, int $task, WorkspaceTaskAccess $access): void
     {
         app(\App\Services\TaskDetails::class)->authorize($task, (int) $request->user()->id, !$request->isMethodSafe());
@@ -24,7 +27,7 @@ class TaskAttachmentController extends Controller
 
     public function store(Request $request, int $task, WorkspaceTaskAccess $access)
     {
-        $data = $request->validate(['file' => 'required|file|max:10240|mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx']);
+        $data = $request->validate(['file' => self::FILE_RULE]);
         return DB::transaction(function () use ($request, $task, $access, $data) {
             $workspace = DB::table('workspace_task_assignments')->where('task_id', $task)->value('workspace_id');
             if ($workspace) DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->firstOrFail();
@@ -65,7 +68,7 @@ class TaskAttachmentController extends Controller
 
     public function replace(Request $request, int $task, int $attachment, WorkspaceTaskAccess $access)
     {
-        $data = $request->validate(['file' => 'required|file|max:10240|mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,xls,xlsx']);
+        $data = $request->validate(['file' => self::FILE_RULE]);
         return DB::transaction(function () use ($request, $task, $attachment, $access, $data) {
             $workspace = DB::table('workspace_task_assignments')->where('task_id', $task)->value('workspace_id');
             if ($workspace) DB::table('workspaces')->where('id', $workspace)->lockForUpdate()->firstOrFail();

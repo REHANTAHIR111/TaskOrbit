@@ -1,10 +1,10 @@
-.workspace-drawer { position: fixed; z-index: 120; inset: 0; }
+.workspace-drawer { position: fixed; z-index: 120; inset: 0; overflow: clip; }
 .workspace-drawer-backdrop { position: absolute; inset: 0; background: var(--to-veil); animation: drawer-fade 150ms ease-out; }
-.workspace-drawer-panel { position: absolute; inset: 12px 12px 12px auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(calc(100% - 24px), 610px); overflow: hidden; border: 1px solid var(--to-glass-edge); border-radius: var(--to-radius-lg); background: var(--to-overlay); color: var(--to-text); box-shadow: var(--to-shadow-pop); backdrop-filter: blur(22px) saturate(120%); animation: drawer-enter 200ms ease-out; }
+.workspace-drawer-panel { position: absolute; inset: 0 0 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(100%, 610px); overflow: hidden; border-inline-start: 1px solid var(--to-line); background: var(--to-overlay); color: var(--to-text); box-shadow: var(--to-shadow-pop); animation: drawer-enter 200ms ease-out; }
 .workspace-drawer-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 21px; border-block-end: 1px solid var(--to-line); }
 .workspace-drawer-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .workspace-drawer-heading-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--to-glass-edge); border-radius: 11px; background: var(--to-brand-soft); color: var(--to-brand); }
-.workspace-drawer-header h2 { margin: 0; font-size: 20px; font-weight: 720; line-height: 1.15; letter-spacing: -.03em; }
+.workspace-drawer-header h2 { margin: 0; font-size: 17px; font-weight: 720; line-height: 1.15; letter-spacing: -.03em; }
 .workspace-drawer-header .orbit-icon-button { width: 34px; height: 34px; }
 .workspace-drawer-body { min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .drawer-form { display: flex; flex-direction: column; min-height: 100%; }
@@ -19,8 +19,10 @@
 .workspace-drawer-panel .orbit-field-grid { gap: 12px; }
 .workspace-drawer-panel .drawer-toggle { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--to-text); cursor: pointer; }
 /* This checkbox controls a setting toggle; style only this specific control as a switch. */
-.drawer-toggle input { appearance: none; position: relative; width: 38px; height: 22px; margin: 0; flex: none; border: 1px solid var(--to-line-strong); border-radius: 20px; background: var(--to-panel-3); background-image: radial-gradient(circle 7px at 10px 50%, var(--to-muted) 99%, transparent 100%); transition: background-color 150ms, border-color 150ms; cursor: pointer; }
-.drawer-toggle input:checked { border-color: var(--to-brand); background-color: var(--to-brand-soft); background-image: radial-gradient(circle 7px at 28px 50%, var(--to-brand) 99%, transparent 100%); }
+.drawer-toggle input { appearance: none; display: grid; align-items: center; width: 30px; height: 17px; margin: 0; padding: 2px; flex: none; border: 1px solid var(--to-line-strong); border-radius: 20px; background: var(--to-panel-3); cursor: pointer; }
+.drawer-toggle input::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--to-muted); }
+.drawer-toggle input:checked { background: var(--to-brand); border-color: var(--to-brand); }
+.drawer-toggle input:checked::after { justify-self: end; background: var(--to-panel); }
 .drawer-toggle input:focus-visible { outline: 2px solid var(--to-brand-soft); outline-offset: 2px; }
 .drawer-toggle input:disabled { opacity: .65; cursor: not-allowed; }
 .drawer-toggle span { display: grid; gap: 2px; }
@@ -50,20 +52,17 @@ small.drawer-error { display: block; margin-top: 4px; }
 @media (max-width: 640px) { .workspace-drawer-panel:is(.task-edit-panel, .task-create-panel, .team-create-panel) { inset: 0; width: 100%; border-radius: 0; } }
 
 .task-modal-header-actions { display: flex; align-items: center; gap: 5px; }
-.workspace-drawer-panel.is-maximized { position: absolute; inset: 0; width: 100%; height: 100dvh; max-width: none; border-radius: 0; }
+.workspace-drawer-panel.is-maximized { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border-radius: 0; }
 .task-edit-panel { grid-template-rows: auto minmax(0,1fr) auto; }
 .task-edit-actions-host { min-width: 0; background: var(--to-overlay); border-top: 1px solid var(--to-line); }
 .task-edit-actions-host:empty { display: none; }
 .task-edit-actions-host .task-editor-footer { position: static; inset: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 13px 21px; background: transparent; }
 .task-edit-panel .task-editor .orbit-form-section > header h2, .task-create-panel .orbit-form-section > header h2 { font-size: 13px; }
-.task-edit-panel .orbit-field-grid:has(#name), .task-create-panel .orbit-field-grid:has(#create-name) { grid-template-columns: minmax(0,1fr); }
 .task-edit-panel .orbit-form-section { border: 0; }
 .task-edit-panel .orbit-form-section + .orbit-form-section { border-top: 1px solid var(--to-line); }
 .task-edit-panel .orbit-editor-main, .task-edit-panel .orbit-editor-aside { display: block; }
-@media (min-width: 1000px) { .workspace-drawer-panel.is-maximized .task-editor, .workspace-drawer-panel.is-maximized .drawer-form > .workspace-drawer-body { width: min(100%, 1100px); margin-inline: auto; } }
-
-.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea) { font-size: 13px; padding: 9px 11px; }
-.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .workspace-select__control { min-height: 38px; font-size: 13px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) :is(.form-input,.form-textarea) { font-size: var(--to-control-size); padding: 6px 10px; }
+.workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .workspace-select__control { min-height: var(--to-control-height); font-size: var(--to-control-size); }
 .workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .workspace-select__value-container { padding-block: 2px; }
 
 .task-modal-header-actions .task-inline-toolbar { padding: 0; }
@@ -85,10 +84,75 @@ small.drawer-error { display: block; margin-top: 4px; }
 .workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .form-input[aria-invalid=true] { border-color: var(--to-red); }
 @media (max-width: 560px) { .task-edit-panel .orbit-field-grid.task-core-fields, .workspace-drawer-panel:is(.task-edit-panel,.task-create-panel,.team-create-panel) .orbit-field-grid { grid-template-columns: minmax(0,1fr); } }
 
+/* Use the panel width, which excludes the desktop rail. Restoring keeps the same mounted inputs. */
+.task-field-row, .task-section-pairs { display: contents; }
+.team-create-panel .team-create-body { grid-auto-rows: max-content; }
+.workspace-drawer-panel.is-maximized { container: task-modal / inline-size; box-shadow: none; }
+.is-maximized .task-editor { width: 100%; max-width: none; }
+.is-maximized .orbit-editor-aside { position: static; }
+.is-maximized .team-create-body { grid-template-columns: minmax(0, 1fr); }
+.is-maximized .task-field-row > *, .is-maximized .team-create-body > * { min-width: 0; }
+.is-maximized .team-create-body .team-form-grid { gap: 16px; }
+.is-maximized .task-editor .orbit-editor-grid { gap: 0; }
+.is-maximized .task-editor .orbit-editor-aside { border-top: 1px solid var(--to-line); }
+.is-maximized .task-progress-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.is-maximized .task-progress-field:only-child .task-progress-button { width: fit-content; }
+.is-maximized .task-field-row .task-scheduling-mode { display: block; margin: 0; }
+.is-maximized .task-field-row .editor-muted { display: block; margin-block-start: 6px; }
+.is-maximized .task-detail-section .advanced-custom-grid > label { align-content: start; margin: 0; }
+
+@container task-modal (min-width: 600px) {
+    .is-maximized .task-field-row, .is-maximized .task-section-pairs, .is-maximized .task-detail-section .advanced-custom-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+    }
+    .is-maximized .task-section-pairs { row-gap: 0; }
+    .is-maximized .task-section-pairs .advanced-help { min-height: 3lh; }
+    .is-maximized .task-field-row > :is(.team-form-grid, .orbit-field-grid) { display: contents; }
+    .is-maximized .task-detail-section .advanced-custom-grid > label:only-child { grid-column: 1 / -1; }
+    .is-maximized :is(.team-create-body, .task-field-row, .task-progress-grid, .task-core-fields) label {
+        margin: 0;
+        line-height: 18px;
+    }
+    .is-maximized .task-field-row div:not(.assignee-picker-heading, .team-form-grid) > label:first-child { margin-block-end: 7px; }
+    .is-maximized .team-create-body :is(.task-field-row, .team-form-grid) label > :is(.form-input, .workspace-select, .orbit-date-field) { margin-block-start: 7px; }
+    .is-maximized .team-create-body .assignee-picker .workspace-select { margin: 0; }
+    .is-maximized .team-create-body .orbit-date-field > .form-input { margin-block-start: 0; }
+    .is-maximized .assignee-picker-heading { min-height: 18px; }
+    .is-maximized .assignee-picker-heading label { margin: 0; }
+    .is-maximized .task-progress-grid, .is-maximized .task-progress-field { align-content: start; }
+    .is-maximized .task-progress-field { gap: 7px; }
+    .is-maximized .task-progress-button, .workspace-drawer-panel.is-maximized :is(.workspace-select__control, .react-select__control) { min-height: var(--to-control-height); }
+}
+
+@container task-modal (min-width: 600px) and (max-width: 819px) {
+    .is-maximized .task-field-trio > :first-child:not(.orbit-field-grid, .team-form-grid),
+    .is-maximized .task-field-trio > :last-child:not(.orbit-field-grid, .team-form-grid),
+    .is-maximized .task-field-row:has(.task-reflow-mode) > :last-child { grid-column: 1 / -1; }
+}
+
+@container task-modal (min-width: 820px) {
+    .is-maximized .task-field-trio, .is-maximized .task-field-row:has(.task-reflow-mode),
+    .is-maximized .task-detail-section .advanced-custom-grid:has(> label:nth-child(3)):not(:has(> label:nth-child(4):last-child)) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .is-maximized .task-core-fields.orbit-field-grid { grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)); }
+    .is-maximized .task-core-fields > .task-title-field { grid-column: auto; }
+}
+
 /* Headless UI keeps the dialog mounted during exit so the whole drawer can leave smoothly. */
 .workspace-drawer .workspace-drawer-backdrop { animation: none; opacity: 1; transition: opacity 210ms ease; }
-.workspace-drawer .workspace-drawer-panel { animation: none; opacity: 1; transform: translateX(0); transition: opacity 230ms ease, transform 230ms cubic-bezier(.2,.8,.2,1), width 260ms ease, inset 260ms ease, border-radius 260ms ease; }
+.workspace-drawer .workspace-drawer-panel { animation: none; opacity: 1; transform: translateX(0); transition: opacity 230ms ease, transform 230ms cubic-bezier(.2,.8,.2,1); }
 .workspace-drawer[data-closed] .workspace-drawer-backdrop { opacity: 0; }
 .workspace-drawer[data-closed] .workspace-drawer-panel { opacity: 0; transform: translateX(28px); }
 @starting-style { .workspace-drawer .workspace-drawer-backdrop { opacity: 0; } .workspace-drawer .workspace-drawer-panel { opacity: 0; transform: translateX(28px); } }
 @media (prefers-reduced-motion: reduce) { .workspace-drawer .workspace-drawer-backdrop, .workspace-drawer .workspace-drawer-panel { transition: none; } }
+
+@media (min-width: 1024px) {
+    .workspace-drawer:has(.task-edit-panel:not(.is-maximized)) { top: 50px; }
+    .workspace-drawer:has(.task-edit-panel:not(.is-maximized)) .workspace-drawer-backdrop { background: transparent; }
+    .workspace-drawer .workspace-drawer-panel.task-edit-panel:not(.is-maximized) { width: min(720px, max(52vw, 570px)); border-inline-start: 1px solid var(--to-line-strong); box-shadow: -6px 0 20px #0001; }
+    .workspace-drawer-panel.task-edit-panel .workspace-drawer-header { padding: 9px 16px; }
+}

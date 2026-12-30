@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Plus, SlidersHorizontal, X } from './Icons';
 import DateField from './DateField';
 import SelectField from './SelectField';
 import './TaskRuleFilters.css';
@@ -31,10 +31,19 @@ export default function TaskRuleFilters({ rules, mode, onChange, onModeChange, s
     const change = (index: number, update: Partial<TaskRule>) => onChange(rules.map((rule, position) => position === index ? { ...rule, ...update } : rule));
     const availableFields = showAssignee ? fields : fields.filter(field => field.id !== 'assignee');
     return <div className="task-rule-filters">
-        <div className="task-rule-header"><span><SlidersHorizontal size={16} /> Advanced filters</span>{rules.length > 1 && <SelectField aria-label="Match filter rules" value={mode} onChange={event => onModeChange(event.target.value as TaskRuleMode)}><option value="all">Match all (AND)</option><option value="any">Match any (OR)</option></SelectField>}<button type="button" className="btn btn-outline-secondary" disabled={rules.length >= 8} onClick={() => onChange([...rules, { field: 'name', operator: 'contains', value: '' }])}><Plus size={14} /> Add filter</button></div>
+        <div className="task-rule-header"><div className="task-rule-title">
+            <SlidersHorizontal size={18} />
+            <div><strong>Advanced filters</strong><small>{rules.length ? 'Choose a field, a condition and a value.' : 'Add a condition to narrow the task list.'}</small></div>
+        </div>{rules.length > 1 && <SelectField aria-label="Match filter rules" value={mode} onChange={event => onModeChange(event.target.value as TaskRuleMode)}><option value="all">Match all (AND)</option><option value="any">Match any (OR)</option></SelectField>}<button type="button" className="btn btn-outline-secondary" disabled={rules.length >= 8} onClick={() => onChange([...rules, { field: 'name', operator: 'contains', value: '' }])}><Plus size={14} /> Add filter</button></div>
         {rules.length > 0 && <div className="task-rule-list">{rules.map((rule, index) => <div className="task-rule-row" key={index}>
+            <span className="task-rule-index" aria-hidden="true">{index + 1}</span>
             <SelectField aria-label={`Filter ${index + 1} field`} value={rule.field} onChange={event => { const field = event.target.value as TaskRule['field']; change(index, { field, operator: field === 'due_date' ? 'equals' : field === 'progress' ? 'equals' : 'contains', value: '' }); }}>{availableFields.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}</SelectField>
-            <SelectField aria-label={`Filter ${index + 1} operator`} value={rule.operator} onChange={event => change(index, { operator: event.target.value as TaskRule['operator'] })}>{rule.field === 'due_date' ? <><option value="equals">On</option><option value="before">Before</option><option value="after">After</option></> : rule.field === 'progress' ? <option value="equals">Is</option> : <><option value="contains">Contains</option><option value="equals">Is</option></>}</SelectField>
+            <SelectField aria-label={`Filter ${index + 1} operator`} value={rule.operator} onChange={event => change(index, { operator: event.target.value as TaskRule['operator'] })}>
+                {rule.field !== 'due_date' && rule.field !== 'progress' && <option value="contains">Contains</option>}
+                <option value="equals">{rule.field === 'due_date' ? 'On' : 'Is'}</option>
+                {rule.field === 'due_date' && <option value="before">Before</option>}
+                {rule.field === 'due_date' && <option value="after">After</option>}
+            </SelectField>
             {rule.field === 'progress' ? <SelectField aria-label={`Filter ${index + 1} value`} value={rule.value} onChange={event => change(index, { value: event.target.value })}><option value="">Choose progress</option><option value="pending">Pending</option><option value="completed">Completed</option></SelectField> : rule.field === 'due_date' ? <DateField className="form-input" aria-label={`Filter ${index + 1} value`} value={rule.value} onChange={event => change(index, { value: event.target.value })} /> : <input className="form-input" aria-label={`Filter ${index + 1} value`} type="text" maxLength={120} value={rule.value} onChange={event => change(index, { value: event.target.value })} placeholder={rule.field === 'assignee' ? 'Name' : rule.field === 'priority' ? 'e.g. high' : 'Enter a value'} />}
             <button type="button" className="orbit-icon-button" aria-label={`Remove filter ${index + 1}`} onClick={() => onChange(rules.filter((_, position) => position !== index))}><X size={16} /></button>
         </div>)}</div>}

@@ -1,11 +1,26 @@
+import TaskListToolbar, { type ListTools } from './TaskListToolbar';
+import TaskColumnEditor, { type FieldScope } from './TaskColumnEditor';
 import { useContextMenu, type ContextAction } from './ContextMenu';
-import { Check, CheckSquare, Columns3, Eye, LoaderCircle, Maximize2, Pencil, Square, X } from 'lucide-react';
-import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import { Plus, ArrowDown, ArrowUp, ChevronDown, Clock3, Layers, Check, CheckSquare, Columns3, Eye, LoaderCircle, Maximize2, Pencil, Square, X } from './Icons';
+import { Dialog, DialogPanel, DialogTitle, Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
 import { Link } from 'react-router-dom';
 import SelectField from './SelectField';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '../pages/dashboard/DashboardIcons';
 import './TaskTable.css';
+
+const groupSequence: Record<string, string[]> = {
+    progress: ['Overdue', 'Backlog', 'Pending', 'Assigned', 'In progress', 'Blocked', 'Ready for QA', 'In review', 'Changes requested', 'Approved', 'Completed'],
+    priority: ['urgent', 'high', 'medium', 'low', 'No priority'],
+};
+export function compareTaskGroups(group: string, left: string, right: string) {
+    const labels = groupSequence[group];
+    const rank = (value: string) => {
+        const index = labels?.indexOf(value) ?? -1;
+        return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    return rank(left) - rank(right) || left.localeCompare(right);
+}
 
 export type TaskSort = { columnAccessor: string; direction: 'asc' | 'desc' };
 export const taskCustomText = (value: unknown, type: string): string => type === 'checkbox' ? value === true ? 'Yes' : value === false ? 'No' : '—' : value === null || value === undefined || value === '' ? '—' : String(value);
@@ -16,6 +31,7 @@ type MovePosition = 'before' | 'after';
 type TableLayout = { hidden: string[]; order: string[]; compact: boolean; pinned: boolean; pinnedAssignee: boolean; widths: Record<string, number> };
 
 type TaskTableProps<T> = {
+    tools?: ListTools;
     columns: Column<T>[];
     records: T[];
     allMatchingRecords?: T[];
@@ -33,17 +49,20 @@ type TaskTableProps<T> = {
     noRecordsText: string;
     emptyAction?: ReactNode;
     group?: (record: T) => string;
+    groupKey?: string;
     contextActions?: (record: T) => ContextAction[];
     onMove?: (source: RowId, target: RowId, position: MovePosition) => void;
     layoutKey?: string;
+    fieldScope?: FieldScope;
+    onAddTask?: (label: string, sample: T) => void;
     taskHref?: (record: T) => string;
     onRename?: (record: T, name: string, expectedName: string) => Promise<{ success: boolean; message?: string }>;
     canRename?: (record: T) => boolean;
 };
 
 export default function TaskTable<T extends { id: number | string; task_name?: string }>({
-    columns, records, allMatchingRecords, selectedRecords, onSelectedRecordsChange, sortStatus, onSortStatusChange, page, recordsPerPage, totalRecords,
-    onPageChange, recordsPerPageOptions, onRecordsPerPageChange, fetching, noRecordsText, emptyAction, group, onMove, contextActions, layoutKey, taskHref, onRename, canRename,
+    tools, columns: sourceColumns, records, allMatchingRecords, selectedRecords, onSelectedRecordsChange, sortStatus, onSortStatusChange, page, recordsPerPage, totalRecords,
+    onPageChange, recordsPerPageOptions, onRecordsPerPageChange, fetching, noRecordsText, emptyAction, group, groupKey, onAddTask, fieldScope, onMove, contextActions, layoutKey, taskHref, onRename, canRename,
 }: TaskTableProps<T>) {
     const context = useContextMenu();
     const [dragged, setDragged] = useState<RowId>();
@@ -55,6 +74,15 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
     const [rename, setRename] = useState<{ id: RowId; original: string; value: string; error: string; saving: boolean } | null>(null);
     useEffect(() => { if (preview && !records.some(record => record.id === preview.id)) setPreview(null); }, [records, preview]);
     useEffect(() => { if (rename && !records.some(record => record.id === rename.id)) setRename(null); }, [records, rename]);
+    const labelsKey = `taskorbit:column-labels:${localStorage.getItem('user_id') || 'guest'}:${layoutKey}:${fieldScope?.workspace || ''}:${fieldScope?.team || ''}`;
+    const [editor, setEditor] = useState<string | null>(null);
+    const [labelRevision, setLabelRevision] = useState(0);
+    const aliases = useMemo<Record<string, string>>(() => {
+        try { return JSON.parse(localStorage.getItem(labelsKey) || '{}') || {}; } catch { return {}; }
+    }, [labelsKey, labelRevision]);
+    useEffect(() => { setEditor(null); }, [labelsKey]);
+    const columns = sourceColumns.map(column => typeof aliases[column.accessor] === 'string' ? { ...column, title: aliases[column.accessor] } : column);
+    const labels = Object.fromEntries(columns.filter(column => typeof column.title === 'string').map(column => [column.accessor, String(column.title)]));
     const [layout, setLayout] = useState<TableLayout>(() => {
         if (!layoutKey) return { hidden: [], order: [], compact: false, pinned: false, pinnedAssignee: false, widths: {} };
         try {
@@ -149,12 +177,18 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
         <button type="button" aria-label="Cancel task rename" onClick={() => setRename(null)}><X size={15} /></button>
         {rename.original !== record.task_name && <span role="status">Task changed elsewhere. <button type="button" onClick={() => setRename({ ...rename, original: record.task_name || '', value: record.task_name || '', error: '' })}>Reload name</button></span>}
         {rename.error && <span role="alert">{rename.error}</span>}
-    </form> : <div className="task-table-identity-cell">{identity?.render(record, index) ?? record.task_name}{onRename && (canRename?.(record) ?? true) && <button type="button" className="task-table-preview-trigger" aria-label={`Rename ${record.task_name || 'task'}`} data-orbit-tooltip="Rename inline" onClick={() => startRename(record)}><Pencil size={15} /></button>}{taskHref && <button type="button" className="task-table-preview-trigger" aria-label={`Quick preview ${record.task_name || 'task'}`} data-orbit-tooltip="Quick preview" onClick={() => setPreview(record)}><Eye size={16} /></button>}</div>;
+    </form> : <div className="task-table-identity-cell">{identity?.render(record, index) ?? record.task_name}</div>;
     const details = visibleColumns.filter(column => column !== identity && column !== actions);
     const toggleRecord = (record: T) => onSelectedRecordsChange(selected.has(record.id)
         ? selectedRecords.filter(item => item.id !== record.id)
         : [...selectedRecords, record]);
     const rowContext = (record: T) => ({
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+            if (!taskHref || event.defaultPrevented || event.button !== 0 || window.getSelection()?.toString()) return;
+            const target = event.target as Element;
+            if (!event.currentTarget.contains(target) || target.closest('a,button,input,label,select,textarea,form,[role="button"],[contenteditable]')) return;
+            event.currentTarget.querySelector<HTMLElement>('.task-table-identity-cell a, .task-table-identity-cell .team-task-link')?.click();
+        },
         tabIndex: 0,
         'aria-label': record.task_name || `Task ${record.id}`,
         'aria-keyshortcuts': 'Enter Space P F2',
@@ -180,6 +214,8 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
         ? selectedRecords.filter(record => !pageIds.has(record.id))
         : [...selectedRecords, ...records.filter(record => !selected.has(record.id))]);
     const selectAllMatching = () => onSelectedRecordsChange([...selectedRecords, ...(allMatchingRecords || []).filter(record => !selected.has(record.id))]);
+    const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+    useEffect(() => { setCollapsedGroups(new Set()); }, [groupKey, layoutKey, page]);
     const rowsByGroup = new Map<string, T[]>();
     for (const record of records) {
         const key = group?.(record) ?? '';
@@ -187,12 +223,24 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
         rows.push(record);
         rowsByGroup.set(key, rows);
     }
-    const groupSummary = (rows: T[]) => {
+    const addTaskRow = (label: string, sample: T) => <button className="task-group-add" type="button" aria-label={label ? `Add task to ${label}` : 'Add task'} onClick={() => onAddTask?.(label, sample)}><Plus size={14} /> Add task</button>;
+    const groupHeading = (label: string, rows: T[]) => {
         const minutes = rows.reduce((total, record) => {
             const task = record as T & { estimated_minutes?: number; hour?: number };
             return total + (Number(task.estimated_minutes) || Number(task.hour) * 60 || 0);
         }, 0);
-        return `${rows.length} ${rows.length === 1 ? 'task' : 'tasks'} on this page · ${Math.round(minutes / 60 * 100) / 100}h`;
+        return <button type="button" className="task-group-heading" data-group={label.toLowerCase()} aria-expanded={!collapsedGroups.has(label)}
+            onClick={() => setCollapsedGroups(current => {
+                const next = new Set(current);
+                if (next.has(label)) next.delete(label);
+                else next.add(label);
+                return next;
+            })}>
+            <ChevronDown size={15} aria-hidden="true" />
+            <span className="task-group-label">{groupKey === 'priority' ? label.charAt(0).toUpperCase() + label.slice(1) : label}</span>
+            <span className="task-group-count" title="Tasks on this page">{rows.length}</span>
+            <span className="task-table-group-total" title="Duration on this page"><Clock3 size={13} />{Math.round(minutes / 60 * 100) / 100}h</span>
+        </button>;
     };
     const emptyState = (
         <div className="task-table-message" role="status">
@@ -280,17 +328,43 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
         </button>
     );
 
+    const columnSettings = <>
+        <details className="task-column-names"><summary>Rename columns</summary>
+            {Object.entries(labels).map(([accessor, title]) => <button type="button" key={accessor} onClick={() => setEditor(accessor)}><Pencil size={12} /> {title}</button>)}
+        </details>
+        <strong>Visible columns</strong>
+        {optionalColumns.map((column, index) => <div className="task-table-layout-row" key={column.accessor}><label><input type="checkbox" checked={!layout.hidden.includes(column.accessor)} onChange={() => updateLayout({ ...layout, hidden: layout.hidden.includes(column.accessor) ? layout.hidden.filter(value => value !== column.accessor) : [...layout.hidden, column.accessor] })} />{column.title}</label><button type="button" aria-label={`Move ${column.accessor} up`} disabled={index === 0} onClick={() => { const order = optionalColumns.map(item => item.accessor); [order[index - 1], order[index]] = [order[index], order[index - 1]]; updateLayout({ ...layout, order }); }}><ArrowUp size={13} /></button><button type="button" aria-label={`Move ${column.accessor} down`} disabled={index === optionalColumns.length - 1} onClick={() => { const order = optionalColumns.map(item => item.accessor); [order[index + 1], order[index]] = [order[index], order[index + 1]]; updateLayout({ ...layout, order }); }}><ArrowDown size={13} /></button></div>)}
+        <label className="task-table-layout-density"><input type="checkbox" checked={layout.compact} onChange={() => updateLayout({ ...layout, compact: !layout.compact })} />Compact rows</label>
+        <label><input type="checkbox" checked={layout.pinned || layout.pinnedAssignee} disabled={layout.pinnedAssignee} onChange={() => updateLayout({ ...layout, pinned: !layout.pinned })} />Pin task column</label>
+        {hasAssigneeColumn && <label><input type="checkbox" checked={layout.pinnedAssignee} onChange={() => updateLayout({ ...layout, pinned: !layout.pinnedAssignee, pinnedAssignee: !layout.pinnedAssignee })} />Pin assignee column</label>}
+    </>;
+    const addColumn = <>{(fieldScope || optionalColumns.some(column => layout.hidden.includes(column.accessor))) && <button className="task-columns-trigger task-column-add" type="button" onClick={() => setEditor('')}><Plus size={14} /> Add column</button>}</>;
     return (
-        <div className="task-table" aria-busy={fetching} data-reorder={Boolean(onMove)} data-pin={layout.pinned || layout.pinnedAssignee} data-pin-assignee={layout.pinnedAssignee && hasAssigneeColumn} data-density={layout.compact ? 'compact' : 'comfortable'} style={{ '--task-assignee-left': `${(onMove ? 72 : 38) + identityWidth}px` } as CSSProperties}>
+        <div className="task-table" data-list-tools={!!tools} data-grouped={Boolean(group)} data-resized={Object.keys(layout.widths).length > 0} aria-busy={fetching} data-reorder={Boolean(onMove)} data-pin={layout.pinned || layout.pinnedAssignee} data-pin-assignee={layout.pinnedAssignee && hasAssigneeColumn} data-density={layout.compact ? 'compact' : 'comfortable'} style={{ '--task-assignee-left': `${(onMove ? 72 : 38) + identityWidth}px` } as CSSProperties}>
             <span className="sr-only" role="status">{announcement}</span>
             {onMove && <span className="sr-only" id={reorderHelp}>Drag the handle to move a task. With keyboard focus on the handle, use the Up and Down arrow keys. Order is saved on this browser.</span>}
-            {layoutKey && <details className="task-table-layout"><summary><Columns3 size={15} aria-hidden="true" /> Columns &amp; density</summary><div className="task-table-layout-menu">
-                <strong>Visible columns</strong>
-                {optionalColumns.map((column, index) => <div className="task-table-layout-row" key={column.accessor}><label><input type="checkbox" checked={!layout.hidden.includes(column.accessor)} onChange={() => updateLayout({ ...layout, hidden: layout.hidden.includes(column.accessor) ? layout.hidden.filter(value => value !== column.accessor) : [...layout.hidden, column.accessor] })} />{column.title}</label><button type="button" aria-label={`Move ${column.accessor} up`} disabled={index === 0} onClick={() => { const order = optionalColumns.map(item => item.accessor); [order[index - 1], order[index]] = [order[index], order[index - 1]]; updateLayout({ ...layout, order }); }}>↑</button><button type="button" aria-label={`Move ${column.accessor} down`} disabled={index === optionalColumns.length - 1} onClick={() => { const order = optionalColumns.map(item => item.accessor); [order[index + 1], order[index]] = [order[index], order[index + 1]]; updateLayout({ ...layout, order }); }}>↓</button></div>)}
-                <label className="task-table-layout-density"><input type="checkbox" checked={layout.compact} onChange={() => updateLayout({ ...layout, compact: !layout.compact })} />Compact rows</label>
-                <label><input type="checkbox" checked={layout.pinned || layout.pinnedAssignee} disabled={layout.pinnedAssignee} onChange={() => updateLayout({ ...layout, pinned: !layout.pinned })} />Pin task column</label>
-                {hasAssigneeColumn && <label><input type="checkbox" checked={layout.pinnedAssignee} onChange={() => updateLayout({ ...layout, pinned: !layout.pinnedAssignee, pinnedAssignee: !layout.pinnedAssignee })} />Pin assignee column</label>}
-            </div></details>}
+                {editor !== null && <TaskColumnEditor key={labelsKey} scope={fieldScope} labels={labels} accessor={editor} original={String(sourceColumns.find(column => column.accessor === editor)?.title || '')}
+                    hidden={optionalColumns.filter(column => layout.hidden.includes(column.accessor)).map(column => column.accessor)}
+                    onClose={() => setEditor(null)} onShow={accessor => { updateLayout({ ...layout, hidden: layout.hidden.filter(key => key !== accessor) }); setEditor(null); }}
+                    onRename={title => {
+                        const next = { ...aliases };
+                        if (title) next[editor] = title;
+                        else delete next[editor];
+                        localStorage.setItem(labelsKey, JSON.stringify(next));
+                        setLabelRevision(value => value + 1);
+                        setEditor(null);
+                    }} />}
+            {tools ? <TaskListToolbar tools={tools} hiddenCount={optionalColumns.filter(column => layout.hidden.includes(column.accessor)).length}
+                columns={<div className="list-tools-columns">{addColumn}{columnSettings}</div>} /> : layoutKey && <div className="task-table-tools">
+                <span className="task-table-scope"><Layers size={15} />{group && groupKey ? `Grouped by ${groupKey}` : group ? 'Grouped tasks' : 'Tasks'} <span>{totalRecords}</span></span>
+                {addColumn}
+                <Popover className="task-table-layout">
+                    <PopoverButton className="task-columns-trigger"><Columns3 size={15} aria-hidden="true" /> Columns &amp; density <ChevronDown size={13} /></PopoverButton>
+                    <PopoverPanel className="task-table-layout-menu" anchor={{ to: 'bottom end', gap: 6, padding: 12 }}>
+                        {columnSettings}
+                    </PopoverPanel>
+                </Popover>
+            </div>}
             {canSelectAllMatching && selectedRecords.length > 0 && <div className="task-table-selection-scope" role="status">
                 <CheckSquare size={15} aria-hidden="true" />
                 <span>{allMatchingSelected ? `All ${totalRecords} matching tasks selected` : offPageSelected ? `${selectedRecords.length} selected across pages` : `${selectedRecords.length} selected on this page`}</span>
@@ -312,7 +386,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                                     <th scope="col" key={column.accessor} ref={column === identity ? identityHeader : undefined} className={column === identity ? 'task-name-cell' : column.accessor === 'assignee_id' ? 'task-assignee-cell' : undefined} style={layout.widths[column.accessor] ? { width: layout.widths[column.accessor] } : undefined} aria-sort={column.sortable && sorted ? (sortStatus.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
                                         {column.sortable ? <button type="button" onClick={() => onSortStatusChange({
                                             columnAccessor: column.accessor, direction: sorted && sortStatus.direction === 'asc' ? 'desc' : 'asc',
-                                        })}>{column.title}{sorted && <span aria-hidden="true">{sortStatus.direction === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : column.title}{layoutKey && resizeControl(column)}
+                                        })}>{column.title}{sorted && <span aria-hidden="true">{sortStatus.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}</span>}</button> : column.title}{layoutKey && labels[column.accessor] && <button type="button" className="task-column-rename" aria-label={`Rename ${column.title} column`} title="Rename column" onClick={() => setEditor(column.accessor)}><Pencil size={12} /></button>}{layoutKey && resizeControl(column)}
                                     </th>
                                 );
                             })}
@@ -321,8 +395,8 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                     {(fetching || !records.length) && <tbody><tr><td colSpan={columnCount}>{emptyState}</td></tr></tbody>}
                     {!fetching && Array.from(rowsByGroup, ([label, rows]) => (
                         <tbody key={label}>
-                            {label && <tr className="task-table-group"><th scope="rowgroup" colSpan={columnCount}><span>{label}</span><span className="task-table-group-total">{groupSummary(rows)}</span></th></tr>}
-                            {rows.map((record, index) => (
+                            {label && <tr className="task-table-group"><th scope="rowgroup" colSpan={columnCount}>{groupHeading(label, rows)}</th></tr>}
+                            {!collapsedGroups.has(label) && rows.map((record, index) => (
                                 <tr key={record.id} {...rowContext(record)} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
                                     ref={node => { if (node) rowElements.current.set('table:' + record.id, node); else rowElements.current.delete('table:' + record.id); }}
                                     data-drop={drop?.id === record.id ? drop.position : undefined}
@@ -349,6 +423,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                                     {visibleColumns.map(column => <td key={column.accessor} className={column === identity ? 'task-name-cell' : column.accessor === 'assignee_id' ? 'task-assignee-cell' : undefined}>{column === identity ? identityCell(record, index) : column.render(record, index)}</td>)}
                                 </tr>
                             ))}
+                            {onAddTask && !collapsedGroups.has(label) && <tr className="task-group-footer"><td colSpan={columnCount}>{addTaskRow(label, rows[0])}</td></tr>}
                         </tbody>
                     ))}
                 </table>
@@ -361,8 +436,8 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                 {(fetching || !records.length) && emptyState}
                 {!fetching && Array.from(rowsByGroup, ([label, rows]) => (
                     <div key={label}>
-                        {label && <h2 className="task-table-card-group"><span>{label}</span><span className="task-table-group-total">{groupSummary(rows)}</span></h2>}
-                        {rows.map((record, index) => (
+                        {label && <h2 className="task-table-card-group">{groupHeading(label, rows)}</h2>}
+                        {!collapsedGroups.has(label) && rows.map((record, index) => (
                             <article key={record.id} {...rowContext(record)} data-task-id={record.id} data-selected={selected.has(record.id)} data-dragging={dragged === record.id || undefined}
                                 data-drop={drop?.id === record.id ? drop.position : undefined}
                                 onDragOver={event => {
@@ -392,10 +467,11 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                                 <dl className="task-card-fields">{details.map(column => <div key={column.accessor}><dt>{column.title}</dt><dd>{column.render(record, index)}</dd></div>)}</dl>
                             </article>
                         ))}
+                        {onAddTask && !collapsedGroups.has(label) && addTaskRow(label, rows[0])}
                     </div>
                 ))}
             </div>
-            {totalRecords > 0 && <nav className="task-table-pagination" aria-label="Task pages">
+            {/* {totalRecords > 0 && <nav className="task-table-pagination" aria-label="Task pages">
                 <label>Rows per page <SelectField value={recordsPerPage} onChange={event => onRecordsPerPageChange(Number(event.target.value))}>
                     {recordsPerPageOptions.map(size => <option key={size} value={size}>{size}</option>)}
                 </SelectField></label>
@@ -404,7 +480,7 @@ export default function TaskTable<T extends { id: number | string; task_name?: s
                     <button className="btn" type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</button>
                     <button className="btn" type="button" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>Next</button>
                 </div>
-            </nav>}
+            </nav>} */}
             <Dialog transition open={Boolean(currentPreview)} onClose={() => setPreview(null)} className="task-table-preview-dialog">
                 <div className="task-table-preview-backdrop" aria-hidden="true" />
                 <DialogPanel className="task-table-preview-panel">

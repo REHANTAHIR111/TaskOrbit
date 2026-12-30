@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Icon, type IconName } from '../pages/dashboard/DashboardIcons';
 import { post } from '../pages/api/ApiCalls';
 import TaskOrbitMark from './TaskOrbitMark';
 
 type Page = { path: string; title: string; description: string; icon: IconName };
+
+export type WorkspaceNavigation = {
+    id: number;
+    name: string;
+    role: string;
+    department?: number;
+    team?: number;
+    departments: { id: number; name: string; teams: { id: number; name: string }[] }[];
+};
+
+export const WorkspaceNavigationContext = createContext<WorkspaceNavigation | null>(null);
+export const SetWorkspaceNavigation = createContext<(value: WorkspaceNavigation | null) => void>(() => {});
 
 export const settingsLinks: Page[] = [
     { path: '/settings/profile', title: 'Profile', description: 'View your account and update your phone number', icon: 'user' },
@@ -32,7 +44,7 @@ export function useWorkspaceAccount() {
         const result: any = await post('account/logout', {});
         if (!result?.success) return;
         const theme = localStorage.getItem('theme');
-        const taskOrders = Object.keys(localStorage).filter(key => key.startsWith(taskOrderPreferencePrefix))
+        const taskOrders = Object.keys(localStorage).filter(key => key.startsWith(taskOrderPreferencePrefix) || key.startsWith('taskorbit:navigation:'))
             .map(key => [key, localStorage.getItem(key) ?? '[]'] as const);
         localStorage.clear();
         if (theme) localStorage.setItem('theme', theme);
@@ -42,7 +54,7 @@ export function useWorkspaceAccount() {
     return { name, email, initials, signOut };
 }
 
-export function PageHeading({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
+export function PageHeading({ title, description, actions }: { title: string; description: ReactNode; actions?: ReactNode }) {
     return (
         <header className="orbit-page-heading">
             <div><h1>{title}</h1><p>{description}</p></div>
@@ -66,7 +78,7 @@ export function LoadError({ message, retry }: { message: string; retry: () => vo
 
 export function ScreenLoading({ welcome = false }: { welcome?: boolean }) {
     if (!welcome) return <div className="orbit-loading" role="status"><Icon name="refresh" /> Loading workspace…</div>;
-    return <div className="orbit-loading orbit-loading-welcome" role="status" aria-live="polite"><span className="orbit-loading-mark" aria-hidden="true"><span className="orbit-loading-ring" /><TaskOrbitMark /></span><span className="orbit-loading-copy"><small>YOUR WORKSPACE IS READY</small><strong>Welcome to TaskOrbit</strong><span>Bringing your work together…</span></span><span className="orbit-loading-progress" aria-hidden="true" /></div>;
+    return <div className="orbit-launch" role="status" aria-label="Loading TaskOrbit"><span className="orbit-launch-spinner" /><span className="orbit-launch-brand"><TaskOrbitMark />TaskOrbit</span></div>;
 }
 
 // Clean forms reconcile socket events; dirty forms retain input until an explicit reload.

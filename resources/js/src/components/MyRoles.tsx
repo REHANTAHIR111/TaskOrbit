@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ShieldCheck, Building2 } from 'lucide-react';
+import { ShieldCheck, Building2 } from './Icons';
 import { get } from '../pages/api/ApiCalls';
 import './MyRoles.css';
 

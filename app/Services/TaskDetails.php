@@ -199,6 +199,22 @@ class TaskDetails
         });
     }
 
+    public function addListDetails(\Illuminate\Support\Collection $tasks, \Illuminate\Support\Collection $fields): void
+    {
+        $ids = $tasks->pluck('id');
+        $attributes = DB::table('task_details')->whereIn('task_id', $ids)->pluck('attributes', 'task_id');
+        $allowedFields = array_fill_keys($fields->pluck('id')->all(), true);
+        // Both ends must belong to the same authorized result set, even for cross-team links.
+        $links = DB::table('task_links')->where('type', 'subtasks')
+            ->whereIn('task_id', $ids)->whereIn('related_task_id', $ids)
+            ->get(['task_id', 'related_task_id'])->groupBy('task_id');
+        foreach ($tasks as $task) {
+            $values = json_decode($attributes->get($task->id) ?: '{}', true)['custom_values'] ?? [];
+            $task->custom_values = array_intersect_key($values, $allowedFields);
+            $task->subtask_ids = $links->get($task->id)?->pluck('related_task_id')->all() ?? [];
+        }
+    }
+
     public function assertReady(int $taskId, bool $qa = false): void
     {
         if (!$this->installed()) return;

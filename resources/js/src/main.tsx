@@ -22,15 +22,16 @@ import './site-cursors.css';
 import { Provider } from 'react-redux';
 import store from './store/index';
 import { GlobalProvider } from './GlobalContext';
+import { ScreenLoading } from './components/Workspace';
 
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     // <React.StrictMode>
-        <Suspense>
+        <Suspense fallback={<ScreenLoading welcome />}>
             <GlobalProvider>
                 <Provider store={store}>
                     <SiteInteractions router={router} />
-                    <RouterProvider router={router} />
+                    <RouterProvider router={router} fallbackElement={<ScreenLoading welcome />} />
                 </Provider>
             </GlobalProvider>
         </Suspense>

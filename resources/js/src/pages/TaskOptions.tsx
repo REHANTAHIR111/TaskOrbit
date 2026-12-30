@@ -1,7 +1,7 @@
 import Alerts from '../components/Alerts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { SlidersHorizontal, LayoutTemplate, ClipboardList, Plus, X, Archive, RotateCcw, Copy, Check, Eye } from 'lucide-react';
+import { SlidersHorizontal, LayoutTemplate, ClipboardList, Plus, X, Archive, RotateCcw, Copy, Check, Eye } from '../components/Icons';
 import { FormSection, PageHeading, useRealtimeForm } from '../components/Workspace';
 import SelectField from '../components/SelectField';
 import { TaskAdvancedDraft, type AdvancedValues, type TaskField } from '../components/TaskAdvanced';

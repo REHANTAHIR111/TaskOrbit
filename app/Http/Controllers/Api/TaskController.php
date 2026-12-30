@@ -85,9 +85,7 @@ class TaskController extends Controller
         $details = app(\App\Services\TaskDetails::class);
         if ($details->installed()) {
             $fields = $details->definitions(null, null, (int) $request->user()->id);
-            $attributes = DB::table('task_details')->whereIn('task_id', $data->pluck('id'))->pluck('attributes', 'task_id');
-            $allowedFields = array_fill_keys($fields->pluck('id')->map(fn ($id) => (string) $id)->all(), true);
-            $data->each(fn ($task) => $task->setAttribute('custom_values', array_intersect_key(json_decode($attributes->get($task->id) ?: '{}', true)['custom_values'] ?? [], $allowedFields)));
+            $details->addListDetails($data, $fields);
         }
 
         return response()->json([

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, Trash2 } from 'lucide-react';
+import { FileText, Trash2 } from './Icons';
 import Alerts from './Alerts';
 import './action-feedback.css';
 

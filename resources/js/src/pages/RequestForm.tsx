@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Send } from 'lucide-react';
+import { CheckCircle2, Send } from '../components/Icons';
 import TaskOrbitMark from '../components/TaskOrbitMark';
 import { CustomTaskFields } from '../components/TaskAdvanced';
 import { FormSection, ScreenLoading, useRealtimeForm } from '../components/Workspace';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ChangeEvent } from 'react';
 import flatpickr from 'flatpickr';
 import type { Instance } from 'flatpickr/dist/types/instance';
-import { CalendarDays, X } from 'lucide-react';
+import { CalendarDays, X } from './Icons';
 import 'flatpickr/dist/flatpickr.css';
 import './date-field.css';
 

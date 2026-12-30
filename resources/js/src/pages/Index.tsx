@@ -453,9 +453,6 @@ const Dashboard = () => {
                                                 <th scope="col">Duration</th>
                                                 <th scope="col">Schedule</th>
                                                 <th scope="col">Status</th>
-                                                <th scope="col">
-                                                    <span className="tdb-sr-only">Actions</span>
-                                                </th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -467,7 +464,7 @@ const Dashboard = () => {
                                                     <tr key={task.id}>
                                                         <td>
                                                             <div className="tdb-cell-name">
-                                                                <strong>{taskLabel(task)}</strong>
+                                                                <strong><Link to={`/tasks/edit/${task.id}`}>{taskLabel(task)}</Link></strong>
                                                                 <span>#{task.id}</span>
                                                             </div>
                                                         </td>
@@ -483,11 +480,6 @@ const Dashboard = () => {
                                                             )}
                                                         </td>
                                                         <td>{hasStatus ? <span className={`tdb-status${isEnabled ? ' is-on' : ''}`}>{isEnabled ? 'Enabled' : 'Disabled'}</span> : <span className="tdb-muted">None</span>}</td>
-                                                        <td className="tdb-actions">
-                                                            <Link className="tdb-icon-link" to={`/tasks/edit/${task.id}`} aria-label={`Edit ${taskLabel(task)}`}>
-                                                                <Icon name="pencil" size={16} />
-                                                            </Link>
-                                                        </td>
                                                     </tr>
                                                 );
                                             })}

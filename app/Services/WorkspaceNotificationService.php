@@ -60,6 +60,7 @@ class WorkspaceNotificationService
         $actorProfile = $actor ? DB::table('users')->where('id', $actor)->first(Schema::hasColumn('users', 'avatar_url') ? ['first_name', 'last_name', 'avatar_url'] : ['first_name', 'last_name']) : null;
         foreach (array_unique(array_map('intval', $recipients)) as $recipient) {
             if ($recipient === $actor || !$this->visible($workspace, $task, $recipient)) continue;
+            if (AccountAbsence::paused((int) $recipient)) continue;
             $followerMode = Schema::hasTable('task_followers') && Schema::hasColumn('task_followers', 'digest_mode')
                 ? DB::table('task_followers')->where('task_id', $task)->where('user_id', $recipient)->value('digest_mode') : null;
             $preference = DB::table('workspace_notification_preferences')->where('workspace_id', $workspace)->where('user_id', $recipient)->first();

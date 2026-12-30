@@ -4,5 +4,5 @@ import App from '../../App';
 import { ScreenLoading } from '../Workspace';
 
 export default function BlankLayout() {
-    return <App><Suspense fallback={<ScreenLoading />}><Outlet /></Suspense></App>;
+    return <App><Suspense fallback={<ScreenLoading welcome />}><Outlet /></Suspense></App>;
 }

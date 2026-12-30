@@ -1,12 +1,17 @@
+import TaskViewTabs, { type TaskView } from '../components/TaskViewTabs';
+import Knowledge from '../components/Knowledge';
+import Calendar from './Calendar';
+import TaskListToolbar, { SubtaskLinks, useListName, type ListTools } from '../components/TaskListToolbar';
+import TaskVoice from '../components/TaskVoice';
 import TaskModalExpand from '../components/TaskModalExpand';
 import { uploadTaskFile } from '../components/uploadTaskFile';
 import { TaskAdvancedDraft, type AdvancedValues, type TaskField } from '../components/TaskAdvanced';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../components/DateField';
 import { WorkflowPanel, workflowLabels } from '../components/TaskWorkflow';
-import { GitBranch, X } from 'lucide-react';
+import { GitBranch, X } from '../components/Icons';
 import RepeatedHourFields from '../components/RepeatedHourFields';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ClipboardList, UsersRound, Search, Plus, Trash2, RotateCcw } from 'lucide-react';
+import { UsersRound, Search, Plus, Trash2, RotateCcw } from '../components/Icons';
 import SelectField from '../components/SelectField';
 import { get, post } from './api/ApiCalls';
 import Swal from 'sweetalert2';
@@ -15,11 +20,11 @@ import AttachmentPicker from '../components/AttachmentPicker';
 import { toYmd } from './dashboard/dashboardData';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Copy, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Copy, RefreshCw } from '../components/Icons';
 import { useContextMenu } from '../components/ContextMenu';
-import { Pencil } from 'lucide-react';
+import { Pencil } from '../components/Icons';
 import '../components/Layouts/WorkspaceDrawer.css';
-import TaskTable, { taskCustomText, type TaskSort } from '../components/TaskTable';
+import TaskTable, { compareTaskGroups, taskCustomText, type TaskSort } from '../components/TaskTable';
 import TaskBoard, { type BoardTask } from '../components/TaskBoard';
 import TaskBulkReview from '../components/TaskBulkReview';
 import TaskSavedViews from '../components/TaskSavedViews';
@@ -28,7 +33,7 @@ import AssigneePicker from '../components/AssigneePicker';
 
 type Member = { id: number; first_name: string; last_name: string };
 type Team = { id: number; name: string; can_manage: boolean; can_view_all?: boolean; can_assign?: boolean; permissions?: string[]; self_member_id?: number | null; members: Member[] };
-type Task = { workflow_enabled?: boolean; workflow_state?: string; workflow_version?: number; id: number; task_name: string; description?: string; priority?: string; due_date?: string; assignee_id: number; estimated_minutes: number; completed_at: string | null; timezone?: string; custom_values?: Record<string, unknown>; segments: { segment_date: string; start_time: string; end_time: string; display_start_date?: string; display_start_time?: string; display_end_date?: string; display_end_time?: string; display_start_offset?: string; display_end_offset?: string }[] };
+type Task = { subtask_ids?: number[]; workflow_enabled?: boolean; workflow_state?: string; workflow_version?: number; id: number; task_name: string; description?: string; priority?: string; due_date?: string; assignee_id: number; estimated_minutes: number; completed_at: string | null; timezone?: string; custom_values?: Record<string, unknown>; segments: { segment_date: string; start_time: string; end_time: string; display_start_date?: string; display_start_time?: string; display_end_date?: string; display_end_time?: string; display_start_offset?: string; display_end_offset?: string }[] };
 type TrashedTask = { id: number; task_name: string; deleted_at: string; assignee_id: number };
 type Save = (path: string, data: Record<string, unknown>) => Promise<boolean>;
 
@@ -49,13 +54,17 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [assigneeFilter, setAssigneeFilter] = useState('');
     const [rules, setRules] = useState<TaskRule[]>([]);
     const [ruleMode, setRuleMode] = useState<TaskRuleMode>('all');
-    const [view, setView] = useState<'list' | 'board'>('list');
+    const [view, setView] = useState<TaskView>('list');
     const [workflowTask, setWorkflowTask] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
+    const [creationGroup, setCreationGroup] = useState<{ label: string; stage?: string; completed?: boolean; overdue?: boolean }>();
     const [creationAttempted, setCreationAttempted] = useState(false);
     const creationForm = useRef<HTMLFormElement>(null);
     const [advanced, setAdvanced] = useState<AdvancedValues>({});
     const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+    const [voiceBusy, setVoiceBusy] = useState(false);
+    const [voiceFile, setVoiceFile] = useState<File | null>(null);
+    const [deadline, setDeadline] = useState('');
     const [files, setFiles] = useState<File[]>([]);
     const [fileNotice, setFileNotice] = useState('');
     const [uploading, setUploading] = useState(false);
@@ -65,7 +74,7 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [pageSize, setPageSize] = useState(10);
     const [sort, setSort] = useState<TaskSort>({ columnAccessor: 'task_name', direction: 'asc' });
     const [secondarySort, setSecondarySort] = useState<TaskSort | null>(null);
-    const [groupBy, setGroupBy] = useState<'none' | 'schedule' | 'progress' | 'priority' | 'assignee'>('none');
+    const [groupBy, setGroupBy] = useState<'none' | 'schedule' | 'progress' | 'priority' | 'assignee' | 'due_date'>('progress');
     const orderKey = `taskorbit:team-task-order:${localStorage.getItem('user_id')}:${workspace}:${team.id}`;
     const [manualIds, setManualIds] = useState<string[]>([]);
     useEffect(() => {
@@ -83,6 +92,9 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     const [timezoneInfo, setTimezoneInfo] = useState<{ assignee: string; timezone: string; settings?: any } | null>(null);
     const [timezoneError, setTimezoneError] = useState(false);
     const [timezoneRevision, setTimezoneRevision] = useState(0);
+    const [endDay, setEndDay] = useState('');
+    const [startClock, setStartClock] = useState('');
+    const [endClock, setEndClock] = useState('');
     const [startDay, setStartDay] = useState('');
     const blockedDate = (date: Date) => mode === 'automatic' && nonWorkingDate(timezoneInfo?.assignee === assignee ? timezoneInfo.settings : null, date);
     const assigneeTimezone = timezoneInfo?.assignee === assignee ? timezoneInfo.timezone : '';
@@ -180,9 +192,41 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         return () => { active = false; };
     }, [showTrash, workspace, team.id, revision]);
     useEffect(() => { setSelectedTrash([]); setTrashPage(1); }, [trashSearch, trashSort]);
+    const openCreate = (label?: string, task?: Task, boardStage?: string) => {
+        const progress = Boolean(boardStage || (label && groupBy === 'progress'));
+        const target = label && task && groupBy === 'assignee' ? task.assignee_id : undefined;
+        const eligible = target && team.members.some(member => member.id === target) && (team.can_assign || team.can_manage || target === team.self_member_id);
+        setAssignee(eligible ? String(target) : team.can_assign || team.can_manage ? '' : String(team.self_member_id || ''));
+        setPriority(label && groupBy === 'priority' ? task?.priority || '' : '');
+        setVoiceFile(null);
+        setEndDay(''); setStartClock(''); setEndClock('');
+        setDeadline(progress && label === 'Overdue' ? toYmd(new Date(new Date().setDate(new Date().getDate() - 1))) : groupBy === 'due_date' && label ? task?.due_date?.slice(0, 10) || '' : '');
+        setMode('automatic'); setStartDay(''); setAdvanced({}); setCreationAttempted(false);
+        setCreationGroup(label ? { label: groupBy === 'priority' && !boardStage ? label.charAt(0).toUpperCase() + label.slice(1) : label, stage: boardStage ? (boardStage === 'pending' || (boardStage === 'completed' && !tasks?.some(row => row.workflow_enabled)) ? undefined : boardStage) : progress && task?.workflow_enabled ? task.workflow_state : undefined, completed: progress && label === 'Completed', overdue: progress && label === 'Overdue' } : undefined);
+        setCreating(true);
+    };
+    const applyCreationGroup = async (id: number) => {
+        const stage = creationGroup?.stage;
+        if (!stage && !creationGroup?.completed) return '';
+        const endpoint = `${path}/${id}`;
+        try {
+            if (!stage) {
+                const result: any = await post(`${endpoint}/completion`, { completed: true });
+                return result?.success ? '' : 'Task created. Check completion permissions and requirements.';
+            }
+            const current: any = await get(`${endpoint}/workflow`);
+            if (current?.success && current.data?.state === stage) return '';
+            if (current?.success && current.data?.allowed_transitions?.includes(stage) && ['in_progress', 'backlog'].includes(stage)) {
+                const result: any = await post(`${endpoint}/workflow`, { state: stage, expected_version: current.data.version });
+                if (result?.success) return '';
+            }
+            setWorkflowTask(id);
+            return `Task created. Follow the workflow to reach ${creationGroup?.label}.`;
+        } catch { return 'Task created. Check its progress before continuing.'; }
+    };
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (uploading || !assigneeTimezone || !team.members.some(member => String(member.id) === assignee)) return;
+        if (uploading || voiceBusy || !assigneeTimezone || !team.members.some(member => String(member.id) === assignee)) return;
         const form = event.currentTarget;
         const payload: Record<string, unknown> = Object.fromEntries(new FormData(form).entries());
         const minutes = Math.round(Number(payload.duration_hours) * 60);
@@ -195,11 +239,12 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         try { const taskId = await create(path, payload);
         if (taskId) {
             let failed = 0;
-            for (const file of files) {
+            for (const file of voiceFile ? [...files, voiceFile] : files) {
                 try { await uploadTaskFile(taskId, file, setUploadProgress); } catch { failed++; }
             }
             setUploadProgress(null);
-            setFileNotice(failed ? `Task created, but ${failed} file(s) failed to upload. Open its details to retry.` : '');
+            const groupNotice = await applyCreationGroup(taskId);
+            setFileNotice([groupNotice, failed ? `Task created, but ${failed} file(s) failed to upload. Open its details to retry.` : ''].filter(Boolean).join(' '));
             form.reset(); setFiles([]); setMode('automatic'); setPriority(''); setAssignee(''); setCreating(false); refresh();
         } else setTimezoneRevision(value => value + 1); } finally { setUploading(false); }
     };
@@ -210,16 +255,22 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
         return name.includes(search.trim().toLowerCase()) && (!assigneeFilter || task.assignee_id === Number(assigneeFilter)) && (filter === 'all' || (filter === 'completed' ? Boolean(task.completed_at) : filter === 'overdue' ? overdue : !task.completed_at && !overdue))
             && matchesTaskRules({ task_name: task.task_name, priority: task.priority, assignee: assignee ? `${assignee.first_name} ${assignee.last_name}` : '', due_date: task.due_date, completed_at: task.completed_at }, rules, ruleMode);
     });
+    const today = toYmd(new Date());
+    const progressLabel = (task: Task) => {
+        if (task.workflow_enabled) return workflowLabels[task.workflow_state || 'assigned'] || task.workflow_state || 'Assigned';
+        return task.completed_at ? 'Completed' : task.due_date && String(task.due_date).slice(0, 10) < today ? 'Overdue' : 'Pending';
+    };
     const groupLabel = (task: Task) => {
+        if (groupBy === 'due_date') return task.due_date?.slice(0, 10) || 'No due date';
         if (groupBy === 'schedule') return task.segments?.length ? 'Scheduled' : 'Needs planning';
-        if (groupBy === 'progress') return task.completed_at ? 'Completed' : 'Pending';
+        if (groupBy === 'progress') return progressLabel(task);
         if (groupBy === 'priority') return task.priority ? task.priority.replace(/_/g, ' ') : 'No priority';
         const member = team.members.find(person => person.id === task.assignee_id);
         return member ? `${member.first_name} ${member.last_name}`.trim() : `Member #${task.assignee_id}`;
     };
     const effectiveGroup = groupBy !== 'none' && sort.columnAccessor !== 'manual';
     const ordered = [...visible].sort((a, b) => {
-        const groupOrder = effectiveGroup ? groupLabel(a).localeCompare(groupLabel(b)) : 0;
+        const groupOrder = effectiveGroup ? compareTaskGroups(groupBy, groupLabel(a), groupLabel(b)) : 0;
         if (groupOrder) return groupOrder;
         if (sort.columnAccessor === 'manual') { const left = manualIds.indexOf(String(a.id)); const right = manualIds.indexOf(String(b.id)); return (left < 0 ? manualIds.length : left) - (right < 0 ? manualIds.length : right); }
         const left = String(a[sort.columnAccessor as keyof Task] ?? '');
@@ -290,41 +341,97 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
     };
     const visibleTrash = (trashed || []).filter(task => `${task.task_name} ${team.members.find(member => member.id === task.assignee_id)?.first_name || ''}`.toLocaleLowerCase().includes(trashSearch.trim().toLocaleLowerCase())).sort((a, b) => trashSort === 'name' ? a.task_name.localeCompare(b.task_name) : trashSort === 'oldest' ? a.deleted_at.localeCompare(b.deleted_at) : b.deleted_at.localeCompare(a.deleted_at));
     const currentTrashPage = Math.min(trashPage, Math.max(1, Math.ceil(visibleTrash.length / trashPageSize)));
+    const listName = useListName('team-' + workspace + '-' + team.id);
+    const taskLookup = new Map((tasks || []).map(task => [Number(task.id), task] as const));
+    const tools: ListTools = {
+        ...listName,
+        add: (can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => openCreate()}><Plus size={14} /> Add task</button>,
+        search: <label className="team-list-search"><Search size={16} /><input type="search" aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label>,
+        searching: !!search,
+        filters: <>
+            <SelectField aria-label="Filter team tasks" value={filter} onChange={event => { setFilter(event.target.value); setPage(1); }}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField>
+            <SelectField aria-label="Filter team tasks by assignee" value={assigneeFilter} onChange={event => { setAssigneeFilter(event.target.value); setPage(1); }}><option value="">All assignees</option>{team.members.map(member => <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>)}</SelectField>
+            <TaskRuleFilters rules={rules} mode={ruleMode} onChange={setRules} onModeChange={setRuleMode} />
+        </>,
+        filterCount: Number(filter !== 'all') + Number(!!assigneeFilter) + rules.filter(rule => rule.value.trim()).length,
+        reset: () => { setSearch(''); setAssigneeFilter(''); setFilter('all'); setRules([]); setRuleMode('all'); setPage(1); },
+        sorts: <>
+            <SelectField aria-label="Sort team tasks" value={sort.columnAccessor} onChange={event => { setPage(1); setSort({ columnAccessor: event.target.value, direction: 'asc' }); if (event.target.value === 'manual') setGroupBy('none'); }}><option value="manual">Manual order</option><option value="task_name">Task name</option><option value="estimated_minutes">Duration</option><option value="due_date">Due date</option><option value="priority">Priority</option></SelectField>
+            {sort.columnAccessor !== 'manual' && <>
+                <SelectField aria-label="Sort direction" value={sort.direction} onChange={event => { setSort({ ...sort, direction: event.target.value === 'asc' ? 'asc' : 'desc' }); setPage(1); }}>
+                    <option value="asc">Ascending</option><option value="desc">Descending</option>
+                </SelectField>
+                <SelectField aria-label="Then sort team tasks by" value={secondarySort ? `${secondarySort.columnAccessor}:${secondarySort.direction}` : ''} onChange={event => { const [columnAccessor, direction] = event.target.value.split(':'); setSecondarySort(columnAccessor ? { columnAccessor, direction: direction as 'asc' | 'desc' } : null); }}><option value="">Then sort by…</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="estimated_minutes:asc">Duration shortest</option><option value="estimated_minutes:desc">Duration longest</option><option value="due_date:asc">Due date earliest</option><option value="due_date:desc">Due date latest</option><option value="priority:asc">Priority A–Z</option><option value="priority:desc">Priority Z–A</option></SelectField>
+            </>}
+        </>,
+        views: <TaskSavedViews layoutKey="team-tasks" workspace={workspace} team={team.id} canShare={team.can_manage} definition={{ search, filter, ...(assigneeFilter ? { assignee_id: assigneeFilter } : {}), sort: sort.columnAccessor, direction: sort.direction, ...(secondarySort ? { secondary_sort: secondarySort.columnAccessor, secondary_direction: secondarySort.direction } : {}), group_by: effectiveGroup ? groupBy : 'none', rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => { setSearch(saved.search || ''); setFilter(saved.filter || 'all'); setAssigneeFilter(saved.assignee_id && team.members.some(member => member.id === Number(saved.assignee_id)) ? String(saved.assignee_id) : ''); const columnAccessor = saved.sort || 'task_name'; setSort({ columnAccessor, direction: saved.direction || 'asc' }); setSecondarySort(saved.secondary_sort ? { columnAccessor: saved.secondary_sort, direction: saved.secondary_direction || 'asc' } : null); setGroupBy(columnAccessor === 'manual' ? 'none' : saved.group_by === 'schedule' || saved.group_by === 'progress' || saved.group_by === 'due_date' || saved.group_by === 'priority' || saved.group_by === 'assignee' ? saved.group_by : 'none'); setRules(saved.rules || []); setRuleMode(saved.rule_mode || 'all'); setPage(1); }} />,
+        groups: ['progress', 'due_date', 'priority', 'assignee', 'schedule'],
+        group: effectiveGroup ? groupBy : 'none',
+        onGroup: key => {
+            if (key !== 'none' && sort.columnAccessor === 'manual') setSort({ columnAccessor: 'task_name', direction: 'asc' });
+            setGroupBy(key as typeof groupBy);
+            setPage(1);
+        },
+    };
+    const [groupTrash, setGroupTrash] = useState(true);
+    const trashTools: ListTools = {
+        search: <label className="team-list-search"><Search size={16} /><input type="search" aria-label="Search deleted team tasks" value={trashSearch} onChange={event => setTrashSearch(event.target.value)} placeholder="Search deleted tasks or assignees" /></label>,
+        searching: !!trashSearch,
+        sorts: <SelectField aria-label="Sort deleted team tasks" value={trashSort} onChange={event => setTrashSort(event.target.value as typeof trashSort)}><option value="newest">Recently deleted</option><option value="oldest">Oldest first</option><option value="name">Task name</option></SelectField>,
+        groups: ['deleted'], group: groupTrash ? 'deleted' : 'none', onGroup: key => setGroupTrash(key === 'deleted'),
+    };
     const trashList = <>
         {selectedTrash.length > 0 && <div className="team-bulk-actions"><span>{selectedTrash.length} selected</span><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setTrashBulkOpen(true)}><RotateCcw size={15} /> Review restore</button><button type="button" className="btn btn-outline-secondary" disabled={deleting} onClick={() => setSelectedTrash([])}>Clear</button></div>}
-        <TaskTable layoutKey={`team-trash-${workspace}-${team.id}`} records={visibleTrash.slice((currentTrashPage - 1) * trashPageSize, currentTrashPage * trashPageSize)} allMatchingRecords={visibleTrash.length <= 100 ? visibleTrash : undefined} selectedRecords={selectedTrash} onSelectedRecordsChange={setSelectedTrash} sortStatus={{ columnAccessor: trashSort === 'name' ? 'task_name' : 'deleted_at', direction: trashSort === 'oldest' ? 'asc' : trashSort === 'name' ? 'asc' : 'desc' }} onSortStatusChange={next => { setTrashSort(next.columnAccessor === 'task_name' ? 'name' : next.direction === 'asc' ? 'oldest' : 'newest'); setTrashPage(1); }} page={currentTrashPage} recordsPerPage={trashPageSize} totalRecords={visibleTrash.length} onPageChange={setTrashPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setTrashPageSize(size); setTrashPage(1); }} fetching={false} noRecordsText="No deleted tasks match." contextActions={task => [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }]} columns={[
+        <TaskTable tools={trashTools} layoutKey={`team-trash-${workspace}-${team.id}`} group={groupTrash ? task => task.deleted_at?.slice(0, 10) || 'Unknown date' : undefined} groupKey="deletion date" records={visibleTrash.slice((currentTrashPage - 1) * trashPageSize, currentTrashPage * trashPageSize)} allMatchingRecords={visibleTrash.length <= 100 ? visibleTrash : undefined} selectedRecords={selectedTrash} onSelectedRecordsChange={setSelectedTrash} sortStatus={{ columnAccessor: trashSort === 'name' ? 'task_name' : 'deleted_at', direction: trashSort === 'oldest' ? 'asc' : trashSort === 'name' ? 'asc' : 'desc' }} onSortStatusChange={next => { setTrashSort(next.columnAccessor === 'task_name' ? 'name' : next.direction === 'asc' ? 'oldest' : 'newest'); setTrashPage(1); }} page={currentTrashPage} recordsPerPage={trashPageSize} totalRecords={visibleTrash.length} onPageChange={setTrashPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setTrashPageSize(size); setTrashPage(1); }} fetching={false} noRecordsText="No deleted tasks match." contextActions={task => [{ label: 'Restore task', icon: RotateCcw, disabled: busy || deleting || !can('tasks.restore', task), run: () => restoreTask(task) }]} columns={[
             { accessor: 'task_name', title: 'Task', sortable: true, render: task => <strong>{task.task_name}</strong> },
             { accessor: 'assignee_id', title: 'Assignee', render: task => { const member = team.members.find(item => item.id === task.assignee_id); return member ? `${member.first_name} ${member.last_name}` : 'Team member'; } },
             { accessor: 'deleted_at', title: 'Deleted', sortable: true, render: task => new Date(task.deleted_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) },
-            { accessor: 'action', title: 'Actions', render: task => <button type="button" className="btn btn-outline-secondary" disabled={busy || deleting || !can('tasks.restore', task)} onClick={() => void restoreTask(task)}><RotateCcw size={15} /> Restore</button> },
         ]} />
         <TaskBulkReview open={trashBulkOpen && selectedTrash.length > 0} onClose={() => setTrashBulkOpen(false)} items={selectedTrash.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || 'Team member', blocked: can('tasks.restore', task) ? undefined : 'Your role cannot restore this task.' }))} title="Review team task restores" description="Restore selected tasks at their saved times, one at a time. If a saved time conflicts, earlier restores remain and you can preview reflow for the remaining task individually." choices={[{ key: 'restore', label: 'Restore selected', description: 'Existing schedules remain unchanged.' }]} onAction={restoreSelected} />
     </>;
     return <div className="team-tasks" onContextMenu={event => {
         if (event.shiftKey || (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
         context.open(event, team.name, [
-            { label: 'New team task', icon: Plus, disabled: busy || !(can('tasks.create') || team.can_assign) || !team.members.length, run: () => { setAdvanced({}); setCreating(true); setCreationAttempted(false); } },
+            { label: 'New team task', icon: Plus, disabled: busy || !(can('tasks.create') || team.can_assign) || !team.members.length, run: () => openCreate() },
             { label: 'Refresh tasks', icon: RefreshCw, run: refresh },
             { label: showTrash ? 'Back to tasks' : 'Team recycle bin', icon: Trash2, run: () => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); } },
         ]);
     }}>{context.view}
-        <div className="team-tasks-heading"><span className="team-tasks-icon"><ClipboardList size={18} /></span><div className="team-heading-copy"><h3>Tasks for {team.name}</h3><p>Review scheduled work and assign new tasks.</p></div>{(can('tasks.create') || team.can_assign) && team.members.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setAdvanced({}); setCreating(true); setCreationAttempted(false); }}><Plus size={16} /> New task</button>}</div>
+        <div className="team-tasks-heading">
+            {!showTrash && <TaskViewTabs key={workspace + ":" + team.id} scope={workspace + ":" + team.id} view={view} select={value => { setSelectedTasks([]); setView(value); }} list={<><listName.Glyph size={14} />{listName.title || 'List'}</>} />}
+            <div className="team-heading-members">
+                {team.members.slice(0, 5).map(member => <span className="orbit-avatar" key={member.id} title={`${member.first_name} ${member.last_name}`}>{member.first_name?.[0]}{member.last_name?.[0]}</span>)}
+                <span>{team.members.length} {team.members.length === 1 ? 'member' : 'members'}</span>
+            </div>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button>
+        </div>
         {fileNotice && <p role="alert">{fileNotice}</p>}
-        <div className="team-list-toolbar">{!showTrash && <><label className="team-list-search"><Search size={16} /><input aria-label="Search team tasks" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tasks or assignees" /></label><SelectField aria-label="Sort team tasks" value={sort.columnAccessor} onChange={event => { setSort({ columnAccessor: event.target.value, direction: 'asc' }); if (event.target.value === 'manual') setGroupBy('none'); }}><option value="manual">Manual order</option><option value="task_name">Task name</option><option value="estimated_minutes">Duration</option><option value="due_date">Due date</option><option value="priority">Priority</option></SelectField><SelectField aria-label="Filter team tasks" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All tasks</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="overdue">Overdue</option></SelectField><div className="task-view-switch" role="group" aria-label="Team task view"><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button><button type="button" aria-pressed={view === 'board'} onClick={() => { setSelectedTasks([]); setView('board'); }}>Board</button></div></>}<button type="button" className="btn btn-outline-secondary" onClick={() => { setError(''); setShowTrash(!showTrash); setSelectedTasks([]); }}>{showTrash ? 'Back to tasks' : 'Team recycle bin'}</button></div>
-        {!showTrash && <><TaskRuleFilters rules={rules} mode={ruleMode} onChange={setRules} onModeChange={setRuleMode} /><div className="orbit-table-tools team-saved-view-row"><SelectField aria-label="Filter team tasks by assignee" value={assigneeFilter} onChange={event => { setAssigneeFilter(event.target.value); setPage(1); }}><option value="">All assignees</option>{team.members.map(member => <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>)}</SelectField><SelectField aria-label="Group team tasks by" value={effectiveGroup ? groupBy : 'none'} onChange={event => { const next = event.target.value as typeof groupBy; if (next !== 'none' && sort.columnAccessor === 'manual') setSort({ columnAccessor: 'task_name', direction: 'asc' }); setGroupBy(next); setPage(1); }}><option value="none">No grouping</option><option value="schedule">Group by schedule</option><option value="progress">Group by progress</option><option value="priority">Group by priority</option><option value="assignee">Group by assignee</option></SelectField>{sort.columnAccessor !== 'manual' && <SelectField aria-label="Then sort team tasks by" value={secondarySort ? `${secondarySort.columnAccessor}:${secondarySort.direction}` : ''} onChange={event => { const [columnAccessor, direction] = event.target.value.split(':'); setSecondarySort(columnAccessor ? { columnAccessor, direction: direction as 'asc' | 'desc' } : null); }}><option value="">Then sort by…</option><option value="task_name:asc">Name A–Z</option><option value="task_name:desc">Name Z–A</option><option value="estimated_minutes:asc">Duration shortest</option><option value="estimated_minutes:desc">Duration longest</option><option value="due_date:asc">Due date earliest</option><option value="due_date:desc">Due date latest</option><option value="priority:asc">Priority A–Z</option><option value="priority:desc">Priority Z–A</option></SelectField>}<TaskSavedViews layoutKey="team-tasks" workspace={workspace} team={team.id} canShare={team.can_manage} definition={{ search, filter, ...(assigneeFilter ? { assignee_id: assigneeFilter } : {}), sort: sort.columnAccessor, direction: sort.direction, ...(secondarySort ? { secondary_sort: secondarySort.columnAccessor, secondary_direction: secondarySort.direction } : {}), group_by: effectiveGroup ? groupBy : 'none', rules: rules.filter(rule => rule.value.trim()), rule_mode: ruleMode }} onApply={saved => { setSearch(saved.search || ''); setFilter(saved.filter || 'all'); setAssigneeFilter(saved.assignee_id && team.members.some(member => member.id === Number(saved.assignee_id)) ? String(saved.assignee_id) : ''); const columnAccessor = saved.sort || 'task_name'; setSort({ columnAccessor, direction: saved.direction || 'asc' }); setSecondarySort(saved.secondary_sort ? { columnAccessor: saved.secondary_sort, direction: saved.secondary_direction || 'asc' } : null); setGroupBy(columnAccessor === 'manual' ? 'none' : saved.group_by === 'schedule' || saved.group_by === 'progress' || saved.group_by === 'priority' || saved.group_by === 'assignee' ? saved.group_by : 'none'); setRules(saved.rules || []); setRuleMode(saved.rule_mode || 'all'); setPage(1); }} /></div></>}
-        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div><div className="team-list-toolbar"><label className="team-list-search"><Search size={16} /><input aria-label="Search deleted team tasks" value={trashSearch} onChange={event => setTrashSearch(event.target.value)} placeholder="Search deleted tasks or assignees" /></label><SelectField aria-label="Sort deleted team tasks" value={trashSort} onChange={event => setTrashSort(event.target.value as typeof trashSort)}><option value="newest">Recently deleted</option><option value="oldest">Oldest first</option><option value="name">Task name</option></SelectField></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : visibleTrash.length ? trashList : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>{trashSearch ? "No deleted tasks match" : "Your team recycle bin is clear"}</strong><p>{trashSearch ? "Try a different name or assignee." : "Tasks moved to the recycle bin will appear here. You can restore them whenever needed."}</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
+        {!showTrash && (view === 'board' || (error && view === 'list')) && <TaskListToolbar tools={{ ...tools, groups: undefined, rename: undefined, title: view === 'board' ? 'Board' : 'List' }} />}
+        {error ? <div className="qa-message is-error" role="alert">{error} <button type="button" className="btn btn-outline-secondary" onClick={refresh}>Retry</button></div> : showTrash ? <section className="team-trash"><div className="team-trash-header"><span className="team-trash-symbol"><Trash2 size={20} /></span><div><h4>Team recycle bin <span>{trashed?.length ?? '—'}</span></h4><p>Deleted work stays recoverable. Restore its schedule or preview reflow before applying changes.</p></div></div>{trashed === null ? <div className="team-trash-empty" role="status"><RefreshCw size={22} className="is-spinning" /><strong>Loading deleted tasks…</strong></div> : trashed.length ? trashList : <div className="team-trash-empty"><span><Trash2 size={25} /></span><strong>{trashSearch ? "No deleted tasks match" : "Your team recycle bin is clear"}</strong><p>{trashSearch ? "Try a different name or assignee." : "Tasks moved to the recycle bin will appear here. You can restore them whenever needed."}</p><button className="btn btn-outline-secondary" onClick={() => setShowTrash(false)}>Back to team tasks</button></div>}</section> : <>
             {view === 'list' && selectedTasks.length > 0 && <div className="team-bulk-actions"><span>{selectedTasks.length} selected</span><button type="button" className="btn btn-outline-danger" disabled={busy || deleting} onClick={() => setBulkMode('delete')}><Trash2 size={15} /> Review delete</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('complete')}>Review completion</button><button type="button" className="btn btn-outline-secondary" disabled={busy || deleting} onClick={() => setBulkMode('reopen')}>Review reopen</button><button type="button" className="btn btn-outline-secondary" onClick={() => { setSelectedTasks([]); setBulkMode(null); }}>Clear</button></div>}
             <TaskBulkReview open={bulkMode !== null && selectedTasks.length > 0} onClose={() => setBulkMode(null)} items={selectedTasks.map(task => ({ id: task.id, name: task.task_name, detail: team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}`, blocked: bulkMode === 'delete' ? selectedTasks.length > 100 ? 'Select at most 100 tasks for one delete action.' : !can('tasks.delete', task) ? 'Your role cannot delete this task.' : undefined : task.workflow_enabled ? 'Use Workflow & QA for this task.' : !can('tasks.complete', task) ? 'Your role cannot change this task’s progress.' : undefined }))} title={bulkMode === 'delete' ? 'Review team task deletion' : bulkMode === 'complete' ? 'Review task completion' : 'Review task reopening'} description={bulkMode === 'delete' ? 'Selected tasks will move to the team recycle bin together. Other schedules stay unchanged.' : 'Review every selected task and your permissions before applying this progress change.'} choices={[{ key: bulkMode || 'delete', label: bulkMode === 'delete' ? 'Move to recycle bin' : bulkMode === 'complete' ? 'Complete selected' : 'Reopen selected', description: bulkMode === 'delete' ? 'You can restore these tasks later. For schedule reflow, use the individual task preview.' : 'Progress updates save one task at a time; if a later update fails, earlier changes remain.', danger: bulkMode === 'delete' }]} onAction={() => bulkMode === 'delete' ? bulkDelete() : bulkCompletion(bulkMode === 'complete')} />
-            {view === 'board' && <>{boardError && <div className="qa-message is-error" role="alert">{boardError}<button type="button" className="btn btn-outline-secondary" onClick={() => setBoardError('')}>Dismiss</button></div>}<TaskBoard tasks={ordered.map(task => ({ id: task.id, task_name: task.task_name, stage: task.workflow_enabled ? task.workflow_state || 'assigned' : task.completed_at ? 'completed' : 'pending', workflow: task.workflow_enabled, assignee: team.members.find(member => member.id === task.assignee_id)?.first_name, priority: task.priority, due_date: task.due_date, href: `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit` }))} stages={[{ id: 'pending', label: 'Pending' }, ...Object.entries(workflowLabels).filter(([id]) => id !== 'completed').map(([id, label]) => ({ id, label })), { id: 'completed', label: 'Completed' }]} busy={busy || deleting || boardMoving} onMove={moveBoardTask} onOpenStage={card => setWorkflowTask(card.id)} /></>}
-            {view === 'list' && <TaskTable layoutKey="team-tasks" taskHref={task => `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} canRename={task => can('tasks.edit', task)} onRename={async (task, name, expectedName) => { const result: any = await post(`task/${task.id}/rename`, { task_name: name, expected_name: expectedName }); if (result?.success) refresh(); return { success: Boolean(result?.success), message: result?.message }; }} contextActions={task => [
+            {view === 'calendar' && <Calendar key={path} embedded workspace={workspace} team={team.id} members={team.members} />}
+            {view === 'knowledge' && <Knowledge key={path} endpoint={`workspaces/${workspace}/teams/${team.id}/knowledge`} />}
+            {view === 'board' && <>{boardError && <div className="qa-message is-error" role="alert">{boardError}<button type="button" className="btn btn-outline-secondary" onClick={() => setBoardError('')}>Dismiss</button></div>}<TaskBoard onAddTask={(can('tasks.create') || team.can_assign) && team.members.length ? stage => openCreate(stage.label, undefined, stage.id) : undefined} tasks={ordered.map(task => ({ id: task.id, task_name: task.task_name, description: task.description, stage: task.workflow_enabled ? task.workflow_state || 'assigned' : task.completed_at ? 'completed' : 'pending', workflow: task.workflow_enabled, assignee: team.members.find(member => member.id === task.assignee_id)?.first_name, priority: task.priority, due_date: task.due_date, href: `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit` }))} stages={[{ id: 'pending', label: 'Pending' }, ...Object.entries(workflowLabels).filter(([id]) => id !== 'completed').map(([id, label]) => ({ id, label })), { id: 'completed', label: 'Completed' }]} busy={busy || deleting || boardMoving} onMove={moveBoardTask} onOpenStage={card => setWorkflowTask(card.id)} /></>}
+            {view === 'list' && <TaskTable tools={tools} layoutKey="team-tasks" taskHref={task => `/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} canRename={task => can('tasks.edit', task)} onRename={async (task, name, expectedName) => { const result: any = await post(`task/${task.id}/rename`, { task_name: name, expected_name: expectedName }); if (result?.success) refresh(); return { success: Boolean(result?.success), message: result?.message }; }} contextActions={task => [
                 { label: 'Edit task', icon: Pencil, disabled: !can('tasks.edit', task), run: () => navigate(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`) },
                 ...(task.workflow_enabled ? [{ label: 'Workflow & QA', icon: GitBranch, run: () => setWorkflowTask(task.id) }] : [{ label: task.completed_at ? 'Reopen task' : 'Complete task', icon: task.completed_at ? RotateCcw : CheckCircle2, disabled: busy || !can('tasks.complete', task), run: async () => { if (await save(`${path}/${task.id}/completion`, { completed: !task.completed_at })) refresh(); } }]),
                 { label: 'Copy task link', icon: Copy, run: () => navigator.clipboard.writeText(new URL(`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`, window.location.origin).href) },
                 { label: 'Move to recycle bin', icon: Trash2, danger: true, separator: true, disabled: busy || deleting || !can('tasks.delete', task), run: () => removeTask(task) },
-            ]} group={effectiveGroup ? groupLabel : undefined} onMove={!busy && !deleting ? moveTask : undefined} records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} allMatchingRecords={ordered.length <= 100 ? ordered : undefined} selectedRecords={selectedTasks} onSelectedRecordsChange={records => { if (!busy && !deleting) setSelectedTasks(records); }} sortStatus={sort} onSortStatusChange={next => { setSort(next); if (next.columnAccessor === 'manual') setGroupBy('none'); }} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
-                { accessor: 'task_name', title: 'Task', sortable: true, render: task => <Link className="team-task-link" to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`}>{task.task_name}</Link> },
-                { accessor: 'assignee_id', title: 'Assignee', render: task => team.members.find(member => member.id === task.assignee_id)?.first_name || `Member #${task.assignee_id}` },
-                { accessor: 'estimated_minutes', title: 'Duration', sortable: true, render: task => `${Number((task.estimated_minutes / 60).toFixed(2))} h` },
+            ]} group={effectiveGroup ? groupLabel : undefined} groupKey={groupBy}
+                onAddTask={(can('tasks.create') || team.can_assign) && team.members.length && !busy && !uploading ? openCreate : undefined}
+                fieldScope={team.can_manage || team.permissions?.includes('tasks.configure') ? { workspace, team: team.id, onSaved: refresh } : undefined}
+                onMove={!busy && !deleting ? moveTask : undefined} records={ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize)} allMatchingRecords={ordered.length <= 100 ? ordered : undefined} selectedRecords={selectedTasks} onSelectedRecordsChange={records => { if (!busy && !deleting) setSelectedTasks(records); }} sortStatus={sort} onSortStatusChange={next => { setSort(next); if (next.columnAccessor === 'manual') setGroupBy('none'); }} page={currentPage} recordsPerPage={pageSize} totalRecords={ordered.length} onPageChange={setPage} recordsPerPageOptions={[10, 25, 50]} onRecordsPerPageChange={size => { setPageSize(size); setPage(1); }} fetching={tasks === null} noRecordsText={tasks?.length ? 'No tasks match these filters.' : 'No team tasks yet.'} columns={[
+                { accessor: 'task_name', title: 'Task', sortable: true, render: task => <div><Link className="team-task-link" to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`}>{task.task_name}</Link>
+                    <SubtaskLinks key={String(listName.expanded)} expanded={listName.expanded} ids={task.subtask_ids} tasks={taskLookup} path={`/workspaces/${workspace}/teams/${team.id}/tasks/:id/edit`} />
+                </div> },
+                { accessor: 'assignee_id', title: 'Assignee', render: task => {
+                    const member = team.members.find(person => person.id === task.assignee_id);
+                    return member ? <span className="task-assignee" title={`${member.first_name} ${member.last_name}`}>
+                        <span className="orbit-avatar" aria-hidden="true">{member.first_name?.[0]}{member.last_name?.[0]}</span>{member.first_name}
+                    </span> : `Member #${task.assignee_id}`;
+                } },
+                { accessor: 'estimated_minutes', title: 'Duration', sortable: true, render: task => <span className="to-task-duration-pill">{Number((task.estimated_minutes / 60).toFixed(2))} h</span> },
                 { accessor: 'schedule', title: 'Schedule', render: task => task.segments?.length ? <div>{task.segments.map((segment, index) => {
                     const startDate = String(segment.display_start_date || segment.segment_date).slice(0, 10);
                     const endDate = String(segment.display_end_date || startDate).slice(0, 10);
@@ -332,30 +439,67 @@ export default function TeamTasks({ workspace, team, busy, save, create, onManag
                     const content = <><span>{label}</span>{segment.display_start_offset && <small className="block editor-muted">UTC{segment.display_start_offset}{segment.display_end_offset && segment.display_end_offset !== segment.display_start_offset ? ` to UTC${segment.display_end_offset}` : ''}</small>}</>;
                     return index === 0 ? <div key={index}>{content}<small className="block editor-muted">{task.timezone}</small></div> : <details key={index}><summary>Segment {index + 1}</summary>{content}</details>;
                 })}</div> : <span className="editor-muted">Unscheduled</span> },
-                { accessor: 'due_date', title: 'Due date', sortable: true, render: task => task.due_date ? String(task.due_date).slice(0, 10) : <span className="to-table-muted">{ '\u2014' }</span> },
+                { accessor: 'due_date', title: 'Due date', sortable: true, render: task => task.due_date ? <span className="task-due-date">{String(task.due_date).slice(0, 10)}</span> : <span className="to-table-muted">{ '\u2014' }</span> },
                 { accessor: 'priority', title: 'Priority', sortable: true, render: task => { const value = task.priority || 'Not set'; const tone = String(task.priority || '').toLowerCase(); return <span className={`to-priority-pill${['urgent', 'high', 'medium', 'low'].includes(tone) ? ` is-${tone}` : ''}`}><i aria-hidden="true" />{value}</span>; } },
-                { accessor: 'progress', title: 'Progress', render: task => task.workflow_enabled ? <button className="qa-stage" data-state={task.workflow_state} onClick={() => setWorkflowTask(task.id)}><GitBranch size={14} />{workflowLabels[task.workflow_state || 'assigned']}</button> : (() => { const status = task.completed_at ? 'Completed' : task.due_date && String(task.due_date).slice(0, 10) < toYmd(new Date()) ? 'Overdue' : 'Pending'; return <button type="button" className={`to-status-pill${status === 'Completed' ? ' is-enabled' : status === 'Overdue' ? ' is-overdue' : ''}`} disabled={busy || !can('tasks.complete', task)} onClick={() => void save(`${path}/${task.id}/completion`, { completed: !task.completed_at }).then(ok => { if (ok) refresh(); })}><i aria-hidden="true" />{status}</button>; })() },
+                { accessor: 'progress', title: 'Progress', render: task => task.workflow_enabled ? <button className="qa-stage" data-state={task.workflow_state} onClick={() => setWorkflowTask(task.id)}><GitBranch size={14} />{progressLabel(task)}</button> : (() => { const status = progressLabel(task); return <button type="button" className={`to-status-pill${status === 'Completed' ? ' is-enabled' : status === 'Overdue' ? ' is-overdue' : ''}`} disabled={busy || !can('tasks.complete', task)} onClick={() => void save(`${path}/${task.id}/completion`, { completed: !task.completed_at }).then(ok => { if (ok) refresh(); })}><i aria-hidden="true" />{status}</button>; })() },
                 ...customFields.map(field => ({ accessor: `custom_${field.id}`, title: field.name, render: (task: Task) => <span className="task-custom-value" title={taskCustomText(task.custom_values?.[field.id], field.type)}>{taskCustomText(task.custom_values?.[field.id], field.type)}</span> })),
-                { accessor: 'action', title: 'Actions', render: task => <div className="to-task-row-actions">{can('tasks.edit', task) && <Link to={`/workspaces/${workspace}/teams/${team.id}/tasks/${task.id}/edit`} aria-label={`Edit ${task.task_name}`} data-orbit-tooltip="Edit task" className="actionButton"><Pencil size={16} /></Link>}{can('tasks.delete', task) && <button type="button" aria-label={`Move ${task.task_name} to recycle bin`} data-orbit-tooltip="Move to recycle bin" className="actionButton is-delete" disabled={busy || deleting} onClick={() => void removeTask(task)}><Trash2 size={16} /></button>}</div> },
             ]} />}
         </>}
         {team.can_manage && team.members.length === 0 && <div className="team-members-empty"><UsersRound size={20} /><div><strong>Add people to this team first</strong><p>Only active members of this team can be assigned tasks. Workspace or department membership alone does not add them to a team.</p><button type="button" className="btn btn-outline-secondary" onClick={onManageMembers}>Manage team members</button></div></div>}
         <Dialog transition open={workflowTask !== null} onClose={() => setWorkflowTask(null)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><GitBranch size={19} /></span><DialogTitle>Workflow & QA</DialogTitle></div><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowTask(null)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowTask !== null && <WorkflowPanel workspace={workspace} team={team.id} task={workflowTask} onChanged={refresh} />}</div></DialogPanel></Dialog>
         <Dialog transition open={creating} onClose={() => { if (!uploading) setCreating(false); }} className="workspace-drawer team-create-drawer"><div className="workspace-drawer-backdrop" aria-hidden="true" /><DialogPanel className="workspace-drawer-panel team-create-panel"><header className="workspace-drawer-header"><div className="workspace-drawer-heading"><span className="workspace-drawer-heading-icon"><Plus size={18} /></span><DialogTitle>New task</DialogTitle></div><div className="task-modal-header-actions"><div data-task-tools-host /><TaskModalExpand /><button type="button" className="orbit-icon-button" aria-label="Close panel" disabled={uploading} onClick={() => setCreating(false)}><span aria-hidden="true" style={{ fontSize: 25, lineHeight: 1 }}>×</span></button></div></header><form ref={creationForm} onSubmit={submit} className="drawer-form team-create-form"><div className="workspace-drawer-body team-create-body">
+            {creationGroup && <p className="task-create-context">Adding to <strong>{creationGroup.label}</strong>
+                {creationGroup.stage && creationGroup.stage !== 'assigned' && ' · If this stage requires earlier steps, the workflow will open after creation.'}
+                {creationGroup.completed && !creationGroup.stage && ' · Completion will be requested after creation.'}
+                {creationGroup.overdue && ' · A past deadline is required. Scheduling rules still apply.'}
+                {creationGroup.label === 'Needs planning' && ' · This form requires a schedule. Tasks with allocated time appear in Scheduled.'}
+            </p>}
+            {creating && <TaskVoice timeZone={assigneeTimezone || undefined} onBusy={setVoiceBusy} onAttachment={setVoiceFile} disabled={busy || uploading} onApply={draft => {
+                const form = creationForm.current;
+                if (!form) return;
+                const title = form.elements.namedItem('task_name') as HTMLInputElement;
+                const hours = form.elements.namedItem('duration_hours') as HTMLInputElement;
+                const description = form.elements.namedItem('description') as HTMLTextAreaElement;
+                if (!title.value.trim()) title.value = draft.name;
+                if (!hours.value && draft.hours) hours.value = draft.hours;
+                if (!priority && draft.priority) setPriority(draft.priority);
+                if (!assignee && draft.assignee && (team.can_manage || team.can_assign)) {
+                    const label = draft.assignee.toLowerCase();
+                    const exact = team.members.filter(person => (person.first_name + ' ' + person.last_name).toLowerCase() === label);
+                    const matches = exact.length ? exact : team.members.filter(person => person.first_name.toLowerCase() === label);
+                    if (matches.length === 1) setAssignee(String(matches[0].id));
+                }
+                if (!startDay && draft.startDate) setStartDay(draft.startDate);
+                if (!endDay && draft.endDate) setEndDay(draft.endDate);
+                if (draft.startTime && !startClock && !endClock) {
+                    setMode('manual');
+                    setStartClock(draft.startTime);
+                    setEndClock(draft.endTime);
+                }
+                if (!deadline && draft.dueDate) setDeadline(draft.dueDate);
+                if (!description.value.trim().endsWith(draft.description)) description.value = [description.value.trim(), draft.description].filter(Boolean).join('\n');
+            }} />}
             <div className="team-create-intro"><h4>Task details</h4><p>Add the information your team needs to get started.</p></div>
-            <label>Task name<input className="form-input mt-1 w-full" name="task_name" required maxLength={255} disabled={busy} /></label>
-            <AssigneePicker id="team-task-assignee" members={team.members.filter(member => team.can_manage || team.can_assign || member.id === team.self_member_id)} value={assignee} onChange={setAssignee} disabled={busy || !(team.can_manage || team.can_assign)} selfId={team.self_member_id} />
-            <label>Priority<SelectField aria-label="Task priority" value={priority} onChange={event => setPriority(event.target.value)} disabled={busy}><option value="">No priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></SelectField></label>
-            <div className="team-form-grid"><label>Duration (hours)<input className="form-input mt-1 w-full" type="number" name="duration_hours" min="0.0166666667" max="168" step="any" placeholder="e.g. 1.5" required disabled={busy} /></label><label>Scheduling<SelectField aria-label="Scheduling mode" value={mode} onChange={event => setMode(event.target.value)} disabled={busy}><option value="automatic">Automatic</option><option value="manual">Manual</option></SelectField></label></div>
-            <p className="editor-muted">{assigneeTimezone ? `Dates and times use ${assigneeTimezone}.` : assignee ? (timezoneError ? 'Could not load the assignee timezone.' : 'Loading the assignee timezone…') : 'Choose an assignee to see their timezone.'} {timezoneError && <button type="button" className="text-primary" onClick={() => setTimezoneRevision(value => value + 1)}>Retry</button>}</p><div className="team-form-grid"><label>Start date<DateField className="form-input mt-1 w-full"  name="start_date" isDateDisabled={blockedDate} onChange={event => setStartDay(event.target.value)} required disabled={busy} /></label><label>End date<DateField className="form-input mt-1 w-full"  name="end_date" min={startDay} isDateDisabled={blockedDate} required disabled={busy} /></label></div>
+            <div className="task-field-row">
+                <label>Task name<input className="form-input mt-1 w-full" name="task_name" required maxLength={255} disabled={busy} /></label>
+                <AssigneePicker id="team-task-assignee" members={team.members.filter(member => team.can_manage || team.can_assign || member.id === team.self_member_id)} value={assignee} onChange={setAssignee} disabled={busy || !(team.can_manage || team.can_assign)} selfId={team.self_member_id} />
+            </div>
+            <div className="task-field-row task-field-trio">
+                <label>Priority<SelectField aria-label="Task priority" value={priority} onChange={event => setPriority(event.target.value)} disabled={busy}><option value="">No priority</option>{priority && !['low', 'medium', 'high', 'urgent'].includes(priority) && <option value={priority}>{priority}</option>}<option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></SelectField></label>
+                <div className="team-form-grid"><label>Duration (hours)<input className="form-input mt-1 w-full" type="number" name="duration_hours" min="0.0166666667" max="168" step="any" placeholder="e.g. 1.5" required disabled={busy} /></label><label>Scheduling<SelectField aria-label="Scheduling mode" value={mode} onChange={event => setMode(event.target.value)} disabled={busy}><option value="automatic">Automatic</option><option value="manual">Manual</option></SelectField></label></div>
+            </div>
+            <p className="editor-muted">{assigneeTimezone ? `Dates and times use ${assigneeTimezone}.` : assignee ? (timezoneError ? 'Could not load the assignee timezone.' : 'Loading the assignee timezone…') : 'Choose an assignee to see their timezone.'} {timezoneError && <button type="button" className="text-primary" onClick={() => setTimezoneRevision(value => value + 1)}>Retry</button>}</p>
+            <div className="task-field-row task-field-trio">
+                <div className="team-form-grid"><label>Start date<DateField className="form-input mt-1 w-full"  name="start_date" value={startDay} isDateDisabled={blockedDate} onChange={event => setStartDay(event.target.value)} required disabled={busy} /></label><label>End date<DateField className="form-input mt-1 w-full"  name="end_date" value={endDay} onChange={event => setEndDay(event.target.value)} min={startDay} isDateDisabled={blockedDate} required disabled={busy} /></label></div>
+                <label>Deadline (optional)<DateField className="form-input mt-1 w-full"  name="due_date" value={deadline} onChange={event => setDeadline(event.target.value)} disabled={busy} /></label>
+            </div>
             {mode === 'automatic' && <p className="editor-muted">Non-working days, holidays and full-day leave are unavailable in the calendar.</p>}
-            {mode === 'manual' && <div className="team-form-grid"><label>Start time<input className="form-input mt-1 w-full" type="time" name="start_time" required disabled={busy} /></label><label>End time<input className="form-input mt-1 w-full" type="time" name="end_time" required disabled={busy} /></label></div>}
+            {mode === 'manual' && <div className="team-form-grid"><label>Start time<input className="form-input mt-1 w-full" type="time" name="start_time" value={startClock} onChange={event => setStartClock(event.target.value)} required disabled={busy} /></label><label>End time<input className="form-input mt-1 w-full" type="time" name="end_time" value={endClock} onChange={event => setEndClock(event.target.value)} required disabled={busy} /></label></div>}
             {mode === 'manual' && <RepeatedHourFields disabled={busy} />}
-            <label>Deadline (optional)<DateField className="form-input mt-1 w-full"  name="due_date" disabled={busy} /></label>
             <label>Description<textarea className="form-textarea mt-1 w-full" name="description" rows={3} placeholder="Add context or instructions" disabled={busy} /></label>
             <section className="task-create-advanced"><div className="advanced-section-body"><TaskAdvancedDraft workspace={workspace} team={team.id} value={advanced} onChange={setAdvanced} onTemplate={template => { const form = creationForm.current; if (!form) return; for (const key of ['task_name', 'description', 'duration_hours'] as const) { const input = form.elements.namedItem(key) as HTMLInputElement | null; if (input) input.value = String(template.definition[key] || ''); } }} /></div></section>
             <AttachmentPicker files={files} onChange={setFiles} disabled={busy || uploading} />{uploadProgress !== null && <div className="advanced-upload-progress" role="progressbar" aria-label="File upload progress" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span>Uploading files {uploadProgress}%</span><i style={{ width: `${uploadProgress}%` }} /></div>}
-            </div><div className="drawer-form-footer" style={{ flexWrap: 'wrap' }}>{creationAttempted && !busy && creationError && <div className="qa-message is-error" role="alert" style={{ width: '100%', margin: 0 }}>{creationError}</div>}<button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
+            </div><div className="drawer-form-footer" style={{ flexWrap: 'wrap' }}>{creationAttempted && !busy && creationError && <div className="qa-message is-error" role="alert" style={{ width: '100%', margin: 0 }}>{creationError}</div>}<button type="button" className="btn btn-outline-secondary" disabled={uploading} onClick={() => setCreating(false)}>Cancel</button><button className="btn btn-primary" disabled={busy || uploading || voiceBusy || !assignee || !assigneeTimezone}>{uploading ? 'Saving…' : 'Create task'}</button></div>
         </form></DialogPanel></Dialog>
     </div>;
 }

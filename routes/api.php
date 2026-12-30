@@ -19,6 +19,57 @@ Route::post('account/reset-password', [UserController::class, 'resetPassword'])-
 Route::post('account/profile/phone', [UserController::class, 'updatePhone'])->middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, 'throttle:6,1'])->name('api.profile.phone');
 
 Route::middleware(['web', \App\Http\Middleware\PublishRealtimeUpdates::class, \App\Http\Middleware\RequireApiSession::class, \App\Http\Middleware\DeliverWorkspaceOutbox::class])->group(function () {
+    Route::get('account/absence', fn (Request $request) => response()->json(['success' => true, 'data' => [
+        ...$request->user()->only(['away_start', 'away_end']),
+        'ranges' => \App\Services\AccountAbsence::ranges($request->user()),
+        'pause' => (bool) $request->user()->away_pause_timezone,
+    ]]));
+    Route::post('account/absence', function (Request $request) {
+        if ($request->has('ranges')) {
+            $input = $request->validate([
+                'ranges' => 'present|array|max:24',
+                'ranges.*.start' => 'required|date_format:Y-m-d',
+                'ranges.*.end' => 'required|date_format:Y-m-d|after_or_equal:ranges.*.start',
+                'pause_timezone' => 'nullable|timezone',
+            ]);
+            $ranges = collect($input['ranges'])->sortBy('start')->values();
+            $previous = null;
+            foreach ($ranges as $range) {
+                if ($range['start'] <= $previous || \Carbon\CarbonImmutable::parse($range['start'])->addYear()->toDateString() < $range['end']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['ranges' => 'Use separate date ranges of up to one year each.']);
+                }
+                $previous = $range['end'];
+            }
+            $primary = $ranges->shift();
+            $request->user()->update([
+                'away_start' => $primary['start'] ?? null,
+                'away_end' => $primary['end'] ?? null,
+                'away_extra' => json_encode($ranges->values(), JSON_THROW_ON_ERROR),
+                'away_pause_timezone' => $primary ? ($input['pause_timezone'] ?? null) : null,
+            ]);
+            return response()->json(['success' => true]);
+        }
+        $data = $request->validate([
+            'away_start' => 'present|nullable|required_with:away_end|date_format:Y-m-d',
+            'away_end' => 'present|nullable|required_with:away_start|date_format:Y-m-d|after_or_equal:away_start',
+        ]);
+        if ($data['away_start'] && \Carbon\CarbonImmutable::parse($data['away_start'])->addYear()->toDateString() < $data['away_end']) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['away_end' => 'Choose a range of up to one year.']);
+        }
+        $request->user()->update($data + ['away_extra' => null, 'away_pause_timezone' => null]);
+        return response()->json(['success' => true]);
+    });
+    foreach (['knowledge', 'workspaces/{workspace}/teams/{team}/knowledge'] as $prefix) {
+        $knowledge = \App\Http\Controllers\Api\KnowledgeController::class;
+        Route::get($prefix, [$knowledge, 'index'])->whereNumber(['workspace', 'team']);
+        Route::post($prefix, [$knowledge, 'store'])->whereNumber(['workspace', 'team'])->middleware('throttle:30,1');
+        Route::get($prefix.'/{item}', [$knowledge, 'show'])->whereNumber(['workspace', 'team', 'item']);
+        Route::post($prefix.'/{item}', [$knowledge, 'store'])->whereNumber(['workspace', 'team', 'item'])->middleware('throttle:30,1');
+        Route::delete($prefix.'/{item}', [$knowledge, 'destroy'])->whereNumber(['workspace', 'team', 'item']);
+        Route::get($prefix.'/{item}/download', [$knowledge, 'download'])->whereNumber(['workspace', 'team', 'item']);
+    }
+    Route::post('account/profile/photo', [UserController::class, 'updatePhoto'])->middleware('throttle:12,1');
+    Route::get('account/profile/photo/{owner}/{file}', [UserController::class, 'photo'])->whereNumber('owner')->where('file', '[a-f0-9]{32}\.(jpg|png|webp)');
     Route::get('/task/{task}/attachments', [TaskAttachmentController::class, 'index'])->whereNumber('task');
     Route::post('/task/{task}/attachments', [TaskAttachmentController::class, 'store'])->whereNumber('task');
     Route::get('/task/{task}/attachments/{attachment}/versions', [TaskAttachmentController::class, 'versions'])->whereNumber('task')->whereNumber('attachment');

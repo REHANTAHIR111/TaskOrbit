@@ -1,25 +1,20 @@
+import type { ListTools } from '../../components/TaskListToolbar';
 import SelectField from '../../components/SelectField';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { Search as IconSearch, Trash2 as IconTrashLines, RotateCcw as IconRestore, Plus as IconPlus, Eye as IconEye, Pencil as IconPencil, RotateCcw, Trash2 } from '../../components/Icons';
 import TaskTable, { type TaskSort } from '../../components/TaskTable';
 import { LoadError, PageHeading } from '../../components/Workspace';
-import IconSearch from '../../components/Icon/IconSearch';
 import { useEffect, useState, Fragment, useContext } from 'react';
 import sortBy from 'lodash/sortBy';
 import { useDispatch } from 'react-redux';
 import { setPageTitle } from '../../store/themeConfigSlice';
-import IconPencil from '../../components/Icon/IconPencil';
-import IconEye from '../../components/Icon/IconEye';
-import IconTrashLines from '../../components/Icon/IconTrashLines';
 import Tippy from '@tippyjs/react';
 import 'tippy.js/dist/tippy.css';
 import { Link } from 'react-router-dom';
 import { List } from 'lodash';
 import { useNavigate } from 'react-router-dom';
-import IconPlus from '../../components/Icon/IconPlus';
 import { get, post } from '../api/ApiCalls';
 import Swal from 'sweetalert2';
 import { useTranslation } from 'react-i18next';
-import IconRestore from '../../components/Icon/IconRestore';
 import GlobalContext from '../../GlobalContext';
 
 const RecycleBin = (props: any) => {
@@ -28,6 +23,7 @@ const RecycleBin = (props: any) => {
     const { t } = useTranslation();
     const { verifyAuth } = useContext(GlobalContext);
     const rowData: any[] | null | undefined = [];
+    const [groupTrash, setGroupTrash] = useState(true);
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
     const PAGE_SIZES = [10, 20, 30, 50, 100];
@@ -35,6 +31,21 @@ const RecycleBin = (props: any) => {
     const [initialRecords, setInitialRecords] = useState(sortBy(rowData, 'id'));
     const [selectedRecords, setSelectedRecords] = useState<any>([]);
     const [sortStatus, setSortStatus] = useState<TaskSort>({ columnAccessor: 'id', direction: 'asc' });
+    const tools: ListTools = {
+        search: <div className="to-task-search">
+                        <IconSearch className="h-4 w-4" />
+                        <input type="search" aria-label="Search deleted tasks" placeholder="Search deleted tasks" value={search} onChange={event => setSearch(event.target.value)} />
+                    </div>,
+        searching: !!search,
+        sorts: <SelectField aria-label="Sort deleted tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={event => {
+                        const [columnAccessor, direction] = event.target.value.split(':');
+                        setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' });
+                    }}>
+                        <option value="id:asc">Task ID: lowest</option><option value="id:desc">Task ID: highest</option>
+                        <option value="deleted_at:desc">Deleted: newest</option><option value="deleted_at:asc">Deleted: oldest</option>
+                    </SelectField>,
+        groups: ['deleted'], group: groupTrash ? 'deleted' : 'none', onGroup: key => setGroupTrash(key === 'deleted'),
+    };
     const [loader, setLoader] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [taskData, setTaskData] = useState<any>([]);
@@ -429,20 +440,7 @@ const RecycleBin = (props: any) => {
         <div className="orbit-page-stack">
             <PageHeading title="Recycle bin" description="Recover deleted tasks or remove them permanently." />
             {loadError && <LoadError message="Unable to load deleted tasks." retry={getTask} />}
-            <div className="orbit-data-surface">
-                <div className="orbit-table-tools to-task-list-toolbar">
-                    <div className="to-task-search">
-                        <IconSearch className="h-4 w-4" />
-                        <input type="search" aria-label="Search deleted tasks" placeholder="Search deleted tasks" value={search} onChange={event => setSearch(event.target.value)} />
-                    </div>
-                    <SelectField aria-label="Sort deleted tasks" value={`${sortStatus.columnAccessor}:${sortStatus.direction}`} onChange={event => {
-                        const [columnAccessor, direction] = event.target.value.split(':');
-                        setSortStatus({ columnAccessor, direction: direction as 'asc' | 'desc' });
-                    }}>
-                        <option value="id:asc">Task ID: lowest</option><option value="id:desc">Task ID: highest</option>
-                        <option value="deleted_at:desc">Deleted: newest</option><option value="deleted_at:asc">Deleted: oldest</option>
-                    </SelectField>
-                </div>
+            <div className="orbit-open-list">
                 <div className="orbit-table-tools orbit-table-actions">
                     <span className="orbit-table-count" aria-live="polite">{initialRecords.length} deleted · {selectedRecords.length} selected</span>
                     <div className="orbit-page-actions">
@@ -476,6 +474,7 @@ const RecycleBin = (props: any) => {
                         { label: 'Delete permanently', icon: Trash2, danger: true, separator: true, run: () => deleteRow(task.id) },
                     ]}
                         noRecordsText={search ? "No deleted tasks match your search." : "The recycle bin is empty."}
+                        tools={tools} layoutKey="personal-trash" groupKey="deletion date" group={groupTrash ? task => task.deleted_at?.slice(0, 10) || 'Unknown date' : undefined}
                         records={recordsData}
                         fetching={loader}
                         columns={[
@@ -595,30 +594,6 @@ const RecycleBin = (props: any) => {
                                         </div>
                                     );
                                 }
-                            },
-                            {
-                                accessor: 'action',
-                                title: t('action'),
-                                render: ({ id }: any) => {
-                                    if (!id) {
-                                        return <span className="text-gray-400">- - -</span>;
-                                    }
-
-                                    return (
-                                        <div className="to-task-row-actions">
-                                            <Tippy content="Restore">
-                                                <button type="button" className="actionButton" aria-label="Restore task" onClick={() => restoreTask(id)}>
-                                                    <IconRestore />
-                                                </button>
-                                            </Tippy>
-                                            <Tippy content="Delete">
-                                                <button type="button" className="actionButton is-delete" aria-label="Permanently delete task" onClick={() => deleteRow(id)}>
-                                                    <IconTrashLines />
-                                                </button>
-                                            </Tippy>
-                                        </div>
-                                    );
-                                },
                             },
                         ]}
                         totalRecords={initialRecords.length}

@@ -19,6 +19,9 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Log;
 class UserController extends Controller
 {
@@ -135,7 +138,58 @@ class UserController extends Controller
             'name' => trim($user->first_name.' '.$user->last_name),
             'email' => $user->email,
             'phone_number' => $user->phone_number,
+            'avatar_url' => $user->avatar_url ?: null,
         ]])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function updatePhoto(Request $request)
+    {
+        abort_unless(Schema::hasColumn('users', 'avatar_url'), 503, 'Profile photos are not enabled on this installation.');
+        $data = $request->validate([
+            'action' => 'required|in:replace,remove',
+            'photo' => 'required_if:action,replace|prohibited_if:action,remove|file|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096',
+            'expected_photo' => 'nullable|string|max:512',
+        ]);
+        $id = (int) $request->user()->id;
+        $prefix = "account/profile/photo/$id/";
+        $next = '';
+        if ($data['action'] === 'replace') {
+            $image = $data['photo'];
+            $next = $prefix.bin2hex(random_bytes(16)).'.'.$image->extension();
+            abort_unless($image->storeAs(dirname($next), basename($next), 'local'), 500, 'Unable to store photo.');
+        }
+        try {
+            $previous = DB::transaction(function () use ($id, $next, $data) {
+                $user = User::whereKey($id)->lockForUpdate()->firstOrFail();
+                $previous = (string) $user->avatar_url;
+                abort_if($previous !== ($data['expected_photo'] ?? ''), 409, 'Your photo changed. Reload and try again.');
+                $user->avatar_url = $next;
+                $user->saveOrFail();
+                return $previous;
+            });
+        } catch (\Throwable $failure) {
+            if ($next !== '') Storage::disk('local')->delete($next);
+            throw $failure;
+        }
+        if (str_starts_with($previous, $prefix) && preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/D', substr($previous, strlen($prefix)))) {
+            Storage::disk('local')->delete($previous);
+        }
+        return response()->json(['success' => true, 'avatar_url' => $next ?: null]);
+    }
+
+    public function photo(Request $request, int $owner, string $file)
+    {
+        $actor = (int) $request->user()->id;
+        if ($actor !== $owner) {
+            $shared = DB::table('workspace_memberships as mine')
+                ->join('workspace_memberships as other', 'mine.workspace_id', '=', 'other.workspace_id')
+                ->where('mine.user_id', $actor)->where('other.user_id', $owner)
+                ->where('mine.status', 'active')->where('other.status', 'active')->exists();
+            abort_unless($shared, 404);
+        }
+        $path = "account/profile/photo/$owner/$file";
+        abort_unless(User::whereKey($owner)->value('avatar_url') === $path && Storage::disk('local')->exists($path), 404);
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
 

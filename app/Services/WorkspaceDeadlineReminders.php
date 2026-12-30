@@ -88,6 +88,7 @@ class WorkspaceDeadlineReminders
             ->orderBy('task.id')->chunkById(100, function ($rows) use (&$sent, $limit) {
                 foreach ($rows as $task) {
                     if (!in_array($task->timezone, timezone_identifiers_list(), true)) continue;
+                    if (AccountAbsence::paused((int) $task->assignee_id)) continue;
                     $preference = DB::table('workspace_notification_preferences')->where('workspace_id', $task->workspace_id)->where('user_id', $task->assignee_id)->first();
                     $categories = $preference ? json_decode($preference->categories, true) ?: [] : [];
                     if (!($categories['deadlines'] ?? true)) continue;

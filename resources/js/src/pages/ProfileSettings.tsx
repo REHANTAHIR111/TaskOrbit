@@ -1,4 +1,5 @@
 import MyRoles from '../components/MyRoles';
+import AccountPhoto from '../components/AccountPhoto';
 import { useRealtimeForm } from '../components/Workspace';
 import FontIcon from '../components/FontIcon';
 import { faFloppyDisk } from '@fortawesome/free-regular-svg-icons';
@@ -65,6 +66,7 @@ export default function ProfileSettings() {
     return (
         <div className="profile-settings">{live.notice}
             <PageHeading title="Profile" description="View your account details and update your mobile number." />
+            <FormSection title="Your photo"><AccountPhoto name={name} /></FormSection>
             <FormSection title="Account details">
                 <dl className="profile-details">
                     <div><dt>Name</dt><dd>{name}</dd></div>

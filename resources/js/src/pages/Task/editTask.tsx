@@ -1,3 +1,4 @@
+import TaskVoice from '../../components/TaskVoice';
 import { createPortal } from 'react-dom';
 import type { PropsWithChildren } from 'react';
 import { TaskAdvancedEditor } from '../../components/TaskAdvanced';
@@ -5,7 +6,7 @@ import { useRealtimeForm } from '../../components/Workspace';
 import DateField, { nonWorkingDate, enhanceDateInputs } from '../../components/DateField';
 import { WorkflowPanel } from '../../components/TaskWorkflow';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { GitBranch, X } from 'lucide-react';
+import { GitBranch, X } from '../../components/Icons';
 import RepeatedHourFields from '../../components/RepeatedHourFields';
 import SelectField from '../../components/SelectField';
 import TaskAttachments from '../../components/TaskAttachments';
@@ -55,6 +56,7 @@ const EditTask = (props: any) => {
 
     const [loadedId, setLoadedId] = useState<string>();
     const [loadFailed, setLoadFailed] = useState(false);
+    const [voiceBusy, setVoiceBusy] = useState(false);
     const [saving, setSaving] = useState(false);
     const [workflowEnabled, setWorkflowEnabled] = useState(false);
     const [workflowOpen, setWorkflowOpen] = useState(false);
@@ -219,7 +221,7 @@ const EditTask = (props: any) => {
                     return;
                 }
                 const segments = preview.segments.map((segment: any) => `<li>${escapeHtml(segment.display_start_date || segment.segment_date)} · ${escapeHtml(String(segment.display_start_time || segment.start_time).slice(0, 5))}–${escapeHtml(String(segment.display_end_time || segment.end_time).slice(0, 5))}${segment.display_end_date && segment.display_end_date !== segment.display_start_date ? ` (${escapeHtml(segment.display_end_date)})` : ''}${segment.display_start_offset && segment.display_end_offset && segment.display_start_offset !== segment.display_end_offset ? ` (UTC${escapeHtml(segment.display_start_offset)} → UTC${escapeHtml(segment.display_end_offset)})` : ''}</li>`).join('');
-                const confirmation = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body, title: 'Review schedule', html: `<p>Other task schedules will remain unchanged.${preview.schedule_timezone ? ` Times use ${escapeHtml(preview.schedule_timezone)}.` : ''}</p><ul>${segments}</ul>`, showCancelButton: true, confirmButtonText: 'Save schedule', cancelButtonText: 'Go back' });
+                const confirmation = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true, title: 'Review schedule', html: `<p>Other task schedules will remain unchanged.${preview.schedule_timezone ? ` Times use ${escapeHtml(preview.schedule_timezone)}.` : ''}</p><ul>${segments}</ul>`, showCancelButton: true, confirmButtonText: 'Save schedule', cancelButtonText: 'Go back' });
                 if (!confirmation.isConfirmed) return;
             }
             const result: any = await post(`${teamPath}/update`, data);
@@ -255,7 +257,7 @@ const EditTask = (props: any) => {
                 const blockers = preview.conflicts.slice(0, 6).map((conflict: any) =>
                     `<li><strong>Task #${conflict.id} ${escapeHtml(conflict.task_name)}</strong> — ${escapeHtml(conflict.segment_date)}, ${escapeHtml(String(conflict.start_time).slice(0, 5))}–${escapeHtml(String(conflict.end_time).slice(0, 5))}</li>`
                 ).join('');
-                const choice = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+                const choice = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                     title: 'Other tasks use this time',
                     html: `<p>This task needs ${formatHours(Number(preview.required_minutes || minutes))}; ${formatHours(Number(preview.available_minutes || 0))} are currently free in the selected working periods.</p><ul class="list-disc pl-5 text-left">${blockers}</ul><p class="mt-2">Choose how to make room, or cancel and adjust the dates.</p>`,
                     icon: 'warning',
@@ -273,7 +275,7 @@ const EditTask = (props: any) => {
                 coloredToast('danger', preview?.message || 'Check the selected times and reflow choices.');
                 return;
             }
-            await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+            await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                 title: 'No schedule available',
                 text: preview?.message || 'This duration cannot fit in the selected dates. No changes were made.',
                 icon: 'warning',
@@ -309,7 +311,7 @@ const EditTask = (props: any) => {
                 const before = (firstAffected.previous_segments || []).map((segment: any) => `${segment.segment_date} ${String(segment.start_time).slice(0, 5)}–${String(segment.end_time).slice(0, 5)}`).join(', ');
                 const after = (firstAffected.segments || []).map((segment: any) => `${segment.segment_date} ${String(segment.start_time).slice(0, 5)}–${String(segment.end_time).slice(0, 5)}`).join(', ');
                 const releasedMinutes = Math.round((Number(originalHours) - Number(hours)) * 60);
-                const decision = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+                const decision = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                     title: `${formatHours(releasedMinutes)} freed`,
                     html: `<p>Keep later tasks where they are, or use this time to move them earlier?</p><p class="mt-2"><strong>Task #${firstAffected.id} ${escapeHtml(firstAffected.task_name)}</strong><br/>Was: ${escapeHtml(before)}<br/>Could move to: ${escapeHtml(after)}</p>`,
                     icon: 'question',
@@ -370,7 +372,7 @@ const EditTask = (props: any) => {
             };
             const automaticFallback = Boolean(preview?.automatic_fallback);
             const fallbackNeedsChoices = Boolean(preview?.fallback_manual_required);
-            const confirmation = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+            const confirmation = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                 title: fallbackNeedsChoices ? 'Choose task actions' : automaticFallback ? 'Alternative schedule found' : durationChanged ? 'Confirm duration and schedule' : 'Confirm reschedule',
                 html: planHtml(preview, preview.affected_tasks?.length > 0),
                 icon: 'question',
@@ -450,7 +452,7 @@ const EditTask = (props: any) => {
                     });
                     if (!preview?.success || !preview?.segments?.length) {
                         const blockers = (preview?.conflicts || []).slice(0, 5).map((conflict: any) => `<li>Task #${Number(conflict.id)} ${escapeHtml(conflict.task_name)} — ${escapeHtml(conflict.segment_date)} ${escapeHtml(String(conflict.start_time).slice(0, 5))}–${escapeHtml(String(conflict.end_time).slice(0, 5))}</li>`).join('');
-                        const retry = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+                        const retry = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                             title: 'This choice still conflicts',
                             html: `<p>${escapeHtml(preview?.message || 'No changes were made. Choose another direction, move more tasks, or adjust the dates.')}</p>${blockers ? `<ul class="mt-2 list-disc pl-5 text-left">${blockers}</ul>` : ''}<p class="mt-2">You can choose different actions for each task or enter preferred times.</p>`,
                             icon: 'warning', showDenyButton: true, showCancelButton: true,
@@ -460,7 +462,7 @@ const EditTask = (props: any) => {
                         if (retry.isDenied) return updateData('manual');
                         return;
                     }
-                    const revised = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body,
+                    const revised = await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true,
                         title: 'Review selected changes',
                         html: planHtml(preview, false),
                         icon: 'question',
@@ -504,7 +506,7 @@ const EditTask = (props: any) => {
                 coloredToast('success', responseJson?.message);
             } else {
                 if (responseJson?.stale_preview) {
-                    await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-panel') || document.body, title: 'Schedule changed', text: responseJson.message, icon: 'warning', confirmButtonText: 'Review again' });
+                    await Swal.fire({ target: document.querySelector<HTMLElement>('.task-edit-drawer') || document.body, keydownListenerCapture: true, title: 'Schedule changed', text: responseJson.message, icon: 'warning', confirmButtonText: 'Review again' });
                     return;
                 }
                 const validationErrors = responseJson?.errors ? Object.values(responseJson.errors).flat().join(' ') : '';
@@ -514,7 +516,8 @@ const EditTask = (props: any) => {
     }
 
 
-    if (teamPath && loadedId === id && !loadFailed && !canEditTask) return <div className="orbit-editor task-editor">{live.notice}<Link className="editor-back" to={backPath}>Team tasks</Link><PageHeading title={name || 'Task details'} description="You can view this task within your granted scope." /><FormSection title="Task details"><div className="task-progress-grid"><div><label>Progress</label><p>{completed ? 'Completed' : 'Pending'}</p></div><div><label>Estimated work</label><p>{hours} hours</p></div><div><label>Due date</label><p>{dueDate || 'No deadline'}</p></div></div><p className="workspace-muted">{description || 'No description provided.'}</p>{teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-view-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>Assignee changes save immediately.</small></div>}{workflowEnabled ? <button className="btn btn-outline-secondary" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : canCompleteTask && <button className="btn btn-outline-secondary" disabled={completionBusy} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(`${teamPath}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Reopen task' : 'Complete task'}</button>}</FormSection><TaskAdvancedEditor attachments={<TaskAttachments taskId={Number(id)} readOnly={!canEditTask || ['in_review', 'approved', 'completed'].includes(workflowState)} />} saveRef={advancedSave} taskId={Number(id)} workspace={Number(workspace) || undefined} team={Number(team) || undefined} onTemplate={canEditTask ? template => { setName(template.definition.task_name || ''); setDescription(template.definition.description || ''); if (canScheduleTask && template.definition.duration_hours) setHours(String(template.definition.duration_hours)); live.markDirty(); } : undefined} /><Dialog transition open={workflowOpen} onClose={() => setWorkflowOpen(false)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><DialogTitle>Workflow & QA</DialogTitle><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowOpen(false)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowOpen && <WorkflowPanel workspace={Number(workspace)} team={Number(team)} task={Number(id)} onChanged={getData} />}</div></DialogPanel></Dialog></div>;
+    if (teamPath && loadedId === id && !loadFailed && !canEditTask) return <div className="orbit-editor task-editor">{live.notice}<Link className="editor-back" to={backPath}>Team tasks</Link><PageHeading title={name || 'Task details'} description="You can view this task within your granted scope." /><FormSection title="Task details">
+<div className="task-progress-grid"><div><label>Progress</label><p>{completed ? 'Completed' : 'Pending'}</p></div><div><label>Estimated work</label><p>{hours} hours</p></div><div><label>Due date</label><p>{dueDate || 'No deadline'}</p></div></div><p className="workspace-muted">{description || 'No description provided.'}</p>{teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-view-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>Assignee changes save immediately.</small></div>}{workflowEnabled ? <button className="btn btn-outline-secondary" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : canCompleteTask && <button className="btn btn-outline-secondary" disabled={completionBusy} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(`${teamPath}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Reopen task' : 'Complete task'}</button>}</FormSection><TaskAdvancedEditor attachments={<TaskAttachments taskId={Number(id)} readOnly={!canEditTask || ['in_review', 'approved', 'completed'].includes(workflowState)} />} saveRef={advancedSave} taskId={Number(id)} workspace={Number(workspace) || undefined} team={Number(team) || undefined} onTemplate={canEditTask ? template => { setName(template.definition.task_name || ''); setDescription(template.definition.description || ''); if (canScheduleTask && template.definition.duration_hours) setHours(String(template.definition.duration_hours)); live.markDirty(); } : undefined} /><Dialog transition open={workflowOpen} onClose={() => setWorkflowOpen(false)} className="workspace-drawer"><div className="workspace-drawer-backdrop" /><DialogPanel className="workspace-drawer-panel"><header className="workspace-drawer-header"><DialogTitle>Workflow & QA</DialogTitle><button className="orbit-icon-button" aria-label="Close task workflow" onClick={() => setWorkflowOpen(false)}><X size={18} /></button></header><div className="workspace-drawer-body">{workflowOpen && <WorkflowPanel workspace={Number(workspace)} team={Number(team)} task={Number(id)} onChanged={getData} />}</div></DialogPanel></Dialog></div>;
 
     return (
         <>
@@ -529,6 +532,21 @@ const EditTask = (props: any) => {
                 <fieldset disabled={!canEditTask} className="orbit-editor-grid" style={{ minWidth: 0 }}>{!canEditTask && <p className="orbit-notice">You have read-only access to this task.</p>}
                     <div className="orbit-editor-main">
                     <FormSection title="Task details">
+                        {canEditTask && !['in_review', 'approved', 'completed'].includes(workflowState) && <TaskVoice key={id} timeZone={scheduleTimezone || undefined} disabled={saving} onBusy={setVoiceBusy} onApply={draft => {
+                            if (!name?.trim()) setName(draft.name);
+                            if (canScheduleTask && draft.hours && !Number(hours)) setHours(draft.hours);
+                            if (canScheduleTask && draft.startTime && !startTime && !endTime) {
+                                setAutoSchedule(false);
+                                setReflowMode('keep');
+                                setStartTime(draft.startTime);
+                                setEndTime(draft.endTime);
+                                if (!startDate) setStartDate(draft.startDate);
+                                if (!endDate) setEndDate(draft.endDate);
+                            }
+                            if (draft.priority && !priority?.value) setPriority({ value: draft.priority, label: draft.priority[0].toUpperCase() + draft.priority.slice(1) });
+                            if (draft.dueDate && !dueDate) setDueDate(draft.dueDate);
+                            if (!description?.trim().endsWith(draft.description)) setDescription([description?.trim(), draft.description].filter(Boolean).join('\n'));
+                        }} />}
                         <div className="task-progress-grid"><div className="task-progress-field"><label>Progress</label>{workflowEnabled ? <button type="button" className="btn btn-outline-secondary task-progress-button" onClick={() => setWorkflowOpen(true)}><GitBranch size={16} /> Workflow & QA</button> : <button type="button" className="btn btn-outline-secondary task-progress-button" disabled={completionBusy || !canCompleteTask} onClick={async () => { setCompletionBusy(true); try { const result: any = await post(teamPath ? `${teamPath}/completion` : `task/${id}/completion`, { completed: !completed }); if (result?.success) { setCompleted(!completed); coloredToast('success', completed ? 'Task reopened.' : 'Task completed.'); } else coloredToast('danger', result?.message || 'Unable to update task progress.'); } finally { setCompletionBusy(false); } }}>{completed ? 'Completed · Reopen task' : 'Pending · Complete task'}</button>}<small>{workflowEnabled ? 'Use workflow actions to change QA progress.' : 'Progress changes save immediately.'}</small></div>
                         {teamPath && teamMembers.length > 0 && <div className="task-progress-field"><AssigneePicker id="team-edit-assignee" members={teamMembers} value={assignee} disabled={assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} selfId={selfMemberId} onChange={value => void changeAssignee(value)} /><small>{assigneeBusy ? 'Saving assignee…' : 'Assignee changes save immediately.'}</small></div>}</div>
                         <div className="orbit-field-grid task-core-fields">
@@ -650,61 +668,58 @@ const EditTask = (props: any) => {
                             ) : <p className="editor-muted">This task has no saved schedule.</p>}
                         </FormSection>
                         <FormSection title="Scheduling and priority">
-                        {teamPath && <div className="task-scheduling-mode"><label htmlFor="team-edit-schedule-mode">Scheduling mode</label><SelectField disabled={!canScheduleTask} id="team-edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => setAutoSchedule(event.target.value === 'automatic')}><option value="manual">Manual scheduling</option><option value="automatic">Automatic scheduling</option></SelectField></div>}
-                        {!teamPath && <><div className="orbit-setting-toggle">
-
-                                <input
-                                    type="checkbox"
-
-                                    id="custom_switch_checkbox1"
-                                    checked={status == 1 ? true : false}
-                                    onChange={(e) => setStatus(e.target.checked)}
-                                />
-                            <label htmlFor="custom_switch_checkbox1" className=''>Enable this Task</label>
-                        </div>
-                        <div className="task-scheduling-mode">
-                            <label htmlFor="edit-schedule-mode">Scheduling mode</label>
-                            <SelectField id="edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => { setAutoSchedule(event.target.value === 'automatic'); if (event.target.value === 'manual') setReflowMode('keep'); }}>
-                                <option value="manual">Manual scheduling</option>
-                                <option value="automatic">Automatic scheduling</option>
-                            </SelectField>
-                        </div>
-                        {(autoSchedule || scheduleChanged) && (
-                            <div className="mt-4">
-                                <label htmlFor="reflowMode" className="mb-1">When another task needs this time</label>
-                                <SelectField id="reflowMode" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
-                                    <option value="keep">Keep other tasks in place</option>
-                                    <option value="backfill">Move later tasks earlier into free time</option>
-                                    <option value="forward">Move later tasks forward</option>
-                                    <option value="manual">Choose tasks and preferred times manually</option>
-                                    <option value="mixed">Choose a direction for each task</option>
-                                </SelectField>
-                                <small className="mt-1 block text-slate-500">You will review every proposed change before saving. No other task moves without your confirmation.</small>
+                            {!teamPath && <div className="orbit-setting-toggle">
+                                <input type="checkbox" id="custom_switch_checkbox1" checked={status == 1 ? true : false} onChange={event => setStatus(event.target.checked)} />
+                                <label htmlFor="custom_switch_checkbox1" className=''>Enable this Task</label>
+                            </div>}
+                            <div className="task-field-row">
+                                {teamPath && <div className="task-scheduling-mode"><label htmlFor="team-edit-schedule-mode">Scheduling mode</label><SelectField disabled={!canScheduleTask} id="team-edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => setAutoSchedule(event.target.value === 'automatic')}><option value="manual">Manual scheduling</option><option value="automatic">Automatic scheduling</option></SelectField></div>}
+                                {!teamPath && <>
+                                    <div className="task-scheduling-mode">
+                                        <label htmlFor="edit-schedule-mode">Scheduling mode</label>
+                                        <SelectField id="edit-schedule-mode" value={autoSchedule ? 'automatic' : 'manual'} onChange={event => { setAutoSchedule(event.target.value === 'automatic'); if (event.target.value === 'manual') setReflowMode('keep'); }}>
+                                            <option value="manual">Manual scheduling</option>
+                                            <option value="automatic">Automatic scheduling</option>
+                                        </SelectField>
+                                    </div>
+                                    {(autoSchedule || scheduleChanged) && (
+                                        <div className="task-reflow-mode">
+                                            <label htmlFor="reflowMode" className="mb-1">When another task needs this time</label>
+                                            <SelectField id="reflowMode" value={reflowMode} onChange={(event) => setReflowMode(event.target.value as 'keep' | 'backfill' | 'forward' | 'manual' | 'mixed')}>
+                                                <option value="keep">Keep other tasks in place</option>
+                                                <option value="backfill">Move later tasks earlier into free time</option>
+                                                <option value="forward">Move later tasks forward</option>
+                                                <option value="manual">Choose tasks and preferred times manually</option>
+                                                <option value="mixed">Choose a direction for each task</option>
+                                            </SelectField>
+                                            <small className="mt-1 block text-slate-500">You will review every proposed change before saving. No other task moves without your confirmation.</small>
+                                        </div>
+                                    )}
+                                </>}
+                                {/* Priority Field - Creatable */}
+                                <div className="w-full">
+                                    <div className="w-full">
+                                        <label htmlFor="priority" className="mb-1">Select Priority</label>
+                                        <CreatableSelect
+                                            inputId="priority"
+                                            options={priorityOptions}
+                                            value={priority}
+                                            onChange={(newValue: any) => setPriority(newValue)}
+                                            onCreateOption={handleCreatePriority}
+                                            placeholder="Select or create priority..."
+                                            className="react-select"
+                                            classNamePrefix="react-select"
+                                            isClearable={true}
+                                            formatCreateLabel={(inputValue: string) => `Create priority "${inputValue}"`}
+                                            noOptionsMessage={() => "No priorities available"}
+                                        />
+                                        <small className="text-gray-500 mt-1 block">
+                                            Type and press Enter to create a new priority
+                                        </small>
+                                    </div>
+                                </div>
                             </div>
-                        )}
-                        <p className="mt-2 text-sm text-slate-500">{willAutoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Choose your dates and times directly. Working hours do not restrict manual scheduling. Your duration must fit within the selected time window.'} Other task schedules change only if you choose a reflow option.</p></>}
-                        {/* Priority Field - Creatable */}
-                        <div className="w-full">
-                            <div className="w-full">
-                                <label htmlFor="priority" className="mb-1">Select Priority</label>
-                                <CreatableSelect
-                                    inputId="priority"
-                                    options={priorityOptions}
-                                    value={priority}
-                                    onChange={(newValue: any) => setPriority(newValue)}
-                                    onCreateOption={handleCreatePriority}
-                                    placeholder="Select or create priority..."
-                                    className="react-select"
-                                    classNamePrefix="react-select"
-                                    isClearable={true}
-                                    formatCreateLabel={(inputValue: string) => `Create priority "${inputValue}"`}
-                                    noOptionsMessage={() => "No priorities available"}
-                                />
-                                <small className="text-gray-500 mt-1 block">
-                                    Type and press Enter to create a new priority
-                                </small>
-                            </div>
-                        </div>
+                            {!teamPath && <p className="task-schedule-help editor-muted">{willAutoSchedule ? 'Choose a preferred start time. The end time is calculated around working hours, breaks, and other tasks.' : 'Choose your dates and times directly. Working hours do not restrict manual scheduling. Your duration must fit within the selected time window.'} Other task schedules change only if you choose a reflow option.</p>}
                         </FormSection>
 
                     </aside>
@@ -712,7 +727,7 @@ const EditTask = (props: any) => {
                 </fieldset>
                 <TaskEditorActions><footer className="orbit-editor-actions task-editor-footer" aria-busy={saving}>
                     <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => navigate(backPath)}>Cancel</button>
-                    <button type="button" className="btn btn-primary" disabled={!canEditTask || saving || assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} onClick={async () => {
+                    <button type="button" className="btn btn-primary" disabled={!canEditTask || saving || voiceBusy || assigneeBusy || ['in_review', 'approved', 'completed'].includes(workflowState)} onClick={async () => {
                         if (saving || assigneeBusy) return;
                         setSaving(true);
                         try {

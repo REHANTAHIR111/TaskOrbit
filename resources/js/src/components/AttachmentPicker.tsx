@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Paperclip } from 'lucide-react';
+import { Paperclip } from './Icons';
 import './AttachmentPicker.css';
 
 export default function AttachmentPicker({ files, onChange, disabled }: { files: File[]; onChange: (files: File[]) => void; disabled?: boolean }) {

@@ -94,6 +94,7 @@ class WorkspaceController extends Controller
         $admin = in_array($membership->role, ['owner', 'admin'], true);
         $departments = DB::table('departments')->where('workspace_id', $workspace)->get();
         $visible = [];
+        $avatar = \Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar_url') ? ['u.avatar_url'] : [];
         foreach ($departments as $department) {
             $departmentRole = DB::table('department_memberships')->where('department_id', $department->id)->where('user_id', $actor)->value('role');
             $manageDepartment = $admin || $departmentRole === 'manager';
@@ -112,7 +113,8 @@ class WorkspaceController extends Controller
                 $team->can_grant_lead = $manageDepartment;
                 $team->can_grant_members = $team->can_manage || in_array('members.manage', $customPermissions, true);
                 $team->can_schedule = $team->can_manage || in_array('schedule.manage', $customPermissions, true);
-                $team->members = DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team->id)->get(['u.id', 'u.first_name', 'u.last_name', 'u.email', 'm.role']);
+                $team->members = DB::table('team_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.team_id', $team->id)
+                    ->get(['u.id', 'u.first_name', 'u.last_name', 'u.email', 'm.role', ...$avatar]);
                 $visibleTeams[] = $team;
             }
             if (!$manageDepartment && !$departmentRole && !$visibleTeams && !app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'department', $department->id, $actor, 'tasks.view')) continue;
@@ -124,7 +126,7 @@ class WorkspaceController extends Controller
             $visible[] = $department;
         }
         $canManageAny = $admin || collect($visible)->contains(fn ($d) => $d->can_grant_members || collect($d->teams)->contains(fn ($t) => $t->can_grant_members));
-        $members = $canManageAny ? DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.workspace_id', $workspace)->whereIn('m.status', $admin ? ['active', 'pending'] : ['active'])->get(['u.id', 'u.first_name', 'u.last_name', 'm.role', 'm.status']) : [];
+        $members = $canManageAny ? DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.workspace_id', $workspace)->whereIn('m.status', $admin ? ['active', 'pending'] : ['active'])->get(['u.id', 'u.first_name', 'u.last_name', 'm.role', 'm.status', 'm.invite_team_id', ...$avatar]) : [];
         $activity = $admin ? DB::table('workspace_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')->where('e.workspace_id', $workspace)->orderByDesc('e.id')->limit(20)->get(['e.id', 'e.action', 'e.created_at', DB::raw("COALESCE(u.first_name, 'System') as first_name"), DB::raw("COALESCE(u.last_name, '') as last_name")]) : [];
         return response()->json(['success' => true, 'data' => ['workspace' => DB::table('workspaces')->where('id', $workspace)->first(), 'role' => $membership->role, 'can_schedule' => $admin || app(\App\Services\WorkspaceRoles::class)->allowsScope($workspace, 'workspace', $workspace, $actor, 'schedule.manage'), 'departments' => $visible, 'members' => $members, 'activity' => $activity]]);
     }
@@ -170,17 +172,22 @@ class WorkspaceController extends Controller
 
     public function inviteEmail(Request $request, int $workspace)
     {
-        $data = $request->validate(['email' => ['required', 'email', 'max:254']]);
+        $data = $request->validate(['email' => ['required', 'email', 'max:254'], 'team_id' => 'nullable|integer|min:1']);
         $actor = (int) $request->user()->id;
         $this->manage($workspace, $actor);
+        $team = $data['team_id'] ?? null;
+        if ($team) {
+            abort_unless(DB::table('teams as t')->join('departments as d', 'd.id', '=', 't.department_id')
+                ->where('d.workspace_id', $workspace)->where('t.id', $team)->exists(), 422, 'Choose a team in this workspace.');
+        }
         $workspaceName = DB::table('workspaces')->where('id', $workspace)->value('name');
         abort_unless($workspaceName, 404);
         $token = Str::random(48);
         $recipient = $data['email'];
         $existingUser = DB::table('users')->where('email', $recipient)->value('id');
         abort_if($existingUser && DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $existingUser)->where('status', 'active')->exists(), 422, 'This person is already in the workspace.');
-        DB::transaction(function () use ($workspace, $actor, $token) {
-            DB::table('workspace_invitations')->insert(['workspace_id' => $workspace, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7), 'created_at' => now()]);
+        DB::transaction(function () use ($workspace, $team, $recipient, $token) {
+            DB::table('workspace_invitations')->insert(['workspace_id' => $workspace, 'invite_team_id' => $team, 'invite_email' => $team ? $recipient : null, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7), 'created_at' => now()]);
         });
         try {
             \Illuminate\Support\Facades\Mail::send('emails.workspace-invitation', ['workspaceName' => $workspaceName, 'code' => $token, 'senderName' => trim(($request->user()->first_name ?? '').' '.($request->user()->last_name ?? '')) ?: ($request->user()->name ?? 'A teammate')], function ($message) use ($recipient, $workspaceName) {
@@ -219,9 +226,10 @@ class WorkspaceController extends Controller
             $invite = DB::table('workspace_invitations')->where('token_hash', $hash)->whereNull('used_at')->where('expires_at', '>', now())->first();
             abort_unless($invite, 404, 'Invitation expired or already used.');
             $actor = (int) $request->user()->id;
+            abort_if($invite->invite_email && strcasecmp($invite->invite_email, $request->user()->email) !== 0, 403);
             $existing = $this->membership($workspace, $actor);
             if ($existing && $existing->status !== 'revoked') return response()->json(['success' => true, 'data' => ['status' => $existing->status]]);
-            DB::table('workspace_memberships')->updateOrInsert(['workspace_id' => $workspace, 'user_id' => $actor], ['role' => 'member', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('workspace_memberships')->updateOrInsert(['workspace_id' => $workspace, 'user_id' => $actor], ['role' => 'member', 'invite_team_id' => $invite->invite_team_id, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
             DB::table('workspace_invitations')->where('id', $invite->id)->update(['used_at' => now(), 'used_by' => $actor]);
             $this->audit($workspace, $actor, 'membership_requested', []);
             $name = DB::table('workspaces')->where('id', $workspace)->value('name');
@@ -246,7 +254,16 @@ class WorkspaceController extends Controller
             if ($member->role === 'owner' && ($role !== 'owner' || $status === 'revoked')) {
                 abort_if(DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('status', 'active')->where('role', 'owner')->count() <= 1, 422, 'A workspace needs an active Owner.');
             }
-            DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $user)->update(['role' => $role, 'status' => $status, 'updated_at' => now()]);
+            DB::table('workspace_memberships')->where('workspace_id', $workspace)->where('user_id', $user)->update(['role' => $role, 'status' => $status, 'invite_team_id' => null, 'updated_at' => now()]);
+            if ($data['action'] === 'approve' && $member->status === 'pending' && $member->invite_team_id) {
+                $department = DB::table('teams as t')->join('departments as d', 'd.id', '=', 't.department_id')
+                    ->where('d.workspace_id', $workspace)->where('t.id', $member->invite_team_id)->value('d.id');
+                if ($department) {
+                    DB::table('department_memberships')->insertOrIgnore(['department_id' => $department, 'user_id' => $user, 'role' => 'member']);
+                    DB::table('team_memberships')->insertOrIgnore(['team_id' => $member->invite_team_id, 'user_id' => $user, 'role' => 'member']);
+                    $this->audit($workspace, $actor, 'scope_grant_updated', ['user_id' => $user, 'team_id' => $member->invite_team_id, 'department_id' => $department, 'after' => 'member']);
+                }
+            }
             if ($status === 'revoked') {
                 if (app(\App\Services\WorkspaceRoles::class)->installed()) DB::table('workspace_custom_role_grants')->where('workspace_id', $workspace)->where('user_id', $user)->delete();
                 $departments = DB::table('departments')->where('workspace_id', $workspace)->select('id');

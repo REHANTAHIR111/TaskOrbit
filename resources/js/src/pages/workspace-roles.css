@@ -18,11 +18,10 @@
 .role-grant > div { flex: 1; min-width: 0; }
 .role-grant small, .role-impact small { display: block; color: var(--to-muted); font-size: 11px; margin-top: 4px; }
 .workspace-drawer-body.role-editor { display: grid; gap: 20px; padding: 24px; }
-.role-permission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.role-permission { display: flex; align-items: center; gap: 10px; text-align: start; padding: 13px; border-radius: 10px; border: 1px solid var(--to-line); background: var(--to-input); color: var(--to-text); font-size: 12px; transition: background .16s, border-color .16s; }
-.role-permission:hover, .role-permission.is-selected { background: var(--to-brand-soft); border-color: var(--to-brand); }
-.role-permission-check { width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--to-line-strong); border-radius: 6px; flex: none; }
-.role-permission.is-selected .role-permission-check { color: var(--to-brand); border-color: var(--to-brand); }
+.role-permission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.role-permission { display: flex; align-items: center; gap: 9px; text-align: start; padding: 9px 11px; border-radius: var(--to-radius); border: 1px solid var(--to-line); background: var(--to-input); color: var(--to-text); font-size: var(--to-control-size); transition: background .16s, border-color .16s; }
+.role-permission:hover:enabled { background: var(--to-panel-2); border-color: var(--to-line-strong); }
+.role-permission.is-selected, .role-permission.is-selected:hover:enabled { background: var(--to-brand-soft); border-color: color-mix(in srgb, var(--to-brand) 50%, var(--to-line)); color: var(--to-ink); }
 .role-permission:focus-visible { outline: 2px solid var(--to-brand); outline-offset: 2px; }
 @media (max-width: 950px) { .role-grant-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 540px) { .workspace-drawer-body.role-editor { padding: 18px; } .role-grant-form, .role-permission-grid { grid-template-columns: minmax(0, 1fr); } }

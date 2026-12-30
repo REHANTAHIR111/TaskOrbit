@@ -1,5 +1,5 @@
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { AlertTriangle, CheckSquare, X } from 'lucide-react';
+import { AlertTriangle, CheckSquare, X } from './Icons';
 import { useEffect, useState } from 'react';
 import './TaskBulkReview.css';
 

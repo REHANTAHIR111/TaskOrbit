@@ -34,6 +34,15 @@
         } catch (_) {}
     </script>
 
+    <style>
+        .orbit-launch { position: fixed; inset: 0; display: grid; place-items: center; background: var(--to-sidebar, #f7f8fa); color: var(--to-ink, #242527); }
+        .dark .orbit-launch { background: var(--to-sidebar, #252628); color: var(--to-ink, #f5f5f5); }
+        .orbit-launch-spinner { box-sizing: border-box; width: 27px; height: 27px; border: 2px solid #8883; border-top-color: #92959c; border-radius: 50%; animation: launch-spin .85s linear infinite; }
+        .orbit-launch-brand { position: absolute; bottom: 7%; display: inline-flex; gap: 6px; align-items: center; font: 650 13px system-ui, sans-serif; }
+        .orbit-launch-brand img { width: 20px; height: 20px; }
+        @keyframes launch-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .orbit-launch-spinner { animation: none; } }
+    </style>
     @viteReactRefresh
     @vite(['resources/js/src/main.tsx'])
 </head>
@@ -43,7 +52,13 @@
         <strong>We're sorry but Task Orbit doesn't work properly without JavaScript enabled. Please enable it to continue.</strong>
     </noscript>
 
-    <div id="root"></div>
+    <div id="root">
+        <div class="orbit-launch" role="status" aria-label="Loading TaskOrbit">
+            <span class="orbit-launch-spinner"></span>
+            <span class="orbit-launch-brand"><img src="{{ $publicAssetBase }}/icons/taskorbit.svg" alt="">TaskOrbit</span>
+        </div>
+    </div>
+    <noscript><style>.orbit-launch { display: none; }</style></noscript>
 </body>
 
 </html>

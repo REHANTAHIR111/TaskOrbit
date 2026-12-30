@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { Bookmark, Plus, Trash2, X } from 'lucide-react';
+import { Bookmark, Plus, Trash2, X } from './Icons';
 import SelectField from './SelectField';
 import type { TaskRule, TaskRuleMode } from './TaskRuleFilters';
 import { get, post } from '../pages/api/ApiCalls';
 import './TaskSavedViews.css';
 
-export type SavedDefinition = { search?: string; filter?: string; stage?: string; per_page?: number; assignee_id?: string; schedule?: string; priority?: string; status?: string; sort?: string; direction?: 'asc' | 'desc'; secondary_sort?: string; secondary_direction?: 'asc' | 'desc'; group?: boolean; group_by?: 'none' | 'schedule' | 'progress' | 'priority' | 'assignee'; rules?: TaskRule[]; rule_mode?: TaskRuleMode; layout?: { hidden: string[]; order: string[]; compact: boolean; pinned?: boolean; pinnedAssignee?: boolean; widths?: Record<string, number> } };
+export type SavedDefinition = { search?: string; filter?: string; stage?: string; per_page?: number; assignee_id?: string; schedule?: string; priority?: string; status?: string; sort?: string; direction?: 'asc' | 'desc'; secondary_sort?: string; secondary_direction?: 'asc' | 'desc'; group?: boolean; group_by?: 'none' | 'schedule' | 'progress' | 'priority' | 'assignee' | 'due_date'; rules?: TaskRule[]; rule_mode?: TaskRuleMode; layout?: { hidden: string[]; order: string[]; compact: boolean; pinned?: boolean; pinnedAssignee?: boolean; widths?: Record<string, number> } };
 type SavedView = { id: number; owner_id: number; name: string; visibility: 'personal' | 'shared'; definition: SavedDefinition };
 
 export default function TaskSavedViews({ workspace, team, definition, onApply, canShare = false, layoutKey }: {

@@ -17,6 +17,11 @@ import Swal from 'sweetalert2';
 import { useTranslation } from 'react-i18next';
 import GlobalContext from '../../GlobalContext';
 
+const recycleSwal = Swal.mixin({
+    customClass: { confirmButton: 'btn btn-secondary', denyButton: 'btn btn-primary', cancelButton: 'btn btn-dark', popup: 'sweet-alerts' },
+    buttonsStyling: false,
+});
+
 const RecycleBin = (props: any) => {
     const dispatch = useDispatch();
     const userId = localStorage.getItem('user_id');
@@ -108,7 +113,7 @@ const RecycleBin = (props: any) => {
     const restoreTask = async (id: any = null) => {
         const preview: any = await post(`task/${id}/restore-preview`, {});
         if (!preview?.success) {
-            await Swal.fire({ title: 'Restore unavailable', text: preview?.message || 'Could not preview this task.', icon: 'error', confirmButtonText: t('ok') });
+            await recycleSwal.fire({ title: 'Restore unavailable', text: preview?.message || 'Could not preview this task.', icon: 'error', confirmButtonText: t('ok') });
             return;
         }
         const escapeHtml = (value: any) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -135,7 +140,7 @@ const RecycleBin = (props: any) => {
             : `<div class="rounded border border-secondary p-3 text-left"><strong>Other tasks cannot move safely.</strong><p>${escapeHtml(reflowTaskId ? `Moving task #${reflowTaskId} would miss its deadline.` : 'The affected tasks cannot fit within their allowed dates.')}</p></div>`;
         const confirmOriginal = Boolean(preview.can_restore_original || preview.can_restore_original_by_moving_tasks);
         const canConfirm = confirmOriginal || Boolean(preview.extended_rescheduled_segments);
-        const choice = await Swal.fire({
+        const choice = await recycleSwal.fire({
             title: preview.can_restore_original ? 'Restore task to its saved times?' : 'Choose how to restore this task',
             html: `<div class="space-y-3"><p><strong>${escapeHtml(taskLabel)}</strong> — ${escapeHtml(formatDuration(Number(preview.duration_minutes)))} total.</p>${originalPlan}${!preview.can_restore_original ? moveTasksPlan : ''}${reschedulePlan}<p class="text-sm">Nothing changes unless you choose a restore option. Cancel leaves this task in the recycle bin.</p></div>`,
             icon: preview.can_restore_original ? 'question' : 'warning',
@@ -159,15 +164,15 @@ const RecycleBin = (props: any) => {
         const responseJson: any = await post(`task/restore/${id}`, { mode, segments });
         if (responseJson?.success === true || responseJson?.success === 'true') {
             await getTask();
-            await Swal.fire({ title: 'Restored', text: responseJson.message, icon: 'success', confirmButtonText: t('ok') });
+            await recycleSwal.fire({ title: 'Restored', text: responseJson.message, icon: 'success', confirmButtonText: t('ok') });
         } else {
-            await Swal.fire({ title: 'Restore not completed', text: responseJson?.message || 'The task remains in the recycle bin.', icon: 'error', confirmButtonText: t('ok') });
+            await recycleSwal.fire({ title: 'Restore not completed', text: responseJson?.message || 'The task remains in the recycle bin.', icon: 'error', confirmButtonText: t('ok') });
         }
     };
 
     const restoreMultiple = async () => {
         if (selectedRecords.length === 0) {
-            await Swal.fire({ title: 'Select tasks', text: 'Choose at least one task to restore.', icon: 'info', confirmButtonText: t('ok') });
+            await recycleSwal.fire({ title: 'Select tasks', text: 'Choose at least one task to restore.', icon: 'info', confirmButtonText: t('ok') });
             return;
         }
 
@@ -198,7 +203,7 @@ const RecycleBin = (props: any) => {
         for (const task of selectedRecords) {
             const preview: any = await post(`task/${task.id}/restore-preview`, {});
             if (!preview?.success) {
-                await Swal.fire({ title: 'Restore unavailable', text: preview?.message || `Could not preview task #${task.id}.`, icon: 'error', confirmButtonText: t('ok') });
+                await recycleSwal.fire({ title: 'Restore unavailable', text: preview?.message || `Could not preview task #${task.id}.`, icon: 'error', confirmButtonText: t('ok') });
                 return;
             }
             previews.push({ task, preview });
